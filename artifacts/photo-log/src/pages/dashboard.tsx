@@ -31,7 +31,7 @@ export default function Dashboard() {
           <p className="text-muted-foreground mt-1">Field inspection tracking</p>
         </div>
         <Button onClick={handleCreate} disabled={createLog.isPending}>
-          {createLog.isPending ? "Creating..." : "New Log"}
+          {createLog.isPending ? "Creating..." : "Create New Log"}
         </Button>
       </div>
 
