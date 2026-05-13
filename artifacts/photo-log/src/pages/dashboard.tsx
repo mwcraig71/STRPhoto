@@ -1,23 +1,51 @@
-import React from "react";
-import { Link } from "wouter";
+import { useState } from "react";
+import { Link, useLocation } from "wouter";
 import { useListPhotoLogs, useCreatePhotoLog, getListPhotoLogsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
 
+const STATES = ["OK", "TX", "NC", "SC", "OH"];
+
 export default function Dashboard() {
+  const [, setLocation] = useLocation();
   const { data: logs, isLoading } = useListPhotoLogs();
   const createLog = useCreatePhotoLog();
   const queryClient = useQueryClient();
 
+  const [open, setOpen] = useState(false);
+  const [structureId, setStructureId] = useState("");
+  const [team, setTeam] = useState("");
+  const [state, setState] = useState("");
+
+  const handleOpenModal = () => {
+    setStructureId("");
+    setTeam("");
+    setState("");
+    setOpen(true);
+  };
+
   const handleCreate = () => {
     createLog.mutate(
-      { data: { title: "New Photo Log", date: new Date().toISOString().split("T")[0] } },
       {
-        onSuccess: () => {
+        data: {
+          title: structureId ? `${state ? state + " - " : ""}${structureId} Inspection` : "New Photo Log",
+          structureId: structureId || undefined,
+          team: team || undefined,
+          date: new Date().toISOString().split("T")[0],
+        },
+      },
+      {
+        onSuccess: (log) => {
           queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
+          setOpen(false);
+          setLocation(`/logs/${log.id}`);
         },
       }
     );
@@ -30,8 +58,8 @@ export default function Dashboard() {
           <h1 className="text-3xl font-bold tracking-tight">Photo Logs</h1>
           <p className="text-muted-foreground mt-1">Field inspection tracking</p>
         </div>
-        <Button onClick={handleCreate} disabled={createLog.isPending}>
-          {createLog.isPending ? "Creating..." : "Create New Log"}
+        <Button onClick={handleOpenModal} data-testid="button-create-log">
+          Create New Log
         </Button>
       </div>
 
@@ -60,7 +88,7 @@ export default function Dashboard() {
                 </TableRow>
               ) : (
                 logs.map((log) => (
-                  <TableRow key={log.id}>
+                  <TableRow key={log.id} data-testid={`row-log-${log.id}`}>
                     <TableCell className="font-medium">{log.title || "Untitled"}</TableCell>
                     <TableCell className="font-mono text-sm">{log.structureId || "-"}</TableCell>
                     <TableCell>{log.date ? format(new Date(log.date), "MMM d, yyyy") : "-"}</TableCell>
@@ -77,6 +105,63 @@ export default function Dashboard() {
           </Table>
         </CardContent>
       </Card>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Create New Photo Log</DialogTitle>
+          </DialogHeader>
+
+          <div className="flex flex-col gap-5 py-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="structureId">Structure ID</Label>
+              <Input
+                id="structureId"
+                placeholder="e.g. 88-2IDP5044"
+                value={structureId}
+                onChange={(e) => setStructureId(e.target.value)}
+                data-testid="input-structure-id"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="team">Team Member Name</Label>
+              <Input
+                id="team"
+                placeholder="e.g. Smith / Jones"
+                value={team}
+                onChange={(e) => setTeam(e.target.value)}
+                data-testid="input-team"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="state">State</Label>
+              <Select value={state} onValueChange={setState}>
+                <SelectTrigger id="state" data-testid="select-state">
+                  <SelectValue placeholder="Select a state" />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATES.map((s) => (
+                    <SelectItem key={s} value={s} data-testid={`option-state-${s}`}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)} data-testid="button-cancel">
+              Cancel
+            </Button>
+            <Button onClick={handleCreate} disabled={createLog.isPending} data-testid="button-confirm-create">
+              {createLog.isPending ? "Creating..." : "Create Log"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
