@@ -92,6 +92,36 @@ function InlineEdit({
   );
 }
 
+// ── Photo number cell — always-visible input, double-click auto-fills ────────
+function PhotoNumCell({
+  value,
+  onSave,
+  onAutoFill,
+}: {
+  value: string;
+  onSave: (v: string) => void;
+  onAutoFill?: () => void;
+}) {
+  const [val, setVal] = useState(value);
+  useEffect(() => { setVal(value); }, [value]);
+
+  const commit = () => {
+    if (val !== value) onSave(val);
+  };
+
+  return (
+    <input
+      value={val}
+      onChange={(e) => setVal(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+      onDoubleClick={() => onAutoFill?.()}
+      placeholder="—"
+      className="w-full h-7 py-1 px-2 text-sm bg-transparent border border-transparent hover:border-border focus:border-border focus:outline-none rounded font-mono"
+    />
+  );
+}
+
 // ── Header field (text) ──────────────────────────────────────────────────────
 function HeaderField({ label, value, onSave }: { label: string; value: string; onSave: (v: string) => void }) {
   return (
@@ -143,8 +173,63 @@ function HeaderToggle({ label, checked, onChange }: { label: string; checked: bo
   );
 }
 
+// ── Photo counter strip ──────────────────────────────────────────────────────
+function PhotoCounter({
+  first, current, last,
+  onFirstChange, onCurrentChange, onLastChange,
+}: {
+  first: string; current: string; last: string;
+  onFirstChange: (v: string) => void;
+  onCurrentChange: (v: string) => void;
+  onLastChange: (v: string) => void;
+}) {
+  const fieldCls = "h-8 font-mono text-sm bg-secondary/20 border-transparent hover:border-border focus:border-border w-28 text-center";
+  return (
+    <Card className="shadow-xs border-primary/20">
+      <CardContent className="p-3 flex items-center gap-6">
+        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Photo Counter</span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">First</span>
+          <Input
+            value={first}
+            onChange={(e) => onFirstChange(e.target.value)}
+            className={fieldCls}
+            placeholder="—"
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">Current</span>
+          <Input
+            value={current}
+            onChange={(e) => onCurrentChange(e.target.value)}
+            className={`${fieldCls} ring-1 ring-primary/30 bg-primary/5`}
+            placeholder="—"
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">Last</span>
+          <Input
+            value={last}
+            onChange={(e) => onLastChange(e.target.value)}
+            className={fieldCls}
+            placeholder="—"
+          />
+        </div>
+        <p className="text-xs text-muted-foreground ml-auto italic">Double-click a Photo # cell to stamp &amp; advance</p>
+      </CardContent>
+    </Card>
+  );
+}
+
 // ── Sortable table row ───────────────────────────────────────────────────────
-function SortableRow({ entry, logId, isNC }: { entry: any; logId: number; isNC: boolean }) {
+function SortableRow({
+  entry, logId, isNC, onAutoFillPhotoNum,
+}: {
+  entry: any;
+  logId: number;
+  isNC: boolean;
+  onAutoFillPhotoNum?: (entryId: number) => void;
+}) {
   const queryClient = useQueryClient();
   const updateEntry = useUpdatePhotoEntry();
   const deleteEntry = useDeletePhotoEntry();
@@ -176,7 +261,11 @@ function SortableRow({ entry, logId, isNC }: { entry: any; logId: number; isNC: 
         </button>
       </TableCell>
       <TableCell className="p-1 w-24">
-        <InlineEdit value={entry.photoNumber || ""} onSave={(v) => handleUpdate("photoNumber", v)} placeholder="—" />
+        <PhotoNumCell
+          value={entry.photoNumber || ""}
+          onSave={(v) => handleUpdate("photoNumber", v)}
+          onAutoFill={onAutoFillPhotoNum ? () => onAutoFillPhotoNum(entry.id) : undefined}
+        />
       </TableCell>
       {!isNC && (
         <TableCell className="p-1 w-40">
@@ -210,8 +299,14 @@ function SortableRow({ entry, logId, isNC }: { entry: any; logId: number; isNC: 
   );
 }
 
-// ── NC grouped rows (renders only <tr> elements, no wrapper div) ──────────────
-function NcGroupedRows({ entries, logId }: { entries: any[]; logId: number }) {
+// ── NC grouped rows ───────────────────────────────────────────────────────────
+function NcGroupedRows({
+  entries, logId, onAutoFillPhotoNum,
+}: {
+  entries: any[];
+  logId: number;
+  onAutoFillPhotoNum?: (entryId: number) => void;
+}) {
   const groups: { category: string; items: any[] }[] = [];
   const seen = new Map<string, any[]>();
   for (const entry of entries) {
@@ -234,7 +329,13 @@ function NcGroupedRows({ entries, logId }: { entries: any[]; logId: number }) {
             </TableCell>
           </TableRow>
           {items.map((entry) => (
-            <SortableRow key={entry.id} entry={entry} logId={logId} isNC={true} />
+            <SortableRow
+              key={entry.id}
+              entry={entry}
+              logId={logId}
+              isNC={true}
+              onAutoFillPhotoNum={onAutoFillPhotoNum}
+            />
           ))}
         </React.Fragment>
       ))}
@@ -255,8 +356,14 @@ export default function PhotoLogEditor() {
   const updateLog = useUpdatePhotoLog();
   const createEntry = useCreatePhotoEntry();
   const reorderEntries = useReorderPhotoEntries();
+  const updateEntry = useUpdatePhotoEntry();
 
   const isNC = log?.state === "NC";
+
+  // Photo counter state (local — resets on page reload, intentionally lightweight)
+  const [firstPhoto, setFirstPhoto] = useState("");
+  const [currentPhoto, setCurrentPhoto] = useState("");
+  const [lastPhoto, setLastPhoto] = useState("");
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -274,6 +381,16 @@ export default function PhotoLogEditor() {
       { logId, data: { entries: newArray.map((e, i) => ({ id: e.id, sortOrder: i })) } },
       { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) }) }
     );
+  };
+
+  const handleAutoFillPhotoNum = (entryId: number) => {
+    if (!currentPhoto.trim()) return;
+    updateEntry.mutate(
+      { logId, id: entryId, data: { photoNumber: currentPhoto } },
+      { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) }) }
+    );
+    const next = parseInt(currentPhoto, 10);
+    setCurrentPhoto(isNaN(next) ? currentPhoto : String(next + 1));
   };
 
   if (logLoading) return <div className="p-8 text-center text-muted-foreground">Loading...</div>;
@@ -331,8 +448,8 @@ export default function PhotoLogEditor() {
         </div>
       </header>
 
-      <main className="flex-1 p-6 flex flex-col gap-6 max-w-[1400px] mx-auto w-full">
-        {/* Metadata header */}
+      <main className="flex-1 p-6 flex flex-col gap-4 max-w-[1400px] mx-auto w-full">
+        {/* Inspection info */}
         <Card className="shadow-xs border-primary/20">
           <div className="px-4 pt-3 pb-0">
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Inspection Info</span>
@@ -366,7 +483,6 @@ export default function PhotoLogEditor() {
               )}
             </div>
 
-            {/* Checkboxes — standard logs only */}
             {!isNC && (
               <div className="flex flex-wrap gap-6 pt-3 mt-3 border-t border-border/50">
                 <HeaderToggle label="Status Change" checked={!!log.statusChange} onChange={(v) => handleUpdateLog("statusChange", v)} />
@@ -379,7 +495,17 @@ export default function PhotoLogEditor() {
           </CardContent>
         </Card>
 
-        {/* Photo table — DndContext wraps the entire card, outside <table> DOM */}
+        {/* Photo counter */}
+        <PhotoCounter
+          first={firstPhoto}
+          current={currentPhoto}
+          last={lastPhoto}
+          onFirstChange={setFirstPhoto}
+          onCurrentChange={setCurrentPhoto}
+          onLastChange={setLastPhoto}
+        />
+
+        {/* Photo table */}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <Card className="flex-1 flex flex-col overflow-hidden shadow-xs border-primary/20">
             <div className="flex items-center justify-between p-2 border-b bg-muted/30">
@@ -411,10 +537,20 @@ export default function PhotoLogEditor() {
                   ) : (
                     <SortableContext items={entryIds} strategy={verticalListSortingStrategy}>
                       {isNC ? (
-                        <NcGroupedRows entries={entries} logId={logId} />
+                        <NcGroupedRows
+                          entries={entries}
+                          logId={logId}
+                          onAutoFillPhotoNum={handleAutoFillPhotoNum}
+                        />
                       ) : (
                         entries.map((entry) => (
-                          <SortableRow key={entry.id} entry={entry} logId={logId} isNC={false} />
+                          <SortableRow
+                            key={entry.id}
+                            entry={entry}
+                            logId={logId}
+                            isNC={false}
+                            onAutoFillPhotoNum={handleAutoFillPhotoNum}
+                          />
                         ))
                       )}
                     </SortableContext>
