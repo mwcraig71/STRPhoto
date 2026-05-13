@@ -55,14 +55,13 @@ export default function Dashboard() {
     <div className="container mx-auto max-w-5xl py-8">
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Photo Logs</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Photo Log Dashboard</h1>
           <p className="text-muted-foreground mt-1">Field inspection tracking</p>
         </div>
         <Button onClick={handleOpenModal} data-testid="button-create-log">
           Create New Log
         </Button>
       </div>
-
       <Card>
         <CardContent className="p-0">
           <Table>
@@ -105,7 +104,6 @@ export default function Dashboard() {
           </Table>
         </CardContent>
       </Card>
-
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
