@@ -334,6 +334,9 @@ export default function PhotoLogEditor() {
       <main className="flex-1 p-6 flex flex-col gap-6 max-w-[1400px] mx-auto w-full">
         {/* Metadata header */}
         <Card className="shadow-xs border-primary/20">
+          <div className="px-4 pt-3 pb-0">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Inspection Info</span>
+          </div>
           <CardContent className="p-4">
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
               <HeaderField label="Structure ID" value={log.structureId || ""} onSave={(v) => handleUpdateLog("structureId", v)} />
