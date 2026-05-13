@@ -288,20 +288,8 @@ export default function PhotoLogEditor() {
             <HeaderField label="Structure ID" value={log.structureId || ""} onSave={(v) => handleUpdateLog("structureId", v)} />
             <HeaderField label="Date" value={log.date || ""} onSave={(v) => handleUpdateLog("date", v)} />
             <HeaderField label="Team" value={log.team || ""} onSave={(v) => handleUpdateLog("team", v)} />
-            <HeaderField label="Camera" value={log.camera || ""} onSave={(v) => handleUpdateLog("camera", v)} />
             <HeaderField label="Orientation" value={log.orientation || ""} onSave={(v) => handleUpdateLog("orientation", v)} />
             <HeaderField label="Upstream" value={log.upstream || ""} onSave={(v) => handleUpdateLog("upstream", v)} />
-            
-            <HeaderField label="Latitude" value={log.latitude || ""} onSave={(v) => handleUpdateLog("latitude", v)} />
-            <HeaderField label="Longitude" value={log.longitude || ""} onSave={(v) => handleUpdateLog("longitude", v)} />
-            <HeaderField label="Rail Height" value={log.railHeight || ""} onSave={(v) => handleUpdateLog("railHeight", v)} />
-            <HeaderField label="Overlay Thk" value={log.overlayThickness || ""} onSave={(v) => handleUpdateLog("overlayThickness", v)} />
-            <HeaderField label="Fill Depth" value={log.fillDepth || ""} onSave={(v) => handleUpdateLog("fillDepth", v)} />
-            
-            <div className="flex gap-2">
-              <HeaderField label="Sheet" value={String(log.sheet || "")} onSave={(v) => handleUpdateLog("sheet", parseInt(v) || null)} />
-              <HeaderField label="Of" value={String(log.sheetOf || "")} onSave={(v) => handleUpdateLog("sheetOf", parseInt(v) || null)} />
-            </div>
 
             <div className="col-span-full flex flex-wrap gap-6 pt-2 mt-2 border-t border-border/50">
               <HeaderToggle label="Status Change" checked={!!log.statusChange} onChange={(v) => handleUpdateLog("statusChange", v)} />
