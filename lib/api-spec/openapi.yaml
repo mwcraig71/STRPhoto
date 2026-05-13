@@ -3,13 +3,17 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Photo Log API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: photoLogs
+    description: Photo log operations
+  - name: photoEntries
+    description: Photo entry operations
 paths:
   /healthz:
     get:
@@ -24,6 +28,244 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /photo-logs:
+    get:
+      operationId: listPhotoLogs
+      tags: [photoLogs]
+      summary: List all photo logs
+      responses:
+        "200":
+          description: List of photo logs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PhotoLog"
+    post:
+      operationId: createPhotoLog
+      tags: [photoLogs]
+      summary: Create a new photo log
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoLogInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoLog"
+
+  /photo-logs/{id}:
+    get:
+      operationId: getPhotoLog
+      tags: [photoLogs]
+      summary: Get a photo log by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Photo log with entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoLogWithEntries"
+        "404":
+          description: Not found
+    patch:
+      operationId: updatePhotoLog
+      tags: [photoLogs]
+      summary: Update a photo log
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoLogUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoLog"
+        "404":
+          description: Not found
+    delete:
+      operationId: deletePhotoLog
+      tags: [photoLogs]
+      summary: Delete a photo log
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+
+  /photo-logs/{logId}/entries:
+    get:
+      operationId: listPhotoEntries
+      tags: [photoEntries]
+      summary: List entries for a photo log
+      parameters:
+        - name: logId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PhotoEntry"
+    post:
+      operationId: createPhotoEntry
+      tags: [photoEntries]
+      summary: Create a photo entry
+      parameters:
+        - name: logId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoEntryInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoEntry"
+
+  /photo-logs/{logId}/entries/{id}:
+    patch:
+      operationId: updatePhotoEntry
+      tags: [photoEntries]
+      summary: Update a photo entry
+      parameters:
+        - name: logId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoEntryUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoEntry"
+        "404":
+          description: Not found
+    delete:
+      operationId: deletePhotoEntry
+      tags: [photoEntries]
+      summary: Delete a photo entry
+      parameters:
+        - name: logId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+
+  /photo-logs/{logId}/entries/reorder:
+    post:
+      operationId: reorderPhotoEntries
+      tags: [photoEntries]
+      summary: Bulk update sort orders for entries
+      parameters:
+        - name: logId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderEntriesInput"
+      responses:
+        "200":
+          description: Reordered entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PhotoEntry"
+
+  /photo-logs/{logId}/summary:
+    get:
+      operationId: getPhotoLogSummary
+      tags: [photoLogs]
+      summary: Get summary stats for a photo log
+      parameters:
+        - name: logId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoLogSummary"
+        "404":
+          description: Not found
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +276,278 @@ components:
       required:
         - status
 
+    PhotoLog:
+      type: object
+      required: [id, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        title:
+          type: ["string", "null"]
+        structureId:
+          type: ["string", "null"]
+        team:
+          type: ["string", "null"]
+        date:
+          type: ["string", "null"]
+        camera:
+          type: ["string", "null"]
+        orientation:
+          type: ["string", "null"]
+        statusChange:
+          type: ["boolean", "null"]
+        upstream:
+          type: ["string", "null"]
+        specialInspectionNeeded:
+          type: ["boolean", "null"]
+        underwaterInspection:
+          type: ["boolean", "null"]
+        fractureCritical:
+          type: ["boolean", "null"]
+        criticalFinding:
+          type: ["boolean", "null"]
+        railHeight:
+          type: ["string", "null"]
+        overlayThickness:
+          type: ["string", "null"]
+        fillDepth:
+          type: ["string", "null"]
+        latitude:
+          type: ["string", "null"]
+        longitude:
+          type: ["string", "null"]
+        sheet:
+          type: ["integer", "null"]
+        sheetOf:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    PhotoLogInput:
+      type: object
+      properties:
+        title:
+          type: string
+        structureId:
+          type: string
+        team:
+          type: string
+        date:
+          type: string
+        camera:
+          type: string
+        orientation:
+          type: string
+        statusChange:
+          type: boolean
+        upstream:
+          type: string
+        specialInspectionNeeded:
+          type: boolean
+        underwaterInspection:
+          type: boolean
+        fractureCritical:
+          type: boolean
+        criticalFinding:
+          type: boolean
+        railHeight:
+          type: string
+        overlayThickness:
+          type: string
+        fillDepth:
+          type: string
+        latitude:
+          type: string
+        longitude:
+          type: string
+        sheet:
+          type: integer
+        sheetOf:
+          type: integer
+
+    PhotoLogUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+        structureId:
+          type: string
+        team:
+          type: string
+        date:
+          type: string
+        camera:
+          type: string
+        orientation:
+          type: string
+        statusChange:
+          type: boolean
+        upstream:
+          type: string
+        specialInspectionNeeded:
+          type: boolean
+        underwaterInspection:
+          type: boolean
+        fractureCritical:
+          type: boolean
+        criticalFinding:
+          type: boolean
+        railHeight:
+          type: string
+        overlayThickness:
+          type: string
+        fillDepth:
+          type: string
+        latitude:
+          type: string
+        longitude:
+          type: string
+        sheet:
+          type: integer
+        sheetOf:
+          type: integer
+
+    PhotoLogWithEntries:
+      type: object
+      required: [id, createdAt, updatedAt, entries]
+      properties:
+        id:
+          type: integer
+        title:
+          type: ["string", "null"]
+        structureId:
+          type: ["string", "null"]
+        team:
+          type: ["string", "null"]
+        date:
+          type: ["string", "null"]
+        camera:
+          type: ["string", "null"]
+        orientation:
+          type: ["string", "null"]
+        statusChange:
+          type: ["boolean", "null"]
+        upstream:
+          type: ["string", "null"]
+        specialInspectionNeeded:
+          type: ["boolean", "null"]
+        underwaterInspection:
+          type: ["boolean", "null"]
+        fractureCritical:
+          type: ["boolean", "null"]
+        criticalFinding:
+          type: ["boolean", "null"]
+        railHeight:
+          type: ["string", "null"]
+        overlayThickness:
+          type: ["string", "null"]
+        fillDepth:
+          type: ["string", "null"]
+        latitude:
+          type: ["string", "null"]
+        longitude:
+          type: ["string", "null"]
+        sheet:
+          type: ["integer", "null"]
+        sheetOf:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/PhotoEntry"
+
+    PhotoEntry:
+      type: object
+      required: [id, logId, sortOrder, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        logId:
+          type: integer
+        sortOrder:
+          type: integer
+        photoNumber:
+          type: ["string", "null"]
+        location:
+          type: ["string", "null"]
+        looking:
+          type: ["string", "null"]
+        description:
+          type: ["string", "null"]
+        isRequired:
+          type: ["boolean", "null"]
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    PhotoEntryInput:
+      type: object
+      properties:
+        sortOrder:
+          type: integer
+        photoNumber:
+          type: string
+        location:
+          type: string
+        looking:
+          type: string
+        description:
+          type: string
+        isRequired:
+          type: boolean
+
+    PhotoEntryUpdate:
+      type: object
+      properties:
+        sortOrder:
+          type: integer
+        photoNumber:
+          type: string
+        location:
+          type: string
+        looking:
+          type: string
+        description:
+          type: string
+        isRequired:
+          type: boolean
+
+    ReorderItem:
+      type: object
+      required: [id, sortOrder]
+      properties:
+        id:
+          type: integer
+        sortOrder:
+          type: integer
+
+    ReorderEntriesInput:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReorderItem"
+
+    PhotoLogSummary:
+      type: object
+      required: [totalEntries, requiredCount, optionalCount, hasPhotos]
+      properties:
+        totalEntries:
+          type: integer
+        requiredCount:
+          type: integer
+        optionalCount:
+          type: integer
+        hasPhotos:
+          type: boolean
+        photoNumberRange:
+          type: ["string", "null"]

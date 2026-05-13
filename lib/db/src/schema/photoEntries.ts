@@ -1,0 +1,26 @@
+import { pgTable, serial, text, boolean, integer, timestamp } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod/v4";
+import { photoLogsTable } from "./photoLogs";
+
+export const photoEntriesTable = pgTable("photo_entries", {
+  id: serial("id").primaryKey(),
+  logId: integer("log_id").notNull().references(() => photoLogsTable.id, { onDelete: "cascade" }),
+  sortOrder: integer("sort_order").notNull().default(0),
+  photoNumber: text("photo_number"),
+  location: text("location"),
+  looking: text("looking"),
+  description: text("description"),
+  isRequired: boolean("is_required"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertPhotoEntrySchema = createInsertSchema(photoEntriesTable).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertPhotoEntry = z.infer<typeof insertPhotoEntrySchema>;
+export type PhotoEntry = typeof photoEntriesTable.$inferSelect;
