@@ -14,6 +14,8 @@ export interface PhotoLog {
   /** @nullable */
   title?: string | null;
   /** @nullable */
+  state?: string | null;
+  /** @nullable */
   structureId?: string | null;
   /** @nullable */
   team?: string | null;
@@ -23,6 +25,8 @@ export interface PhotoLog {
   camera?: string | null;
   /** @nullable */
   orientation?: string | null;
+  /** @nullable */
+  flowDirection?: string | null;
   /** @nullable */
   statusChange?: boolean | null;
   /** @nullable */
@@ -55,11 +59,13 @@ export interface PhotoLog {
 
 export interface PhotoLogInput {
   title?: string;
+  state?: string;
   structureId?: string;
   team?: string;
   date?: string;
   camera?: string;
   orientation?: string;
+  flowDirection?: string;
   statusChange?: boolean;
   upstream?: string;
   specialInspectionNeeded?: boolean;
@@ -77,11 +83,13 @@ export interface PhotoLogInput {
 
 export interface PhotoLogUpdate {
   title?: string;
+  state?: string;
   structureId?: string;
   team?: string;
   date?: string;
   camera?: string;
   orientation?: string;
+  flowDirection?: string;
   statusChange?: boolean;
   upstream?: string;
   specialInspectionNeeded?: boolean;
@@ -104,6 +112,8 @@ export interface PhotoEntry {
   /** @nullable */
   photoNumber?: string | null;
   /** @nullable */
+  category?: string | null;
+  /** @nullable */
   location?: string | null;
   /** @nullable */
   looking?: string | null;
@@ -120,6 +130,8 @@ export interface PhotoLogWithEntries {
   /** @nullable */
   title?: string | null;
   /** @nullable */
+  state?: string | null;
+  /** @nullable */
   structureId?: string | null;
   /** @nullable */
   team?: string | null;
@@ -129,6 +141,8 @@ export interface PhotoLogWithEntries {
   camera?: string | null;
   /** @nullable */
   orientation?: string | null;
+  /** @nullable */
+  flowDirection?: string | null;
   /** @nullable */
   statusChange?: boolean | null;
   /** @nullable */
@@ -163,6 +177,7 @@ export interface PhotoLogWithEntries {
 export interface PhotoEntryInput {
   sortOrder?: number;
   photoNumber?: string;
+  category?: string;
   location?: string;
   looking?: string;
   description?: string;
@@ -172,6 +187,7 @@ export interface PhotoEntryInput {
 export interface PhotoEntryUpdate {
   sortOrder?: number;
   photoNumber?: string;
+  category?: string;
   location?: string;
   looking?: string;
   description?: string;

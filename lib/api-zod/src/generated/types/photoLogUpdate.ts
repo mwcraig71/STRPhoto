@@ -8,11 +8,13 @@
 
 export interface PhotoLogUpdate {
   title?: string;
+  state?: string;
   structureId?: string;
   team?: string;
   date?: string;
   camera?: string;
   orientation?: string;
+  flowDirection?: string;
   statusChange?: boolean;
   upstream?: string;
   specialInspectionNeeded?: boolean;

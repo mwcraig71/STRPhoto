@@ -13,6 +13,8 @@ export interface PhotoEntry {
   /** @nullable */
   photoNumber?: string | null;
   /** @nullable */
+  category?: string | null;
+  /** @nullable */
   location?: string | null;
   /** @nullable */
   looking?: string | null;

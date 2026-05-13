@@ -9,6 +9,7 @@
 export interface PhotoEntryUpdate {
   sortOrder?: number;
   photoNumber?: string;
+  category?: string;
   location?: string;
   looking?: string;
   description?: string;

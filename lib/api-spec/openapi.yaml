@@ -284,6 +284,8 @@ components:
           type: integer
         title:
           type: ["string", "null"]
+        state:
+          type: ["string", "null"]
         structureId:
           type: ["string", "null"]
         team:
@@ -293,6 +295,8 @@ components:
         camera:
           type: ["string", "null"]
         orientation:
+          type: ["string", "null"]
+        flowDirection:
           type: ["string", "null"]
         statusChange:
           type: ["boolean", "null"]
@@ -330,6 +334,8 @@ components:
       properties:
         title:
           type: string
+        state:
+          type: string
         structureId:
           type: string
         team:
@@ -339,6 +345,8 @@ components:
         camera:
           type: string
         orientation:
+          type: string
+        flowDirection:
           type: string
         statusChange:
           type: boolean
@@ -372,6 +380,8 @@ components:
       properties:
         title:
           type: string
+        state:
+          type: string
         structureId:
           type: string
         team:
@@ -381,6 +391,8 @@ components:
         camera:
           type: string
         orientation:
+          type: string
+        flowDirection:
           type: string
         statusChange:
           type: boolean
@@ -417,6 +429,8 @@ components:
           type: integer
         title:
           type: ["string", "null"]
+        state:
+          type: ["string", "null"]
         structureId:
           type: ["string", "null"]
         team:
@@ -426,6 +440,8 @@ components:
         camera:
           type: ["string", "null"]
         orientation:
+          type: ["string", "null"]
+        flowDirection:
           type: ["string", "null"]
         statusChange:
           type: ["boolean", "null"]
@@ -474,6 +490,8 @@ components:
           type: integer
         photoNumber:
           type: ["string", "null"]
+        category:
+          type: ["string", "null"]
         location:
           type: ["string", "null"]
         looking:
@@ -494,6 +512,8 @@ components:
           type: integer
         photoNumber:
           type: string
+        category:
+          type: string
         location:
           type: string
         looking:
@@ -509,6 +529,8 @@ components:
         sortOrder:
           type: integer
         photoNumber:
+          type: string
+        category:
           type: string
         location:
           type: string

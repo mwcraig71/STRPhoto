@@ -9,6 +9,7 @@
 export interface PhotoEntryInput {
   sortOrder?: number;
   photoNumber?: string;
+  category?: string;
   location?: string;
   looking?: string;
   description?: string;

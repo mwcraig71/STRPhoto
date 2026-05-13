@@ -8,6 +8,7 @@ export const photoEntriesTable = pgTable("photo_entries", {
   logId: integer("log_id").notNull().references(() => photoLogsTable.id, { onDelete: "cascade" }),
   sortOrder: integer("sort_order").notNull().default(0),
   photoNumber: text("photo_number"),
+  category: text("category"),
   location: text("location"),
   looking: text("looking"),
   description: text("description"),

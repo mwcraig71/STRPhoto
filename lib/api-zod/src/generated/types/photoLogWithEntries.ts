@@ -12,6 +12,8 @@ export interface PhotoLogWithEntries {
   /** @nullable */
   title?: string | null;
   /** @nullable */
+  state?: string | null;
+  /** @nullable */
   structureId?: string | null;
   /** @nullable */
   team?: string | null;
@@ -21,6 +23,8 @@ export interface PhotoLogWithEntries {
   camera?: string | null;
   /** @nullable */
   orientation?: string | null;
+  /** @nullable */
+  flowDirection?: string | null;
   /** @nullable */
   statusChange?: boolean | null;
   /** @nullable */

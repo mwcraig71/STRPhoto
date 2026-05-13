@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { useListPhotoLogs, useCreatePhotoLog, getListPhotoLogsQueryKey } from "@workspace/api-client-react";
+import { useListPhotoLogs, useCreatePhotoLog, useCreatePhotoEntry, getListPhotoLogsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
+import { NC_TEMPLATE } from "@/lib/nc-template";
 
 const STATES = ["OK", "TX", "NC", "SC", "OH"];
 
@@ -17,12 +18,14 @@ export default function Dashboard() {
   const [, setLocation] = useLocation();
   const { data: logs, isLoading } = useListPhotoLogs();
   const createLog = useCreatePhotoLog();
+  const createEntry = useCreatePhotoEntry();
   const queryClient = useQueryClient();
 
   const [open, setOpen] = useState(false);
   const [structureId, setStructureId] = useState("");
   const [team, setTeam] = useState("");
   const [state, setState] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
 
   const handleOpenModal = () => {
     setStructureId("");
@@ -31,22 +34,52 @@ export default function Dashboard() {
     setOpen(true);
   };
 
-  const handleCreate = () => {
+  const seedNcEntries = async (logId: number) => {
+    for (let i = 0; i < NC_TEMPLATE.length; i++) {
+      const t = NC_TEMPLATE[i];
+      await new Promise<void>((resolve, reject) => {
+        createEntry.mutate(
+          {
+            logId,
+            data: {
+              sortOrder: i + 1,
+              category: t.category,
+              description: t.description,
+              looking: t.looking,
+              location: t.location,
+            },
+          },
+          { onSuccess: () => resolve(), onError: reject }
+        );
+      });
+    }
+  };
+
+  const handleCreate = async () => {
+    setIsCreating(true);
     createLog.mutate(
       {
         data: {
-          title: structureId ? `${state ? state + " - " : ""}${structureId} Inspection` : "New Photo Log",
+          title: structureId
+            ? `${state ? state + " - " : ""}${structureId} Inspection`
+            : "New Photo Log",
+          state: state || undefined,
           structureId: structureId || undefined,
           team: team || undefined,
           date: new Date().toISOString().split("T")[0],
         },
       },
       {
-        onSuccess: (log) => {
+        onSuccess: async (log) => {
+          if (state === "NC") {
+            await seedNcEntries(log.id);
+          }
           queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
           setOpen(false);
+          setIsCreating(false);
           setLocation(`/logs/${log.id}`);
         },
+        onError: () => setIsCreating(false),
       }
     );
   };
@@ -55,13 +88,14 @@ export default function Dashboard() {
     <div className="container mx-auto max-w-5xl py-8">
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Photo Log Dashboard</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Photo Logs</h1>
           <p className="text-muted-foreground mt-1">Field inspection tracking</p>
         </div>
         <Button onClick={handleOpenModal} data-testid="button-create-log">
           Create New Log
         </Button>
       </div>
+
       <Card>
         <CardContent className="p-0">
           <Table>
@@ -104,6 +138,7 @@ export default function Dashboard() {
           </Table>
         </CardContent>
       </Card>
+
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -148,14 +183,20 @@ export default function Dashboard() {
                 </SelectContent>
               </Select>
             </div>
+
+            {state === "NC" && (
+              <p className="text-xs text-muted-foreground bg-muted rounded px-3 py-2">
+                NC logs are pre-populated with the standard NCDOT bridge photo template.
+              </p>
+            )}
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)} data-testid="button-cancel">
+            <Button variant="outline" onClick={() => setOpen(false)} disabled={isCreating} data-testid="button-cancel">
               Cancel
             </Button>
-            <Button onClick={handleCreate} disabled={createLog.isPending} data-testid="button-confirm-create">
-              {createLog.isPending ? "Creating..." : "Create Log"}
+            <Button onClick={handleCreate} disabled={isCreating} data-testid="button-confirm-create">
+              {isCreating ? "Creating..." : "Create Log"}
             </Button>
           </DialogFooter>
         </DialogContent>

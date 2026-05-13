@@ -5,11 +5,13 @@ import { z } from "zod/v4";
 export const photoLogsTable = pgTable("photo_logs", {
   id: serial("id").primaryKey(),
   title: text("title"),
+  state: text("state"),
   structureId: text("structure_id"),
   team: text("team"),
   date: text("date"),
   camera: text("camera"),
   orientation: text("orientation"),
+  flowDirection: text("flow_direction"),
   statusChange: boolean("status_change"),
   upstream: text("upstream"),
   specialInspectionNeeded: boolean("special_inspection_needed"),
