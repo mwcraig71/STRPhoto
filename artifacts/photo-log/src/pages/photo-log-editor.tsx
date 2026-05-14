@@ -175,10 +175,11 @@ function HeaderToggle({ label, checked, onChange }: { label: string; checked: bo
 
 // ── Photo counter strip ──────────────────────────────────────────────────────
 function PhotoCounter({
-  first, current, last,
-  onFirstChange, onCurrentChange, onLastChange,
+  prefix, first, current, last,
+  onPrefixChange, onFirstChange, onCurrentChange, onLastChange,
 }: {
-  first: string; current: string; last: string;
+  prefix: string; first: string; current: string; last: string;
+  onPrefixChange: (v: string) => void;
   onFirstChange: (v: string) => void;
   onCurrentChange: (v: string) => void;
   onLastChange: (v: string) => void;
@@ -186,8 +187,17 @@ function PhotoCounter({
   const fieldCls = "h-8 font-mono text-sm bg-secondary/20 border-transparent hover:border-border focus:border-border w-28 text-center";
   return (
     <Card className="shadow-xs border-primary/20">
-      <CardContent className="p-3 flex items-center gap-6">
+      <CardContent className="p-3 flex items-center gap-6 flex-wrap">
         <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Photo Counter</span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground whitespace-nowrap">Photo Prefix</span>
+          <Input
+            value={prefix}
+            onChange={(e) => onPrefixChange(e.target.value)}
+            className={`${fieldCls} w-32`}
+            placeholder="e.g. IMG_"
+          />
+        </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-muted-foreground">First</span>
           <Input
@@ -360,10 +370,24 @@ export default function PhotoLogEditor() {
 
   const isNC = log?.state === "NC";
 
-  // Photo counter state (local — resets on page reload, intentionally lightweight)
+  // Photo counter state — currentPhoto and photoPrefix persisted to localStorage
   const [firstPhoto, setFirstPhoto] = useState("");
-  const [currentPhoto, setCurrentPhoto] = useState("");
+  const [currentPhoto, setCurrentPhoto] = useState(
+    () => localStorage.getItem("photo-log:currentPhoto") ?? ""
+  );
   const [lastPhoto, setLastPhoto] = useState("");
+  const [photoPrefix, setPhotoPrefix] = useState(
+    () => localStorage.getItem("photo-log:photoPrefix") ?? ""
+  );
+
+  const handleCurrentPhotoChange = (v: string) => {
+    setCurrentPhoto(v);
+    localStorage.setItem("photo-log:currentPhoto", v);
+  };
+  const handlePhotoPrefixChange = (v: string) => {
+    setPhotoPrefix(v);
+    localStorage.setItem("photo-log:photoPrefix", v);
+  };
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -483,25 +507,18 @@ export default function PhotoLogEditor() {
               )}
             </div>
 
-            {!isNC && (
-              <div className="flex flex-wrap gap-6 pt-3 mt-3 border-t border-border/50">
-                <HeaderToggle label="Status Change" checked={!!log.statusChange} onChange={(v) => handleUpdateLog("statusChange", v)} />
-                <HeaderToggle label="Special Inspection" checked={!!log.specialInspectionNeeded} onChange={(v) => handleUpdateLog("specialInspectionNeeded", v)} />
-                <HeaderToggle label="Underwater" checked={!!log.underwaterInspection} onChange={(v) => handleUpdateLog("underwaterInspection", v)} />
-                <HeaderToggle label="Fracture Critical" checked={!!log.fractureCritical} onChange={(v) => handleUpdateLog("fractureCritical", v)} />
-                <HeaderToggle label="Critical Finding" checked={!!log.criticalFinding} onChange={(v) => handleUpdateLog("criticalFinding", v)} />
-              </div>
-            )}
           </CardContent>
         </Card>
 
         {/* Photo counter */}
         <PhotoCounter
+          prefix={photoPrefix}
           first={firstPhoto}
           current={currentPhoto}
           last={lastPhoto}
+          onPrefixChange={handlePhotoPrefixChange}
           onFirstChange={setFirstPhoto}
-          onCurrentChange={setCurrentPhoto}
+          onCurrentChange={handleCurrentPhotoChange}
           onLastChange={setLastPhoto}
         />
 

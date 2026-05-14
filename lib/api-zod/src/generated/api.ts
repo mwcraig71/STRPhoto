@@ -159,6 +159,7 @@ export const GetPhotoLogResponse = zod.object({
       looking: zod.string().nullish(),
       description: zod.string().nullish(),
       isRequired: zod.boolean().nullish(),
+      photoPrefix: zod.string().nullish(),
       photoUrl: zod.string().nullish(),
       createdAt: zod.string(),
       updatedAt: zod.string(),
@@ -248,6 +249,7 @@ export const ListPhotoEntriesResponseItem = zod.object({
   looking: zod.string().nullish(),
   description: zod.string().nullish(),
   isRequired: zod.boolean().nullish(),
+  photoPrefix: zod.string().nullish(),
   photoUrl: zod.string().nullish(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
@@ -269,6 +271,7 @@ export const CreatePhotoEntryBody = zod.object({
   looking: zod.string().optional(),
   description: zod.string().optional(),
   isRequired: zod.boolean().optional(),
+  photoPrefix: zod.string().optional(),
   photoUrl: zod.string().optional(),
 });
 
@@ -288,6 +291,7 @@ export const UpdatePhotoEntryBody = zod.object({
   looking: zod.string().optional(),
   description: zod.string().optional(),
   isRequired: zod.boolean().optional(),
+  photoPrefix: zod.string().optional(),
   photoUrl: zod.string().optional(),
 });
 
@@ -301,6 +305,7 @@ export const UpdatePhotoEntryResponse = zod.object({
   looking: zod.string().nullish(),
   description: zod.string().nullish(),
   isRequired: zod.boolean().nullish(),
+  photoPrefix: zod.string().nullish(),
   photoUrl: zod.string().nullish(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
@@ -340,6 +345,7 @@ export const ReorderPhotoEntriesResponseItem = zod.object({
   looking: zod.string().nullish(),
   description: zod.string().nullish(),
   isRequired: zod.boolean().nullish(),
+  photoPrefix: zod.string().nullish(),
   photoUrl: zod.string().nullish(),
   createdAt: zod.string(),
   updatedAt: zod.string(),

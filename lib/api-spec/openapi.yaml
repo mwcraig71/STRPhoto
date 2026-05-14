@@ -537,6 +537,8 @@ components:
           type: ["string", "null"]
         isRequired:
           type: ["boolean", "null"]
+        photoPrefix:
+          type: ["string", "null"]
         photoUrl:
           type: ["string", "null"]
         createdAt:
@@ -561,6 +563,8 @@ components:
           type: string
         isRequired:
           type: boolean
+        photoPrefix:
+          type: string
         photoUrl:
           type: string
 
@@ -581,6 +585,8 @@ components:
           type: string
         isRequired:
           type: boolean
+        photoPrefix:
+          type: string
         photoUrl:
           type: string
 

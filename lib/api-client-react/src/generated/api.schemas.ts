@@ -122,6 +122,8 @@ export interface PhotoEntry {
   /** @nullable */
   isRequired?: boolean | null;
   /** @nullable */
+  photoPrefix?: string | null;
+  /** @nullable */
   photoUrl?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -184,6 +186,7 @@ export interface PhotoEntryInput {
   looking?: string;
   description?: string;
   isRequired?: boolean;
+  photoPrefix?: string;
   photoUrl?: string;
 }
 
@@ -195,6 +198,7 @@ export interface PhotoEntryUpdate {
   looking?: string;
   description?: string;
   isRequired?: boolean;
+  photoPrefix?: string;
   photoUrl?: string;
 }
 
