@@ -13,6 +13,7 @@ export const photoEntriesTable = pgTable("photo_entries", {
   looking: text("looking"),
   description: text("description"),
   isRequired: boolean("is_required"),
+  photoUrl: text("photo_url"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

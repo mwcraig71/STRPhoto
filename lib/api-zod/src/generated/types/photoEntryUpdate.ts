@@ -14,4 +14,5 @@ export interface PhotoEntryUpdate {
   looking?: string;
   description?: string;
   isRequired?: boolean;
+  photoUrl?: string;
 }

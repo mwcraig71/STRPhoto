@@ -276,6 +276,173 @@ export const useCreatePhotoLog = <
 };
 
 /**
+ * @summary List all photo logs for a given structure ID
+ */
+export const getListPhotoLogsByStructureUrl = (structureId: string) => {
+  return `/api/photo-logs/by-structure/${structureId}`;
+};
+
+export const listPhotoLogsByStructure = async (
+  structureId: string,
+  options?: RequestInit,
+): Promise<PhotoLog[]> => {
+  return customFetch<PhotoLog[]>(getListPhotoLogsByStructureUrl(structureId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListPhotoLogsByStructureQueryKey = (structureId: string) => {
+  return [`/api/photo-logs/by-structure/${structureId}`] as const;
+};
+
+export const getListPhotoLogsByStructureQueryOptions = <
+  TData = Awaited<ReturnType<typeof listPhotoLogsByStructure>>,
+  TError = ErrorType<unknown>,
+>(
+  structureId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listPhotoLogsByStructure>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListPhotoLogsByStructureQueryKey(structureId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listPhotoLogsByStructure>>
+  > = ({ signal }) =>
+    listPhotoLogsByStructure(structureId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!structureId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listPhotoLogsByStructure>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListPhotoLogsByStructureQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listPhotoLogsByStructure>>
+>;
+export type ListPhotoLogsByStructureQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all photo logs for a given structure ID
+ */
+
+export function useListPhotoLogsByStructure<
+  TData = Awaited<ReturnType<typeof listPhotoLogsByStructure>>,
+  TError = ErrorType<unknown>,
+>(
+  structureId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listPhotoLogsByStructure>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListPhotoLogsByStructureQueryOptions(
+    structureId,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary List all unique structure IDs that have at least one photo log
+ */
+export const getListStructureIdsUrl = () => {
+  return `/api/photo-logs/structure-ids`;
+};
+
+export const listStructureIds = async (
+  options?: RequestInit,
+): Promise<string[]> => {
+  return customFetch<string[]>(getListStructureIdsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListStructureIdsQueryKey = () => {
+  return [`/api/photo-logs/structure-ids`] as const;
+};
+
+export const getListStructureIdsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listStructureIds>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listStructureIds>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListStructureIdsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listStructureIds>>
+  > = ({ signal }) => listStructureIds({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listStructureIds>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListStructureIdsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listStructureIds>>
+>;
+export type ListStructureIdsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List all unique structure IDs that have at least one photo log
+ */
+
+export function useListStructureIds<
+  TData = Awaited<ReturnType<typeof listStructureIds>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof listStructureIds>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListStructureIdsQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
  * @summary Get a photo log by ID
  */
 export const getGetPhotoLogUrl = (id: number) => {

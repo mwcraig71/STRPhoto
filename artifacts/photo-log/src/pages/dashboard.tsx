@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
 import { NC_TEMPLATE } from "@/lib/nc-template";
+import { Images } from "lucide-react";
 
 const STATES = ["OK", "TX", "NC", "SC", "OH"];
 
@@ -91,9 +92,17 @@ export default function Dashboard() {
           <h1 className="text-3xl font-bold tracking-tight">Photo Logs</h1>
           <p className="text-muted-foreground mt-1">Field inspection tracking</p>
         </div>
-        <Button onClick={handleOpenModal} data-testid="button-create-log">
-          Create New Log
-        </Button>
+        <div className="flex items-center gap-3">
+          <Link href="/photos">
+            <Button variant="outline" className="gap-2">
+              <Images className="h-4 w-4" />
+              Photos Working View
+            </Button>
+          </Link>
+          <Button onClick={handleOpenModal} data-testid="button-create-log">
+            Create New Log
+          </Button>
+        </div>
       </div>
 
       <Card>

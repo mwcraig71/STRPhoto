@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, asc } from "drizzle-orm";
+import { eq, asc, isNotNull, sql } from "drizzle-orm";
 import { db, photoLogsTable, photoEntriesTable } from "@workspace/db";
 import {
   ListPhotoLogsResponse,
@@ -16,6 +16,27 @@ import {
 import { serializeDates } from "../lib/serialize";
 
 const router: IRouter = Router();
+
+// Must come before /photo-logs/:id to avoid "by-structure" being treated as an id
+router.get("/photo-logs/structure-ids", async (req, res): Promise<void> => {
+  const rows = await db
+    .selectDistinct({ structureId: photoLogsTable.structureId })
+    .from(photoLogsTable)
+    .where(isNotNull(photoLogsTable.structureId))
+    .orderBy(asc(photoLogsTable.structureId));
+  const ids = rows.map((r) => r.structureId).filter(Boolean) as string[];
+  res.json(ids);
+});
+
+router.get("/photo-logs/by-structure/:structureId", async (req, res): Promise<void> => {
+  const { structureId } = req.params;
+  const logs = await db
+    .select()
+    .from(photoLogsTable)
+    .where(eq(photoLogsTable.structureId, structureId))
+    .orderBy(asc(photoLogsTable.createdAt));
+  res.json(ListPhotoLogsResponse.parse(serializeDates(logs)));
+});
 
 router.get("/photo-logs", async (req, res): Promise<void> => {
   const logs = await db

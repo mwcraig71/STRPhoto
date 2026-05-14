@@ -22,6 +22,8 @@ export interface PhotoEntry {
   description?: string | null;
   /** @nullable */
   isRequired?: boolean | null;
+  /** @nullable */
+  photoUrl?: string | null;
   createdAt: string;
   updatedAt: string;
 }

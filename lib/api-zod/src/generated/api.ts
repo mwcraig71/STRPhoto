@@ -74,6 +74,49 @@ export const CreatePhotoLogBody = zod.object({
 });
 
 /**
+ * @summary List all photo logs for a given structure ID
+ */
+export const ListPhotoLogsByStructureParams = zod.object({
+  structureId: zod.coerce.string(),
+});
+
+export const ListPhotoLogsByStructureResponseItem = zod.object({
+  id: zod.number(),
+  title: zod.string().nullish(),
+  state: zod.string().nullish(),
+  structureId: zod.string().nullish(),
+  team: zod.string().nullish(),
+  date: zod.string().nullish(),
+  camera: zod.string().nullish(),
+  orientation: zod.string().nullish(),
+  flowDirection: zod.string().nullish(),
+  statusChange: zod.boolean().nullish(),
+  upstream: zod.string().nullish(),
+  specialInspectionNeeded: zod.boolean().nullish(),
+  underwaterInspection: zod.boolean().nullish(),
+  fractureCritical: zod.boolean().nullish(),
+  criticalFinding: zod.boolean().nullish(),
+  railHeight: zod.string().nullish(),
+  overlayThickness: zod.string().nullish(),
+  fillDepth: zod.string().nullish(),
+  latitude: zod.string().nullish(),
+  longitude: zod.string().nullish(),
+  sheet: zod.number().nullish(),
+  sheetOf: zod.number().nullish(),
+  createdAt: zod.string(),
+  updatedAt: zod.string(),
+});
+export const ListPhotoLogsByStructureResponse = zod.array(
+  ListPhotoLogsByStructureResponseItem,
+);
+
+/**
+ * @summary List all unique structure IDs that have at least one photo log
+ */
+export const ListStructureIdsResponseItem = zod.string();
+export const ListStructureIdsResponse = zod.array(ListStructureIdsResponseItem);
+
+/**
  * @summary Get a photo log by ID
  */
 export const GetPhotoLogParams = zod.object({
@@ -116,6 +159,7 @@ export const GetPhotoLogResponse = zod.object({
       looking: zod.string().nullish(),
       description: zod.string().nullish(),
       isRequired: zod.boolean().nullish(),
+      photoUrl: zod.string().nullish(),
       createdAt: zod.string(),
       updatedAt: zod.string(),
     }),
@@ -204,6 +248,7 @@ export const ListPhotoEntriesResponseItem = zod.object({
   looking: zod.string().nullish(),
   description: zod.string().nullish(),
   isRequired: zod.boolean().nullish(),
+  photoUrl: zod.string().nullish(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -224,6 +269,7 @@ export const CreatePhotoEntryBody = zod.object({
   looking: zod.string().optional(),
   description: zod.string().optional(),
   isRequired: zod.boolean().optional(),
+  photoUrl: zod.string().optional(),
 });
 
 /**
@@ -242,6 +288,7 @@ export const UpdatePhotoEntryBody = zod.object({
   looking: zod.string().optional(),
   description: zod.string().optional(),
   isRequired: zod.boolean().optional(),
+  photoUrl: zod.string().optional(),
 });
 
 export const UpdatePhotoEntryResponse = zod.object({
@@ -254,6 +301,7 @@ export const UpdatePhotoEntryResponse = zod.object({
   looking: zod.string().nullish(),
   description: zod.string().nullish(),
   isRequired: zod.boolean().nullish(),
+  photoUrl: zod.string().nullish(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -292,6 +340,7 @@ export const ReorderPhotoEntriesResponseItem = zod.object({
   looking: zod.string().nullish(),
   description: zod.string().nullish(),
   isRequired: zod.boolean().nullish(),
+  photoUrl: zod.string().nullish(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });

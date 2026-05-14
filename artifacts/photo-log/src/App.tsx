@@ -7,6 +7,7 @@ import NotFound from "@/pages/not-found";
 import Dashboard from "./pages/dashboard";
 import PhotoLogEditor from "./pages/photo-log-editor";
 import FileRename from "./pages/file-rename";
+import PhotosWorking from "./pages/photos-working";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -21,6 +22,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Dashboard} />
+      <Route path="/photos" component={PhotosWorking} />
       <Route path="/logs/:id" component={PhotoLogEditor} />
       <Route path="/logs/:id/rename" component={FileRename} />
       <Route component={NotFound} />

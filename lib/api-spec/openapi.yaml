@@ -61,6 +61,42 @@ paths:
               schema:
                 $ref: "#/components/schemas/PhotoLog"
 
+  /photo-logs/by-structure/{structureId}:
+    get:
+      operationId: listPhotoLogsByStructure
+      tags: [photoLogs]
+      summary: List all photo logs for a given structure ID
+      parameters:
+        - name: structureId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of photo logs for the structure
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PhotoLog"
+
+  /photo-logs/structure-ids:
+    get:
+      operationId: listStructureIds
+      tags: [photoLogs]
+      summary: List all unique structure IDs that have at least one photo log
+      responses:
+        "200":
+          description: List of structure IDs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+
   /photo-logs/{id}:
     get:
       operationId: getPhotoLog
@@ -265,6 +301,7 @@ paths:
                 $ref: "#/components/schemas/PhotoLogSummary"
         "404":
           description: Not found
+
 
 components:
   schemas:
@@ -500,6 +537,8 @@ components:
           type: ["string", "null"]
         isRequired:
           type: ["boolean", "null"]
+        photoUrl:
+          type: ["string", "null"]
         createdAt:
           type: string
         updatedAt:
@@ -522,6 +561,8 @@ components:
           type: string
         isRequired:
           type: boolean
+        photoUrl:
+          type: string
 
     PhotoEntryUpdate:
       type: object
@@ -540,6 +581,8 @@ components:
           type: string
         isRequired:
           type: boolean
+        photoUrl:
+          type: string
 
     ReorderItem:
       type: object
@@ -573,3 +616,4 @@ components:
           type: boolean
         photoNumberRange:
           type: ["string", "null"]
+
