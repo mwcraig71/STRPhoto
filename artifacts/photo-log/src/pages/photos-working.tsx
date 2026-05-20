@@ -39,8 +39,9 @@ interface StagedPhoto {
   id: string;
   file: File | null;       // null when restored from session
   fileName: string;
-  lastModified: number;    // ms epoch — file mod time (fallback)
-  dateTaken: number | null;// ms epoch — EXIF DateTimeOriginal (preferred for stamp)
+  lastModified: number;    // ms epoch — file mod time (last resort)
+  dateTaken: number | null;// ms epoch — EXIF DateTimeOriginal or filename parse
+  dateTakenSource: "exif" | "filename" | null; // how dateTaken was determined
   previewUrl: string;
   objectPath: string | null;
   uploading: boolean;
@@ -57,6 +58,7 @@ interface PersistedEntry {
   fileName: string;
   lastModified: number;
   dateTaken: number | null;
+  dateTakenSource: "exif" | "filename" | null;
   objectPath: string;
   quality: PhotoQuality | null;
   assigned: boolean;
@@ -226,6 +228,48 @@ async function readExifDateTaken(file: File): Promise<Date | null> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Filename date parser — fallback when EXIF is absent
+// Supported patterns (most-specific first):
+//   • 13-digit ms-epoch suffix   _1779288529779
+//   • YYYYMMDD_HHMMSS            IMG_20260507_084600
+//   • YYYY-MM-DD_HH-MM-SS        2026-05-07_08-46-00
+//   • YYYY-MM-DD                 photo-2026-05-07
+// ─────────────────────────────────────────────────────────────────────────────
+function parseFilenameDate(fileName: string): Date | null {
+  const name = fileName.replace(/\.[^.]+$/, ""); // strip extension
+
+  // 13-digit Unix ms timestamp — e.g. ABA00004_1779288529779
+  const msMatch = name.match(/_(\d{13})(?:[_.]|$)/);
+  if (msMatch) {
+    const d = new Date(parseInt(msMatch[1], 10));
+    if (!isNaN(d.getTime()) && d.getFullYear() >= 2000) return d;
+  }
+
+  // YYYYMMDD_HHMMSS or YYYYMMDDHHMMSS — e.g. IMG_20260507_084600
+  const compact = name.match(/(?:^|[_\-])(\d{4})(\d{2})(\d{2})[_\-]?(\d{2})(\d{2})(\d{2})(?:[_\-]|$)/);
+  if (compact) {
+    const d = new Date(+compact[1], +compact[2] - 1, +compact[3], +compact[4], +compact[5], +compact[6]);
+    if (!isNaN(d.getTime()) && d.getFullYear() >= 2000) return d;
+  }
+
+  // YYYY-MM-DD_HH-MM-SS — e.g. 2026-05-07_08-46-00
+  const dashed = name.match(/(\d{4})-(\d{2})-(\d{2})[_T](\d{2})-(\d{2})-(\d{2})/);
+  if (dashed) {
+    const d = new Date(+dashed[1], +dashed[2] - 1, +dashed[3], +dashed[4], +dashed[5], +dashed[6]);
+    if (!isNaN(d.getTime()) && d.getFullYear() >= 2000) return d;
+  }
+
+  // YYYY-MM-DD only — e.g. photo-2026-05-07
+  const dateOnly = name.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (dateOnly) {
+    const d = new Date(+dateOnly[1], +dateOnly[2] - 1, +dateOnly[3]);
+    if (!isNaN(d.getTime()) && d.getFullYear() >= 2000) return d;
+  }
+
+  return null;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Upload helper
 // ─────────────────────────────────────────────────────────────────────────────
 async function uploadFile(file: File): Promise<string> {
@@ -332,6 +376,7 @@ function saveSession(structureId: string, photos: StagedPhoto[]) {
       fileName: p.fileName,
       lastModified: p.lastModified,
       dateTaken: p.dateTaken,
+      dateTakenSource: p.dateTakenSource,
       objectPath: p.objectPath!,
       quality: p.quality,
       assigned: p.assigned,
@@ -354,6 +399,7 @@ function loadSession(structureId: string): StagedPhoto[] {
       fileName: e.fileName,
       lastModified: e.lastModified,
       dateTaken: e.dateTaken ?? null,
+      dateTakenSource: e.dateTakenSource ?? null,
       previewUrl: `/api/storage${e.objectPath}`,
       objectPath: e.objectPath,
       uploading: false,
@@ -565,6 +611,69 @@ function CropModal({
               ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Applying…</>
               : applyToAll ? `Apply to all ${eligibleOthers.length + 1} photos` : "Apply Crop"
             }
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Filename stamp confirmation modal
+// ─────────────────────────────────────────────────────────────────────────────
+function FilenameStampConfirmModal({
+  filenamePhotos,
+  onApply,
+  onSkip,
+  onClose,
+}: {
+  filenamePhotos: StagedPhoto[];
+  onApply: () => void;
+  onSkip: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Filename dates detected</DialogTitle>
+          <DialogDescription>
+            {filenamePhotos.length === 1
+              ? "1 photo has no EXIF date data."
+              : `${filenamePhotos.length} photos have no EXIF date data.`}{" "}
+            The date was parsed from the filename instead. Verify the dates below before stamping.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="max-h-52 overflow-y-auto rounded border text-sm">
+          <table className="w-full">
+            <thead className="bg-muted sticky top-0">
+              <tr>
+                <th className="text-left px-3 py-1.5 font-medium text-muted-foreground">Filename</th>
+                <th className="text-left px-3 py-1.5 font-medium text-muted-foreground">Parsed date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filenamePhotos.map((p) => (
+                <tr key={p.id} className="border-t">
+                  <td className="px-3 py-1.5 font-mono text-xs truncate max-w-[200px]" title={p.fileName}>
+                    {p.fileName}
+                  </td>
+                  <td className="px-3 py-1.5 whitespace-nowrap">
+                    {p.dateTaken ? format(new Date(p.dateTaken), "yyyy/MM/dd  HH:mm") : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <DialogFooter className="gap-2 sm:gap-0">
+          <Button variant="outline" onClick={onSkip}>
+            Use file modified date instead
+          </Button>
+          <Button onClick={onApply}>
+            Apply filename dates
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -931,6 +1040,7 @@ export default function PhotosWorking() {
   const [showHidden, setShowHidden] = useState(false);
   const [cropTarget, setCropTarget] = useState<StagedPhoto | null>(null);
   const [stampingProgress, setStampingProgress] = useState<{ done: number; total: number } | null>(null);
+  const [stampConfirm, setStampConfirm] = useState<{ targets: StagedPhoto[]; filenamePhotos: StagedPhoto[] } | null>(null);
   const [downloadingAll, setDownloadingAll] = useState(false);
 
   const { data: logs, isLoading: logsLoading } = useListPhotoLogsByStructure(
@@ -1013,12 +1123,24 @@ export default function PhotosWorking() {
     setStaged((prev) => [...prev, ...newPhotos]);
 
     for (const photo of newPhotos) {
-      // Read EXIF "Date taken" in parallel with upload — update as soon as available
+      // Try EXIF first; fall back to filename parsing — both async, update state when resolved
       readExifDateTaken(photo.file!).then((exifDate) => {
         if (exifDate) {
           setStaged((prev) =>
-            prev.map((p) => p.id === photo.id ? { ...p, dateTaken: exifDate.getTime() } : p)
+            prev.map((p) => p.id === photo.id
+              ? { ...p, dateTaken: exifDate.getTime(), dateTakenSource: "exif" as const }
+              : p)
           );
+        } else {
+          // No EXIF — try to extract date from the filename
+          const fnDate = parseFilenameDate(photo.file!.name);
+          if (fnDate) {
+            setStaged((prev) =>
+              prev.map((p) => p.id === photo.id
+                ? { ...p, dateTaken: fnDate.getTime(), dateTakenSource: "filename" as const }
+                : p)
+            );
+          }
         }
       });
 
@@ -1050,14 +1172,17 @@ export default function PhotosWorking() {
   }, []);
 
   // ── Date stamp ──
-  const handleStampDates = useCallback(async () => {
-    const targets = staged.filter((p) => !p.uploading && !p.error && !p.stamped && !!p.objectPath);
-    if (!targets.length) return;
+  const executeStamp = useCallback(async (targets: StagedPhoto[], rejectFilenameDates: boolean) => {
+    setStampConfirm(null);
     setStampingProgress({ done: 0, total: targets.length });
     for (let i = 0; i < targets.length; i++) {
       const p = targets[i];
+      // If user rejected filename dates, stamp those photos with lastModified instead
+      const stampPhoto = (rejectFilenameDates && p.dateTakenSource === "filename")
+        ? { ...p, dateTaken: null }
+        : p;
       try {
-        const objectPath = await applyDateStamp(p);
+        const objectPath = await applyDateStamp(stampPhoto);
         const previewUrl = `/api/storage${objectPath}`;
         setStaged((prev) => prev.map((x) => x.id === p.id ? { ...x, objectPath, previewUrl, stamped: true } : x));
       } catch (err) {
@@ -1066,7 +1191,18 @@ export default function PhotosWorking() {
       setStampingProgress({ done: i + 1, total: targets.length });
     }
     setStampingProgress(null);
-  }, [staged]);
+  }, []);
+
+  const handleStampDates = useCallback(() => {
+    const targets = staged.filter((p) => !p.uploading && !p.error && !p.stamped && !!p.objectPath);
+    if (!targets.length) return;
+    const filenamePhotos = targets.filter((p) => p.dateTakenSource === "filename");
+    if (filenamePhotos.length > 0) {
+      setStampConfirm({ targets, filenamePhotos });
+    } else {
+      void executeStamp(targets, false);
+    }
+  }, [staged, executeStamp]);
 
   // ── Download all ──
   const handleDownloadAll = useCallback(async () => {
@@ -1268,6 +1404,16 @@ export default function PhotosWorking() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Filename stamp confirmation */}
+      {stampConfirm && (
+        <FilenameStampConfirmModal
+          filenamePhotos={stampConfirm.filenamePhotos}
+          onApply={() => void executeStamp(stampConfirm.targets, false)}
+          onSkip={() => void executeStamp(stampConfirm.targets, true)}
+          onClose={() => setStampConfirm(null)}
+        />
+      )}
 
       {/* Crop modal */}
       {cropTarget && (
