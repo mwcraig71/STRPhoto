@@ -18,11 +18,11 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   Upload, ImageIcon, ExternalLink, Loader2, FolderPlus,
-  X, Check, Sparkles, Eye, EyeOff, Crop,
+  X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -30,14 +30,16 @@ import { format } from "date-fns";
 // Types
 // ─────────────────────────────────────────────────────────────────────────────
 interface PhotoQuality {
-  sharpness: number;   // 0-100
-  exposure: number;    // 0-100
-  score: number;       // 0-100 combined
+  sharpness: number;
+  exposure: number;
+  score: number;
 }
 
 interface StagedPhoto {
   id: string;
-  file: File;
+  file: File | null;       // null when restored from session
+  fileName: string;
+  lastModified: number;    // ms epoch — for date stamp
   previewUrl: string;
   objectPath: string | null;
   uploading: boolean;
@@ -46,14 +48,42 @@ interface StagedPhoto {
   hidden: boolean;
   quality: PhotoQuality | null;
   analyzingQuality: boolean;
+  stamped: boolean;
+}
+
+interface PersistedEntry {
+  id: string;
+  fileName: string;
+  lastModified: number;
+  objectPath: string;
+  quality: PhotoQuality | null;
+  assigned: boolean;
+  hidden: boolean;
+  stamped: boolean;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Image quality analysis (Canvas API — runs entirely in-browser)
+// Constants
+// ─────────────────────────────────────────────────────────────────────────────
+const RATIOS = [
+  { label: "4:3",  w: 4,  h: 3 },
+  { label: "3:2",  w: 3,  h: 2 },
+  { label: "16:9", w: 16, h: 9 },
+  { label: "1:1",  w: 1,  h: 1 },
+  { label: "2:3",  w: 2,  h: 3 },
+  { label: "3:4",  w: 3,  h: 4 },
+] as const;
+
+const SESSION_PREFIX = "photo-log:dropzone:";
+function sessionKey(structureId: string) { return SESSION_PREFIX + structureId; }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Canvas / image utilities
 // ─────────────────────────────────────────────────────────────────────────────
 function loadImageElement(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
     img.onerror = reject;
     img.src = url;
@@ -66,57 +96,36 @@ async function analyzeQuality(previewUrl: string): Promise<PhotoQuality> {
   const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
   const w = Math.round(img.naturalWidth * scale);
   const h = Math.round(img.naturalHeight * scale);
-
   const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = w; canvas.height = h;
   const ctx = canvas.getContext("2d")!;
   ctx.drawImage(img, 0, 0, w, h);
   const { data } = ctx.getImageData(0, 0, w, h);
 
-  // Grayscale
   const gray = new Float32Array(w * h);
   for (let i = 0; i < gray.length; i++) {
     gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
   }
-
-  // Sharpness — variance of a 3×3 Laplacian
   let lapSum = 0, lapSumSq = 0, n = 0;
   for (let y = 1; y < h - 1; y++) {
     for (let x = 1; x < w - 1; x++) {
-      const lap =
-        4 * gray[y * w + x]
-        - gray[(y - 1) * w + x]
-        - gray[(y + 1) * w + x]
-        - gray[y * w + (x - 1)]
-        - gray[y * w + (x + 1)];
-      lapSum += lap;
-      lapSumSq += lap * lap;
-      n++;
+      const lap = 4 * gray[y * w + x] - gray[(y-1)*w+x] - gray[(y+1)*w+x] - gray[y*w+(x-1)] - gray[y*w+(x+1)];
+      lapSum += lap; lapSumSq += lap * lap; n++;
     }
   }
   const lapMean = lapSum / n;
-  const lapVar = lapSumSq / n - lapMean * lapMean;
-  // Variance in range [0, ~3000+] → normalise to 0-100, cap at 100
-  const sharpness = Math.min(100, Math.sqrt(lapVar) * 1.5);
+  const sharpness = Math.min(100, Math.sqrt(lapSumSq / n - lapMean * lapMean) * 1.5);
 
-  // Exposure — mean brightness & clipping ratios
-  let totalBright = 0;
-  let overCount = 0;
-  let underCount = 0;
+  let totalBright = 0, overCount = 0, underCount = 0;
   for (let i = 0; i < gray.length; i++) {
     totalBright += gray[i];
     if (gray[i] > 235) overCount++;
     if (gray[i] < 20) underCount++;
   }
   const meanBright = totalBright / gray.length;
-  // Ideal mean ≈ 128; penalise deviation
   const brightScore = Math.max(0, 100 - Math.abs(meanBright - 128) * 0.6);
-  const clippingPenalty = ((overCount + underCount) / gray.length) * 250;
-  const exposure = Math.max(0, brightScore - clippingPenalty);
-
-  const score = sharpness * 0.65 + exposure * 0.35;
-  return { sharpness, exposure, score };
+  const exposure = Math.max(0, brightScore - ((overCount + underCount) / gray.length) * 250);
+  return { sharpness, exposure, score: sharpness * 0.65 + exposure * 0.35 };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -130,117 +139,213 @@ async function uploadFile(file: File): Promise<string> {
   });
   if (!urlRes.ok) throw new Error("Failed to get upload URL");
   const { uploadURL, objectPath } = await urlRes.json();
-  const uploadRes = await fetch(uploadURL, {
-    method: "PUT",
-    headers: { "Content-Type": file.type },
-    body: file,
-  });
+  const uploadRes = await fetch(uploadURL, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
   if (!uploadRes.ok) throw new Error("Upload failed");
   return objectPath as string;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Crop Modal
+// Date stamp — orange camera-style text overlay
 // ─────────────────────────────────────────────────────────────────────────────
-const RATIOS: { label: string; w: number; h: number }[] = [
-  { label: "4:3", w: 4, h: 3 },
-  { label: "3:2", w: 3, h: 2 },
-  { label: "16:9", w: 16, h: 9 },
-  { label: "1:1", w: 1, h: 1 },
-  { label: "2:3", w: 2, h: 3 },
-  { label: "3:4", w: 3, h: 4 },
-];
+async function applyDateStamp(photo: StagedPhoto): Promise<string> {
+  const img = await loadImageElement(photo.previewUrl);
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(img, 0, 0);
+
+  const dateStr = format(new Date(photo.lastModified), "yyyy/MM/dd  HH:mm");
+  const fontSize = Math.max(14, Math.round(img.naturalWidth * 0.028));
+  const margin = Math.round(img.naturalWidth * 0.022);
+
+  ctx.textAlign = "right";
+  ctx.textBaseline = "bottom";
+  ctx.font = `bold ${fontSize}px 'Courier New', monospace`;
+
+  // Thin black outline for readability on any background
+  ctx.strokeStyle = "rgba(0,0,0,0.85)";
+  ctx.lineWidth = Math.max(1, fontSize * 0.14);
+  ctx.lineJoin = "round";
+  ctx.strokeText(dateStr, img.naturalWidth - margin, img.naturalHeight - margin);
+
+  // Orange fill matching camera imprint style
+  ctx.fillStyle = "rgb(255, 96, 0)";
+  ctx.fillText(dateStr, img.naturalWidth - margin, img.naturalHeight - margin);
+
+  const blob = await new Promise<Blob>((res, rej) =>
+    canvas.toBlob((b) => (b ? res(b) : rej(new Error("toBlob failed"))), "image/jpeg", 0.93)
+  );
+  const stamped = new File([blob], photo.fileName.replace(/\.[^.]+$/, "_stamped.jpg"), { type: "image/jpeg" });
+  return uploadFile(stamped);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Crop a loaded image using relative fractions, upload and return objectPath
+// ─────────────────────────────────────────────────────────────────────────────
+async function cropAndUpload(
+  img: HTMLImageElement,
+  fracX: number, fracY: number, fracW: number, fracH: number,
+  fileName: string
+): Promise<{ objectPath: string; blobUrl: string }> {
+  const sx = fracX * img.naturalWidth;
+  const sy = fracY * img.naturalHeight;
+  const sw = fracW * img.naturalWidth;
+  const sh = fracH * img.naturalHeight;
+  const out = document.createElement("canvas");
+  out.width = Math.round(sw);
+  out.height = Math.round(sh);
+  const ctx = out.getContext("2d")!;
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, out.width, out.height);
+  const blob = await new Promise<Blob>((res, rej) =>
+    out.toBlob((b) => (b ? res(b) : rej(new Error("toBlob failed"))), "image/jpeg", 0.92)
+  );
+  const blobUrl = URL.createObjectURL(blob);
+  const file = new File([blob], fileName.replace(/\.[^.]+$/, "_cropped.jpg"), { type: "image/jpeg" });
+  const objectPath = await uploadFile(file);
+  return { objectPath, blobUrl };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Download a single staged photo from storage
+// ─────────────────────────────────────────────────────────────────────────────
+async function downloadPhoto(objectPath: string, fileName: string) {
+  const res = await fetch(`/api/storage${objectPath}`);
+  if (!res.ok) throw new Error("Download failed");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Session persistence
+// ─────────────────────────────────────────────────────────────────────────────
+function saveSession(structureId: string, photos: StagedPhoto[]) {
+  if (!structureId) return;
+  const entries: PersistedEntry[] = photos
+    .filter((p) => p.objectPath && !p.error)
+    .map((p) => ({
+      id: p.id,
+      fileName: p.fileName,
+      lastModified: p.lastModified,
+      objectPath: p.objectPath!,
+      quality: p.quality,
+      assigned: p.assigned,
+      hidden: p.hidden,
+      stamped: p.stamped,
+    }));
+  try {
+    localStorage.setItem(sessionKey(structureId), JSON.stringify(entries));
+  } catch {}
+}
+
+function loadSession(structureId: string): StagedPhoto[] {
+  try {
+    const raw = localStorage.getItem(sessionKey(structureId));
+    if (!raw) return [];
+    const entries: PersistedEntry[] = JSON.parse(raw);
+    return entries.map((e) => ({
+      id: e.id,
+      file: null,
+      fileName: e.fileName,
+      lastModified: e.lastModified,
+      previewUrl: `/api/storage${e.objectPath}`,
+      objectPath: e.objectPath,
+      uploading: false,
+      error: false,
+      assigned: e.assigned,
+      hidden: e.hidden,
+      quality: e.quality,
+      analyzingQuality: false,
+      stamped: e.stamped,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function clearSession(structureId: string) {
+  try { localStorage.removeItem(sessionKey(structureId)); } catch {}
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Crop Modal — supports single-photo and crop-all modes
+// ─────────────────────────────────────────────────────────────────────────────
+interface CropUpdate { id: string; objectPath: string; previewUrl: string }
 
 function CropModal({
   photo,
+  allPhotos,
   onClose,
   onCropped,
 }: {
   photo: StagedPhoto;
+  allPhotos: StagedPhoto[];
   onClose: () => void;
-  onCropped: (id: string, blob: Blob, objectPath: string) => void;
+  onCropped: (updates: CropUpdate[]) => void;
 }) {
   const [ratioIdx, setRatioIdx] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
-  const [cropBox, setCropBox] = useState({ x: 0, y: 0, w: 0, h: 0 }); // in canvas px
+  const [cropBox, setCropBox] = useState({ x: 0, y: 0, w: 0, h: 0 });
   const [dragging, setDragging] = useState(false);
   const dragStart = useRef<{ mx: number; my: number; cx: number; cy: number } | null>(null);
   const [applying, setApplying] = useState(false);
+  const [applyToAll, setApplyToAll] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   const ratio = RATIOS[ratioIdx];
+  const eligibleOthers = allPhotos.filter((p) => p.id !== photo.id && !p.assigned && !p.hidden && !!p.objectPath);
 
-  // Load image once
   useEffect(() => {
     loadImageElement(photo.previewUrl).then((img) => {
-      imgRef.current = img;
-      setImgLoaded(true);
+      imgRef.current = img; setImgLoaded(true);
     });
   }, [photo.previewUrl]);
 
-  // Compute initial centred crop box whenever canvas size or ratio changes
   const computeCropBox = useCallback(() => {
-    const canvas = canvasRef.current;
-    const img = imgRef.current;
+    const canvas = canvasRef.current; const img = imgRef.current;
     if (!canvas || !img) return;
-    const cw = canvas.width;
-    const ch = canvas.height;
     const r = ratio.w / ratio.h;
-    let bw = cw;
-    let bh = bw / r;
-    if (bh > ch) { bh = ch; bw = bh * r; }
-    setCropBox({ x: (cw - bw) / 2, y: (ch - bh) / 2, w: bw, h: bh });
+    let bw = canvas.width, bh = bw / r;
+    if (bh > canvas.height) { bh = canvas.height; bw = bh * r; }
+    setCropBox({ x: (canvas.width - bw) / 2, y: (canvas.height - bh) / 2, w: bw, h: bh });
   }, [ratio]);
 
-  // Draw whenever cropBox or image changes
   useEffect(() => {
     if (!imgLoaded) return;
-    const canvas = canvasRef.current;
-    const img = imgRef.current;
+    const canvas = canvasRef.current; const img = imgRef.current;
     if (!canvas || !img) return;
-
-    // Size canvas to fit display area (max 640x480 for modal)
-    const MAX_W = 600;
-    const MAX_H = 420;
-    const scale = Math.min(MAX_W / img.naturalWidth, MAX_H / img.naturalHeight, 1);
+    const scale = Math.min(600 / img.naturalWidth, 420 / img.naturalHeight, 1);
     canvas.width = Math.round(img.naturalWidth * scale);
     canvas.height = Math.round(img.naturalHeight * scale);
-
     computeCropBox();
   }, [imgLoaded, computeCropBox]);
 
+  // Draw
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const img = imgRef.current;
+    const canvas = canvasRef.current; const img = imgRef.current;
     if (!canvas || !img || !imgLoaded) return;
     const ctx = canvas.getContext("2d")!;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-    // Dark overlay outside crop
     ctx.fillStyle = "rgba(0,0,0,0.5)";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Clear inside crop (show image)
     ctx.clearRect(cropBox.x, cropBox.y, cropBox.w, cropBox.h);
     ctx.drawImage(
       img,
-      (cropBox.x / canvas.width) * img.naturalWidth,
-      (cropBox.y / canvas.height) * img.naturalHeight,
-      (cropBox.w / canvas.width) * img.naturalWidth,
-      (cropBox.h / canvas.height) * img.naturalHeight,
+      (cropBox.x / canvas.width) * img.naturalWidth, (cropBox.y / canvas.height) * img.naturalHeight,
+      (cropBox.w / canvas.width) * img.naturalWidth, (cropBox.h / canvas.height) * img.naturalHeight,
       cropBox.x, cropBox.y, cropBox.w, cropBox.h
     );
-
-    // Crop border
-    ctx.strokeStyle = "rgba(255,255,255,0.9)";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 2;
     ctx.strokeRect(cropBox.x, cropBox.y, cropBox.w, cropBox.h);
-
-    // Rule-of-thirds grid
-    ctx.strokeStyle = "rgba(255,255,255,0.3)";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.lineWidth = 1;
     for (let i = 1; i < 3; i++) {
       ctx.beginPath();
       ctx.moveTo(cropBox.x + (cropBox.w / 3) * i, cropBox.y);
@@ -255,108 +360,110 @@ function CropModal({
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = canvasRef.current!.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    // Check if inside crop box
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
     if (mx >= cropBox.x && mx <= cropBox.x + cropBox.w && my >= cropBox.y && my <= cropBox.y + cropBox.h) {
       setDragging(true);
       dragStart.current = { mx, my, cx: cropBox.x, cy: cropBox.y };
     }
   };
-
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!dragging || !dragStart.current) return;
     const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    const dx = mx - dragStart.current.mx;
-    const dy = my - dragStart.current.my;
-    const nx = Math.max(0, Math.min(canvas.width - cropBox.w, dragStart.current.cx + dx));
-    const ny = Math.max(0, Math.min(canvas.height - cropBox.h, dragStart.current.cy + dy));
-    setCropBox((prev) => ({ ...prev, x: nx, y: ny }));
+    const dx = (e.clientX - rect.left) - dragStart.current.mx;
+    const dy = (e.clientY - rect.top)  - dragStart.current.my;
+    setCropBox((prev) => ({
+      ...prev,
+      x: Math.max(0, Math.min(canvas.width  - prev.w, dragStart.current!.cx + dx)),
+      y: Math.max(0, Math.min(canvas.height - prev.h, dragStart.current!.cy + dy)),
+    }));
   };
-
   const handleMouseUp = () => setDragging(false);
 
   const handleApply = async () => {
-    const canvas = canvasRef.current;
-    const img = imgRef.current;
+    const canvas = canvasRef.current; const img = imgRef.current;
     if (!canvas || !img) return;
     setApplying(true);
-    try {
-      // Create cropped image at native resolution
-      const scaleX = img.naturalWidth / canvas.width;
-      const scaleY = img.naturalHeight / canvas.height;
-      const out = document.createElement("canvas");
-      out.width = Math.round(cropBox.w * scaleX);
-      out.height = Math.round(cropBox.h * scaleY);
-      const octx = out.getContext("2d")!;
-      octx.drawImage(
-        img,
-        cropBox.x * scaleX,
-        cropBox.y * scaleY,
-        cropBox.w * scaleX,
-        cropBox.h * scaleY,
-        0, 0, out.width, out.height
-      );
-      const blob = await new Promise<Blob>((res, rej) =>
-        out.toBlob((b) => (b ? res(b) : rej(new Error("toBlob failed"))), "image/jpeg", 0.92)
-      );
-      const croppedFile = new File([blob], photo.file.name.replace(/\.[^.]+$/, "_cropped.jpg"), { type: "image/jpeg" });
-      const objectPath = await uploadFile(croppedFile);
-      onCropped(photo.id, blob, objectPath);
-    } catch (err) {
-      console.error("Crop failed", err);
-    } finally {
-      setApplying(false);
+
+    // Relative fractions for the primary photo
+    const fracX = cropBox.x / canvas.width;
+    const fracY = cropBox.y / canvas.height;
+    const fracW = cropBox.w / canvas.width;
+    const fracH = cropBox.h / canvas.height;
+
+    const targets: StagedPhoto[] = applyToAll
+      ? [photo, ...eligibleOthers]
+      : [photo];
+
+    setProgress({ done: 0, total: targets.length });
+
+    const updates: CropUpdate[] = [];
+    for (let i = 0; i < targets.length; i++) {
+      const p = targets[i];
+      try {
+        const targetImg = p.id === photo.id ? img : await loadImageElement(p.previewUrl);
+        const { objectPath, blobUrl } = await cropAndUpload(targetImg, fracX, fracY, fracW, fracH, p.fileName);
+        updates.push({ id: p.id, objectPath, previewUrl: blobUrl });
+      } catch (err) {
+        console.error("Crop failed for", p.fileName, err);
+      }
+      setProgress({ done: i + 1, total: targets.length });
     }
+
+    onCropped(updates);
+    setApplying(false);
+    setProgress(null);
   };
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(o) => !o && !applying && onClose()}>
       <DialogContent className="max-w-[680px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Crop className="h-4 w-4" /> Crop Photo
-          </DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><Crop className="h-4 w-4" /> Crop Photo</DialogTitle>
+          <DialogDescription>Drag the crop area to reposition it. The cropped image will be uploaded and replace the staged photo.</DialogDescription>
         </DialogHeader>
 
-        {/* Ratio selector */}
         <div className="flex gap-2 flex-wrap">
           {RATIOS.map((r, i) => (
-            <button
-              key={r.label}
-              onClick={() => setRatioIdx(i)}
+            <button key={r.label} onClick={() => setRatioIdx(i)}
               className={`px-3 py-1 text-sm rounded-md border font-medium transition-colors
-                ${i === ratioIdx ? "bg-primary text-primary-foreground border-primary" : "border-border hover:border-primary/50 hover:bg-muted/30"}`}
-            >
+                ${i === ratioIdx ? "bg-primary text-primary-foreground border-primary" : "border-border hover:border-primary/50 hover:bg-muted/30"}`}>
               {r.label}
             </button>
           ))}
         </div>
 
-        {/* Canvas */}
         <div className="flex items-center justify-center bg-black/10 rounded-lg overflow-hidden min-h-[200px]">
-          {!imgLoaded ? (
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-          ) : (
-            <canvas
-              ref={canvasRef}
-              className="cursor-move max-w-full"
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
-              onMouseLeave={handleMouseUp}
-            />
-          )}
+          {!imgLoaded
+            ? <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            : <canvas ref={canvasRef} className="cursor-move max-w-full"
+                onMouseDown={handleMouseDown} onMouseMove={handleMouseMove}
+                onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp} />
+          }
         </div>
-        <p className="text-xs text-muted-foreground text-center">Drag the crop area to reposition. The cropped image will replace the staged photo.</p>
+
+        {eligibleOthers.length > 0 && (
+          <label className="flex items-center gap-2 cursor-pointer select-none">
+            <Checkbox checked={applyToAll} onCheckedChange={(v) => setApplyToAll(!!v)} />
+            <span className="text-sm">Apply this crop to all {eligibleOthers.length + 1} staged photos</span>
+            <span className="text-xs text-muted-foreground">(same proportional region on each)</span>
+          </label>
+        )}
+
+        {progress && (
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Cropping {progress.done}/{progress.total}…
+          </div>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={applying}>Cancel</Button>
           <Button onClick={handleApply} disabled={applying || !imgLoaded}>
-            {applying ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Applying…</> : "Apply Crop"}
+            {applying
+              ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Applying…</>
+              : applyToAll ? `Apply to all ${eligibleOthers.length + 1} photos` : "Apply Crop"
+            }
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -369,9 +476,9 @@ function CropModal({
 // ─────────────────────────────────────────────────────────────────────────────
 function QualityBadge({ q }: { q: PhotoQuality }) {
   const score = Math.round(q.score);
-  const color = score >= 70 ? "text-green-600" : score >= 45 ? "text-amber-500" : "text-destructive";
+  const color = score >= 70 ? "text-green-400" : score >= 45 ? "text-amber-400" : "text-red-400";
   return (
-    <div className={`absolute bottom-0 left-0 right-0 text-[9px] font-bold text-center leading-none pb-0.5 bg-black/50 ${color}`}>
+    <div className={`absolute bottom-0 left-0 right-0 text-[9px] font-bold text-center leading-none pb-0.5 bg-black/60 ${color}`}>
       {score}
     </div>
   );
@@ -381,14 +488,9 @@ function QualityBadge({ q }: { q: PhotoQuality }) {
 // Drop Zone
 // ─────────────────────────────────────────────────────────────────────────────
 function DropZone({
-  staged,
-  onFiles,
-  onAssign,
-  onRemove,
-  onAutoSelect,
-  onCropRequest,
-  showHidden,
-  onToggleShowHidden,
+  staged, onFiles, onAssign, onRemove, onAutoSelect, onCropRequest,
+  onStampDates, onDownloadAll, onClearSession,
+  showHidden, onToggleShowHidden, stampingProgress, downloadingAll,
 }: {
   staged: StagedPhoto[];
   onFiles: (files: File[]) => void;
@@ -396,21 +498,22 @@ function DropZone({
   onRemove: (id: string) => void;
   onAutoSelect: () => void;
   onCropRequest: (photo: StagedPhoto) => void;
+  onStampDates: () => void;
+  onDownloadAll: () => void;
+  onClearSession: () => void;
   showHidden: boolean;
   onToggleShowHidden: () => void;
+  stampingProgress: { done: number; total: number } | null;
+  downloadingAll: boolean;
 }) {
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setDragging(false);
-      const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"));
-      if (files.length) onFiles(files);
-    },
-    [onFiles]
-  );
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault(); setDragging(false);
+    const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"));
+    if (files.length) onFiles(files);
+  }, [onFiles]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith("image/"));
@@ -422,46 +525,72 @@ function DropZone({
   const hiddenCount = staged.filter((p) => p.hidden).length;
   const unassigned = staged.filter((p) => !p.assigned && !p.hidden);
   const allAnalyzed = staged.length >= 2 && staged.every((p) => !p.analyzingQuality && (p.quality || p.error));
+  const readyToStamp = staged.filter((p) => !p.uploading && !p.error && !p.stamped && !!p.objectPath);
+  const readyToDownload = staged.filter((p) => !p.hidden && !!p.objectPath);
 
   return (
     <Card className="shadow-xs border-primary/20">
       <CardContent className="p-4 flex flex-col gap-3">
+        {/* Toolbar row 1 — status & toggles */}
         <div className="flex items-center justify-between flex-wrap gap-2">
           <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
             Photo Drop Zone
+            {staged.length > 0 && <span className="ml-1.5 font-normal normal-case">({staged.length} photo{staged.length !== 1 ? "s" : ""})</span>}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {hiddenCount > 0 && (
-              <button
-                onClick={onToggleShowHidden}
-                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
-              >
+              <button onClick={onToggleShowHidden}
+                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors">
                 {showHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                 {showHidden ? "Hide rejected" : `Show ${hiddenCount} hidden`}
               </button>
             )}
-            {allAnalyzed && (
-              <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onAutoSelect}>
-                <Sparkles className="h-3.5 w-3.5" />
-                Auto-select best
-              </Button>
-            )}
             {unassigned.length > 0 && (
               <span className="text-xs text-muted-foreground">
-                {unassigned.length} waiting · click to assign to next row
+                {unassigned.length} unassigned · click to assign
               </span>
-            )}
-            {unassigned.length === 0 && staged.length > 0 && hiddenCount === 0 && (
-              <span className="text-xs text-green-600 font-medium">All photos assigned</span>
             )}
           </div>
         </div>
+
+        {/* Toolbar row 2 — actions */}
+        {staged.length > 0 && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {allAnalyzed && (
+              <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onAutoSelect}>
+                <Sparkles className="h-3.5 w-3.5" /> Auto-select best
+              </Button>
+            )}
+            {readyToStamp.length > 0 && (
+              <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onStampDates}
+                disabled={!!stampingProgress}>
+                {stampingProgress
+                  ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Stamping {stampingProgress.done}/{stampingProgress.total}…</>
+                  : <><Clock className="h-3.5 w-3.5" /> Stamp date/time{readyToStamp.length > 1 ? ` (${readyToStamp.length})` : ""}</>
+                }
+              </Button>
+            )}
+            {readyToDownload.length > 0 && (
+              <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onDownloadAll}
+                disabled={downloadingAll}>
+                {downloadingAll
+                  ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Downloading…</>
+                  : <><Download className="h-3.5 w-3.5" /> Download all ({readyToDownload.length})</>
+                }
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
+              onClick={onClearSession}>
+              <Trash2 className="h-3.5 w-3.5" /> Clear session
+            </Button>
+          </div>
+        )}
 
         {/* Drop target */}
         <div
           className={`relative flex flex-col items-center justify-center rounded-lg border-2 border-dashed transition-colors cursor-pointer
             ${dragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/20"}`}
-          style={{ minHeight: staged.length === 0 ? 100 : 52 }}
+          style={{ minHeight: staged.length === 0 ? 100 : 48 }}
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
           onDragLeave={() => setDragging(false)}
           onDrop={handleDrop}
@@ -475,9 +604,8 @@ function DropZone({
               <span className="text-xs opacity-60">Accepts multiple images at once</span>
             </div>
           ) : (
-            <div className="flex items-center gap-1 py-2 text-xs text-muted-foreground select-none">
-              <Upload className="h-3.5 w-3.5" />
-              <span>Drop more photos</span>
+            <div className="flex items-center gap-1 py-1.5 text-xs text-muted-foreground select-none">
+              <Upload className="h-3.5 w-3.5" /> <span>Drop more photos</span>
             </div>
           )}
         </div>
@@ -486,8 +614,7 @@ function DropZone({
         {staged.length > 0 && (
           <div className="flex gap-2 flex-wrap">
             {visiblePhotos.map((photo) => (
-              <div
-                key={photo.id}
+              <div key={photo.id}
                 className={`relative group rounded-lg overflow-hidden border-2 transition-all select-none
                   ${photo.hidden
                     ? "border-dashed border-muted-foreground/30 opacity-40"
@@ -502,18 +629,17 @@ function DropZone({
                 style={{ width: 72, height: 72 }}
                 onClick={() => !photo.assigned && !photo.uploading && !photo.error && !photo.analyzingQuality && !photo.hidden && photo.objectPath && onAssign(photo)}
                 title={
-                  photo.hidden ? "Hidden (rejected by auto-select)" :
+                  photo.hidden ? "Hidden (rejected)" :
                   photo.assigned ? "Assigned" :
                   photo.uploading ? "Uploading…" :
                   photo.analyzingQuality ? "Analysing…" :
                   photo.error ? "Upload failed" :
-                  photo.quality ? `Score: ${Math.round(photo.quality.score)} | Sharpness: ${Math.round(photo.quality.sharpness)} | Exposure: ${Math.round(photo.quality.exposure)}` :
-                  `Assign: ${photo.file.name}`
+                  photo.quality ? `Score: ${Math.round(photo.quality.score)} · Sharpness: ${Math.round(photo.quality.sharpness)} · Exposure: ${Math.round(photo.quality.exposure)}` :
+                  photo.fileName
                 }
               >
-                <img src={photo.previewUrl} alt={photo.file.name} className="w-full h-full object-cover" />
+                <img src={photo.previewUrl} alt={photo.fileName} className="w-full h-full object-cover" />
 
-                {/* State overlays */}
                 {(photo.uploading || photo.analyzingQuality) && (
                   <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
                     <Loader2 className="h-5 w-5 text-white animate-spin" />
@@ -529,31 +655,28 @@ function DropZone({
                     <span className="text-[10px] text-destructive font-bold px-1 text-center">Failed</span>
                   </div>
                 )}
+                {photo.quality && !photo.uploading && !photo.assigned && <QualityBadge q={photo.quality} />}
 
-                {/* Quality badge */}
-                {photo.quality && !photo.uploading && !photo.assigned && (
-                  <QualityBadge q={photo.quality} />
+                {/* Stamped indicator */}
+                {photo.stamped && (
+                  <div className="absolute top-0.5 left-0.5 bg-black/60 rounded px-0.5">
+                    <Clock className="h-2.5 w-2.5 text-orange-400" />
+                  </div>
                 )}
 
                 {/* Hover actions */}
                 {!photo.uploading && !photo.analyzingQuality && !photo.assigned && !photo.error && (
-                  <div className="absolute top-0.5 left-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button
-                      className="rounded bg-black/60 text-white p-0.5"
-                      onClick={(e) => { e.stopPropagation(); onCropRequest(photo); }}
-                      title="Crop"
-                    >
+                  <div className="absolute bottom-5 left-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button className="rounded bg-black/70 text-white p-0.5"
+                      onClick={(e) => { e.stopPropagation(); onCropRequest(photo); }} title="Crop">
                       <Crop className="h-3 w-3" />
                     </button>
                   </div>
                 )}
                 {!photo.uploading && (
                   <div className="absolute top-0.5 right-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button
-                      className="rounded-full bg-black/60 text-white p-0.5"
-                      onClick={(e) => { e.stopPropagation(); onRemove(photo.id); }}
-                      title="Remove"
-                    >
+                    <button className="rounded-full bg-black/70 text-white p-0.5"
+                      onClick={(e) => { e.stopPropagation(); onRemove(photo.id); }} title="Remove">
                       <X className="h-3 w-3" />
                     </button>
                   </div>
@@ -563,7 +686,6 @@ function DropZone({
           </div>
         )}
 
-        {/* Auto-select info */}
         {staged.length >= 2 && !allAnalyzed && staged.some((p) => p.analyzingQuality) && (
           <p className="text-xs text-muted-foreground flex items-center gap-1">
             <Loader2 className="h-3 w-3 animate-spin" /> Analysing photo quality…
@@ -584,8 +706,7 @@ function PhotoCell({ entry, logId }: { entry: any; logId: number }) {
   const [uploading, setUploading] = useState(false);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const file = e.target.files?.[0]; if (!file) return;
     setUploading(true);
     try {
       const objectPath = await uploadFile(file);
@@ -593,35 +714,24 @@ function PhotoCell({ entry, logId }: { entry: any; logId: number }) {
         { logId, id: entry.id, data: { photoUrl: objectPath } },
         { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) }) }
       );
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
+    } catch {}
+    finally { setUploading(false); if (inputRef.current) inputRef.current.value = ""; }
   };
 
   const imgSrc = entry.photoUrl ? `/api/storage${entry.photoUrl}` : null;
-
   return (
-    <div
-      className="relative w-16 h-16 flex items-center justify-center rounded border border-dashed border-border cursor-pointer hover:border-primary/60 hover:bg-muted/30 transition-colors group"
-      onClick={() => !uploading && inputRef.current?.click()}
-      title="Click to upload photo"
-    >
+    <div className="relative w-16 h-16 flex items-center justify-center rounded border border-dashed border-border cursor-pointer hover:border-primary/60 hover:bg-muted/30 transition-colors group"
+      onClick={() => !uploading && inputRef.current?.click()} title="Click to upload photo">
       <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
-      {uploading ? (
-        <Loader2 className="h-5 w-5 animate-spin text-primary" />
-      ) : imgSrc ? (
+      {uploading ? <Loader2 className="h-5 w-5 animate-spin text-primary" />
+      : imgSrc ? (
         <>
           <img src={imgSrc} alt={entry.description || "photo"} className="w-full h-full object-cover rounded" />
           <div className="absolute inset-0 bg-black/40 rounded opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
             <Upload className="h-4 w-4 text-white" />
           </div>
         </>
-      ) : (
-        <ImageIcon className="h-5 w-5 text-muted-foreground group-hover:text-primary transition-colors" />
-      )}
+      ) : <ImageIcon className="h-5 w-5 text-muted-foreground group-hover:text-primary transition-colors" />}
     </div>
   );
 }
@@ -629,11 +739,7 @@ function PhotoCell({ entry, logId }: { entry: any; logId: number }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Log entries (table rows for one log)
 // ─────────────────────────────────────────────────────────────────────────────
-function LogEntries({
-  log,
-  pendingAssign,
-  onAssigned,
-}: {
+function LogEntries({ log, pendingAssign, onAssigned }: {
   log: any;
   pendingAssign: StagedPhoto | null;
   onAssigned: (entryId: number) => void;
@@ -648,40 +754,23 @@ function LogEntries({
     if (!pendingAssign?.objectPath) return;
     updateEntry.mutate(
       { logId: log.id, id: entry.id, data: { photoUrl: pendingAssign.objectPath } },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(log.id) });
-          onAssigned(entry.id);
-        },
-      }
+      { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(log.id) }); onAssigned(entry.id); } }
     );
   };
 
-  if (isLoading) {
-    return (
-      <TableRow>
-        <TableCell colSpan={6} className="text-center py-4 text-muted-foreground">Loading entries…</TableCell>
-      </TableRow>
-    );
-  }
-  if (!entries || entries.length === 0) {
-    return (
-      <TableRow>
-        <TableCell colSpan={6} className="text-center py-3 text-muted-foreground italic text-sm">
-          No entries in {log.title}
-        </TableCell>
-      </TableRow>
-    );
-  }
+  if (isLoading) return (
+    <TableRow><TableCell colSpan={6} className="text-center py-4 text-muted-foreground">Loading entries…</TableCell></TableRow>
+  );
+  if (!entries || entries.length === 0) return (
+    <TableRow><TableCell colSpan={6} className="text-center py-3 text-muted-foreground italic text-sm">No entries in {log.title}</TableCell></TableRow>
+  );
 
   return (
     <>
       <TableRow className="bg-primary/5 hover:bg-primary/5 pointer-events-none select-none">
         <TableCell colSpan={6} className="py-1.5 px-3">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-bold uppercase tracking-widest text-primary/70">
-              {log.title || "Untitled"}
-            </span>
+            <span className="text-xs font-bold uppercase tracking-widest text-primary/70">{log.title || "Untitled"}</span>
             {log.date && <span className="text-xs text-muted-foreground">{format(new Date(log.date), "MMM d, yyyy")}</span>}
             {log.state && <Badge variant="outline" className="text-xs py-0">{log.state}</Badge>}
             <Link href={`/logs/${log.id}`} className="ml-auto pointer-events-auto flex items-center gap-1 text-xs text-primary hover:underline">
@@ -693,12 +782,10 @@ function LogEntries({
       {entries.map((entry) => {
         const isTarget = !!pendingAssign && !entry.photoUrl;
         return (
-          <TableRow
-            key={entry.id}
+          <TableRow key={entry.id}
             className={`transition-colors ${isTarget ? "bg-primary/10 hover:bg-primary/20 cursor-pointer ring-1 ring-inset ring-primary/30" : "hover:bg-muted/30"}`}
             onClick={() => isTarget && handleRowClick(entry)}
-            title={isTarget ? `Assign "${pendingAssign!.file.name}" to this row` : undefined}
-          >
+            title={isTarget ? `Assign "${pendingAssign!.fileName}" to this row` : undefined}>
             <TableCell className="p-2"><PhotoCell entry={entry} logId={log.id} /></TableCell>
             <TableCell className="p-2 font-mono text-sm text-muted-foreground w-20">{entry.photoNumber || "—"}</TableCell>
             <TableCell className="p-2 text-sm font-medium w-32">{entry.category || ""}</TableCell>
@@ -707,17 +794,14 @@ function LogEntries({
             </TableCell>
             <TableCell className="p-2 text-sm text-muted-foreground w-36">{entry.looking || entry.location || ""}</TableCell>
             <TableCell className="p-2 w-24">
-              {entry.photoUrl ? (
-                <a href={`/api/storage${entry.photoUrl}`} target="_blank" rel="noopener noreferrer"
-                  className="text-xs text-primary hover:underline flex items-center gap-1"
-                  onClick={(e) => e.stopPropagation()}>
-                  View <ExternalLink className="h-3 w-3" />
-                </a>
-              ) : isTarget ? (
-                <span className="text-xs text-primary font-medium animate-pulse">Click to assign</span>
-              ) : (
-                <span className="text-xs text-muted-foreground">No photo</span>
-              )}
+              {entry.photoUrl
+                ? <a href={`/api/storage${entry.photoUrl}`} target="_blank" rel="noopener noreferrer"
+                    className="text-xs text-primary hover:underline flex items-center gap-1"
+                    onClick={(e) => e.stopPropagation()}>View <ExternalLink className="h-3 w-3" /></a>
+                : isTarget
+                ? <span className="text-xs text-primary font-medium animate-pulse">Click to assign</span>
+                : <span className="text-xs text-muted-foreground">No photo</span>
+              }
             </TableCell>
           </TableRow>
         );
@@ -745,15 +829,30 @@ export default function PhotosWorking() {
   const [pendingAssign, setPendingAssign] = useState<StagedPhoto | null>(null);
   const [showHidden, setShowHidden] = useState(false);
   const [cropTarget, setCropTarget] = useState<StagedPhoto | null>(null);
+  const [stampingProgress, setStampingProgress] = useState<{ done: number; total: number } | null>(null);
+  const [downloadingAll, setDownloadingAll] = useState(false);
 
   const { data: logs, isLoading: logsLoading } = useListPhotoLogsByStructure(
     selectedStructureId,
     { query: { enabled: !!selectedStructureId } }
   );
 
+  // ── Session restore when structure changes ──
+  useEffect(() => {
+    if (!selectedStructureId) { setStaged([]); return; }
+    const restored = loadSession(selectedStructureId);
+    setStaged(restored);
+  }, [selectedStructureId]);
+
+  // ── Session save whenever staged changes ──
+  useEffect(() => {
+    if (selectedStructureId) saveSession(selectedStructureId, staged);
+  }, [staged, selectedStructureId]);
+
   const handleStructureChange = (val: string) => {
     setSelectedStructureId(val);
     setSelectedLogIds(new Set());
+    setPendingAssign(null);
   };
 
   const prevLogsRef = useRef<number[]>([]);
@@ -761,9 +860,7 @@ export default function PhotosWorking() {
     const currentIds = logs.map((l) => l.id);
     if (JSON.stringify(currentIds) !== JSON.stringify(prevLogsRef.current)) {
       prevLogsRef.current = currentIds;
-      if (selectedLogIds.size === 0) {
-        setTimeout(() => setSelectedLogIds(new Set(currentIds)), 0);
-      }
+      if (selectedLogIds.size === 0) setTimeout(() => setSelectedLogIds(new Set(currentIds)), 0);
     }
   }
 
@@ -777,7 +874,6 @@ export default function PhotosWorking() {
     });
   };
 
-  // Create new working folder
   const handleCreateFolder = () => {
     const structureId = newStructureInput.trim();
     setIsCreating(true);
@@ -787,9 +883,7 @@ export default function PhotosWorking() {
         onSuccess: (log) => {
           queryClient.invalidateQueries({ queryKey: getListStructureIdsQueryKey() });
           if (structureId) queryClient.invalidateQueries({ queryKey: getListPhotoLogsByStructureQueryKey(structureId) });
-          setNewFolderOpen(false);
-          setIsCreating(false);
-          setNewStructureInput("");
+          setNewFolderOpen(false); setIsCreating(false); setNewStructureInput("");
           if (structureId) { setSelectedStructureId(structureId); setSelectedLogIds(new Set([log.id])); }
         },
         onError: () => setIsCreating(false),
@@ -797,11 +891,13 @@ export default function PhotosWorking() {
     );
   };
 
-  // Handle files dropped / selected
+  // ── Drop handler ──
   const handleFiles = useCallback(async (files: File[]) => {
     const newPhotos: StagedPhoto[] = files.map((file) => ({
       id: `${Date.now()}-${Math.random()}`,
       file,
+      fileName: file.name,
+      lastModified: file.lastModified,
       previewUrl: URL.createObjectURL(file),
       objectPath: null,
       uploading: true,
@@ -810,54 +906,76 @@ export default function PhotosWorking() {
       hidden: false,
       quality: null,
       analyzingQuality: false,
+      stamped: false,
     }));
-
     setStaged((prev) => [...prev, ...newPhotos]);
 
     for (const photo of newPhotos) {
-      // Upload
-      uploadFile(photo.file)
+      uploadFile(photo.file!)
         .then((objectPath) => {
-          setStaged((prev) =>
-            prev.map((p) => p.id === photo.id ? { ...p, uploading: false, objectPath, analyzingQuality: true } : p)
-          );
-          // Analyse quality after upload resolves
+          setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, uploading: false, objectPath, analyzingQuality: true } : p));
           return analyzeQuality(photo.previewUrl).then((quality) => {
-            setStaged((prev) =>
-              prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: false, quality } : p)
-            );
+            setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: false, quality } : p));
           });
         })
         .catch(() => {
-          setStaged((prev) =>
-            prev.map((p) => p.id === photo.id ? { ...p, uploading: false, analyzingQuality: false, error: true } : p)
-          );
+          setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, uploading: false, analyzingQuality: false, error: true } : p));
         });
     }
   }, []);
 
-  // Auto-select best photos: group consecutive pairs, hide the lower-scored one
+  // ── Auto-select ──
   const handleAutoSelect = useCallback(() => {
     setStaged((prev) => {
       const eligible = prev.filter((p) => !p.assigned && !p.error && p.quality);
       if (eligible.length < 2) return prev;
-
       const toHide = new Set<string>();
-      // Group into consecutive pairs
       for (let i = 0; i < eligible.length - 1; i += 2) {
-        const a = eligible[i];
-        const b = eligible[i + 1];
-        if (a.quality && b.quality) {
-          if (a.quality.score >= b.quality.score) {
-            toHide.add(b.id);
-          } else {
-            toHide.add(a.id);
-          }
-        }
+        const a = eligible[i], b = eligible[i + 1];
+        if (a.quality && b.quality) toHide.add(a.quality.score >= b.quality.score ? b.id : a.id);
       }
       return prev.map((p) => toHide.has(p.id) ? { ...p, hidden: true } : p);
     });
   }, []);
+
+  // ── Date stamp ──
+  const handleStampDates = useCallback(async () => {
+    const targets = staged.filter((p) => !p.uploading && !p.error && !p.stamped && !!p.objectPath);
+    if (!targets.length) return;
+    setStampingProgress({ done: 0, total: targets.length });
+    for (let i = 0; i < targets.length; i++) {
+      const p = targets[i];
+      try {
+        const objectPath = await applyDateStamp(p);
+        const previewUrl = `/api/storage${objectPath}`;
+        setStaged((prev) => prev.map((x) => x.id === p.id ? { ...x, objectPath, previewUrl, stamped: true } : x));
+      } catch (err) {
+        console.error("Stamp failed for", p.fileName, err);
+      }
+      setStampingProgress({ done: i + 1, total: targets.length });
+    }
+    setStampingProgress(null);
+  }, [staged]);
+
+  // ── Download all ──
+  const handleDownloadAll = useCallback(async () => {
+    const targets = staged.filter((p) => !p.hidden && !!p.objectPath);
+    if (!targets.length) return;
+    setDownloadingAll(true);
+    for (const p of targets) {
+      try { await downloadPhoto(p.objectPath!, p.fileName); } catch {}
+      await new Promise((r) => setTimeout(r, 300)); // small delay between downloads
+    }
+    setDownloadingAll(false);
+  }, [staged]);
+
+  // ── Clear session ──
+  const handleClearSession = useCallback(() => {
+    staged.forEach((p) => { if (p.file && p.previewUrl.startsWith("blob:")) URL.revokeObjectURL(p.previewUrl); });
+    setStaged([]);
+    setPendingAssign(null);
+    if (selectedStructureId) clearSession(selectedStructureId);
+  }, [staged, selectedStructureId]);
 
   const handleStagedClick = (photo: StagedPhoto) => {
     setPendingAssign((prev) => prev?.id === photo.id ? null : photo);
@@ -872,19 +990,19 @@ export default function PhotosWorking() {
   const handleRemoveStaged = (id: string) => {
     setStaged((prev) => {
       const photo = prev.find((p) => p.id === id);
-      if (photo) URL.revokeObjectURL(photo.previewUrl);
+      if (photo?.file && photo.previewUrl.startsWith("blob:")) URL.revokeObjectURL(photo.previewUrl);
       return prev.filter((p) => p.id !== id);
     });
     if (pendingAssign?.id === id) setPendingAssign(null);
   };
 
-  const handleCropped = (id: string, _blob: Blob, objectPath: string) => {
+  const handleCropped = (updates: CropUpdate[]) => {
     setStaged((prev) =>
       prev.map((p) => {
-        if (p.id !== id) return p;
-        URL.revokeObjectURL(p.previewUrl);
-        // Build a new preview from the updated objectPath via API
-        return { ...p, objectPath, previewUrl: `/api/storage${objectPath}` };
+        const u = updates.find((x) => x.id === p.id);
+        if (!u) return p;
+        if (p.file && p.previewUrl.startsWith("blob:")) URL.revokeObjectURL(p.previewUrl);
+        return { ...p, objectPath: u.objectPath, previewUrl: u.previewUrl };
       })
     );
     setCropTarget(null);
@@ -894,15 +1012,13 @@ export default function PhotosWorking() {
     <div className="min-h-screen bg-background flex flex-col">
       <header className="border-b bg-card px-6 py-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
         <div className="flex items-center gap-4">
-          <Link href="/" className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors">
-            ← Dashboard
-          </Link>
+          <Link href="/" className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors">← Dashboard</Link>
           <div className="h-4 w-px bg-border" />
           <h1 className="text-lg font-bold">Photos Working View</h1>
         </div>
-        <Button variant="outline" size="sm" className="gap-2" onClick={() => { setNewStructureInput(selectedStructureId); setNewFolderOpen(true); }}>
-          <FolderPlus className="h-4 w-4" />
-          New Working Folder
+        <Button variant="outline" size="sm" className="gap-2"
+          onClick={() => { setNewStructureInput(selectedStructureId); setNewFolderOpen(true); }}>
+          <FolderPlus className="h-4 w-4" /> New Working Folder
         </Button>
       </header>
 
@@ -918,9 +1034,7 @@ export default function PhotosWorking() {
                     <SelectValue placeholder={idsLoading ? "Loading…" : "Select structure"} />
                   </SelectTrigger>
                   <SelectContent>
-                    {structureIds?.map((id) => (
-                      <SelectItem key={id} value={id}>{id}</SelectItem>
-                    ))}
+                    {structureIds?.map((id) => <SelectItem key={id} value={id}>{id}</SelectItem>)}
                     {!idsLoading && (!structureIds || structureIds.length === 0) && (
                       <SelectItem value="_none" disabled>No structures found</SelectItem>
                     )}
@@ -957,10 +1071,9 @@ export default function PhotosWorking() {
 
             {selectedStructureId && activeLogs.length > 0 && (
               <p className="text-xs text-muted-foreground">
-                Showing <strong>{activeLogs.length}</strong> log{activeLogs.length !== 1 ? "s" : ""} for <strong>{selectedStructureId}</strong>.
-                {pendingAssign
-                  ? <> <span className="text-primary font-medium">Photo selected — click a highlighted row to assign it.</span></>
-                  : <> Drop photos below, click a thumbnail to assign it to a row.</>
+                {staged.length > 0 && pendingAssign
+                  ? <span className="text-primary font-medium">Photo selected — click a highlighted row below to assign it.</span>
+                  : <>Showing <strong>{activeLogs.length}</strong> log{activeLogs.length !== 1 ? "s" : ""} for <strong>{selectedStructureId}</strong>. Drop photos, click thumbnail to assign to a row.</>
                 }
               </p>
             )}
@@ -976,8 +1089,13 @@ export default function PhotosWorking() {
             onRemove={handleRemoveStaged}
             onAutoSelect={handleAutoSelect}
             onCropRequest={(photo) => setCropTarget(photo)}
+            onStampDates={handleStampDates}
+            onDownloadAll={handleDownloadAll}
+            onClearSession={handleClearSession}
             showHidden={showHidden}
             onToggleShowHidden={() => setShowHidden((v) => !v)}
+            stampingProgress={stampingProgress}
+            downloadingAll={downloadingAll}
           />
         )}
 
@@ -1018,20 +1136,18 @@ export default function PhotosWorking() {
       {/* New Working Folder dialog */}
       <Dialog open={newFolderOpen} onOpenChange={(o) => { if (!o) { setNewFolderOpen(false); setNewStructureInput(""); } }}>
         <DialogContent className="sm:max-w-sm">
-          <DialogHeader><DialogTitle>New Working Folder</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>New Working Folder</DialogTitle>
+            <DialogDescription>Creates a new photo log with this structure ID.</DialogDescription>
+          </DialogHeader>
           <div className="flex flex-col gap-3 py-1">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="new-structure-id">Structure ID</Label>
-              <Input
-                id="new-structure-id"
-                placeholder="e.g. 88-2IDP5044"
-                value={newStructureInput}
+              <Input id="new-structure-id" placeholder="e.g. 88-2IDP5044" value={newStructureInput}
                 onChange={(e) => setNewStructureInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && !isCreating && handleCreateFolder()}
-                autoFocus
-              />
+                onKeyDown={(e) => e.key === "Enter" && !isCreating && handleCreateFolder()} autoFocus />
             </div>
-            <p className="text-xs text-muted-foreground">Creates a new photo log with this structure ID and adds it to the dropdown.</p>
+            <p className="text-xs text-muted-foreground">Creates a new photo log and adds the structure to the dropdown.</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setNewFolderOpen(false); setNewStructureInput(""); }} disabled={isCreating}>Cancel</Button>
@@ -1046,6 +1162,7 @@ export default function PhotosWorking() {
       {cropTarget && (
         <CropModal
           photo={cropTarget}
+          allPhotos={staged}
           onClose={() => setCropTarget(null)}
           onCropped={handleCropped}
         />
