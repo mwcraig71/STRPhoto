@@ -39,7 +39,8 @@ interface StagedPhoto {
   id: string;
   file: File | null;       // null when restored from session
   fileName: string;
-  lastModified: number;    // ms epoch — for date stamp
+  lastModified: number;    // ms epoch — file mod time (fallback)
+  dateTaken: number | null;// ms epoch — EXIF DateTimeOriginal (preferred for stamp)
   previewUrl: string;
   objectPath: string | null;
   uploading: boolean;
@@ -55,6 +56,7 @@ interface PersistedEntry {
   id: string;
   fileName: string;
   lastModified: number;
+  dateTaken: number | null;
   objectPath: string;
   quality: PhotoQuality | null;
   assigned: boolean;
@@ -129,6 +131,101 @@ async function analyzeQuality(previewUrl: string): Promise<PhotoQuality> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// EXIF date reader — extracts DateTimeOriginal from JPEG binary data
+// ─────────────────────────────────────────────────────────────────────────────
+function readExifAscii(view: DataView, offset: number, length: number): string {
+  let str = "";
+  for (let i = 0; i < length && offset + i < view.byteLength; i++) {
+    const c = view.getUint8(offset + i);
+    if (c === 0) break;
+    str += String.fromCharCode(c);
+  }
+  return str;
+}
+
+function parseExifDateStr(str: string): Date | null {
+  // EXIF format: "YYYY:MM:DD HH:MM:SS"
+  const m = str.match(/^(\d{4}):(\d{2}):(\d{2})\s+(\d{2}):(\d{2}):(\d{2})/);
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+async function readExifDateTaken(file: File): Promise<Date | null> {
+  try {
+    // First 128 KB covers EXIF for virtually all cameras
+    const buf = await file.slice(0, 131072).arrayBuffer();
+    const view = new DataView(buf);
+
+    // Must start with JPEG SOI marker FFD8
+    if (view.getUint16(0) !== 0xFFD8) return null;
+
+    // Walk JPEG segments to find APP1 (FFE1)
+    let pos = 2;
+    while (pos < buf.byteLength - 4) {
+      const marker = view.getUint16(pos);
+      const segLen  = view.getUint16(pos + 2); // includes the 2 length bytes
+
+      if (marker === 0xFFE1) {
+        // Check for "Exif\0\0" signature at pos+4
+        if (view.getUint32(pos + 4) === 0x45786966 &&   // "Exif"
+            view.getUint16(pos + 8) === 0x0000) {        // \0\0
+          const tiff = pos + 10; // TIFF header starts here
+
+          // Byte order: 0x4949 = little-endian (II), 0x4D4D = big-endian (MM)
+          const le = view.getUint16(tiff) === 0x4949;
+          const r16 = (o: number) => view.getUint16(tiff + o, le);
+          const r32 = (o: number) => view.getUint32(tiff + o, le);
+
+          if (r16(2) !== 42) return null; // TIFF magic number
+
+          // IFD0
+          const ifd0 = r32(4);
+          const ifd0count = r16(ifd0);
+          let exifIfdPtr: number | null = null;
+          let dateTimeStr: string | null = null;
+
+          for (let i = 0; i < ifd0count; i++) {
+            const e = ifd0 + 2 + i * 12;
+            const tag = r16(e);
+            if (tag === 0x8769) {                       // ExifIFD pointer
+              exifIfdPtr = r32(e + 8);
+            } else if (tag === 0x0132) {                // DateTime (fallback)
+              const cnt = r32(e + 4);
+              dateTimeStr = readExifAscii(view, tiff + r32(e + 8), cnt);
+            }
+          }
+
+          // Prefer DateTimeOriginal from ExifIFD (0x9003)
+          if (exifIfdPtr !== null) {
+            const subCount = r16(exifIfdPtr);
+            for (let i = 0; i < subCount; i++) {
+              const e = exifIfdPtr + 2 + i * 12;
+              const tag = r16(e);
+              if (tag === 0x9003) {                     // DateTimeOriginal
+                const cnt = r32(e + 4);
+                const s = readExifAscii(view, tiff + r32(e + 8), cnt);
+                if (s) { dateTimeStr = s; break; }
+              }
+            }
+          }
+
+          if (dateTimeStr) return parseExifDateStr(dateTimeStr);
+        }
+        break; // Only the first APP1 carries EXIF
+      }
+
+      // SOS marker — image data starts, stop scanning
+      if (marker === 0xFFDA) break;
+      pos += 2 + segLen;
+    }
+  } catch {
+    // Malformed file or not a JPEG — fall through
+  }
+  return null;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Upload helper
 // ─────────────────────────────────────────────────────────────────────────────
 async function uploadFile(file: File): Promise<string> {
@@ -155,7 +252,9 @@ async function applyDateStamp(photo: StagedPhoto): Promise<string> {
   const ctx = canvas.getContext("2d")!;
   ctx.drawImage(img, 0, 0);
 
-  const dateStr = format(new Date(photo.lastModified), "yyyy/MM/dd  HH:mm");
+  // Prefer EXIF "Date taken", fall back to file modification time
+  const stampMs = photo.dateTaken ?? photo.lastModified;
+  const dateStr = format(new Date(stampMs), "yyyy/MM/dd  HH:mm");
   const fontSize = Math.max(14, Math.round(img.naturalWidth * 0.028));
   const margin = Math.round(img.naturalWidth * 0.022);
 
@@ -232,6 +331,7 @@ function saveSession(structureId: string, photos: StagedPhoto[]) {
       id: p.id,
       fileName: p.fileName,
       lastModified: p.lastModified,
+      dateTaken: p.dateTaken,
       objectPath: p.objectPath!,
       quality: p.quality,
       assigned: p.assigned,
@@ -253,6 +353,7 @@ function loadSession(structureId: string): StagedPhoto[] {
       file: null,
       fileName: e.fileName,
       lastModified: e.lastModified,
+      dateTaken: e.dateTaken ?? null,
       previewUrl: `/api/storage${e.objectPath}`,
       objectPath: e.objectPath,
       uploading: false,
@@ -898,6 +999,7 @@ export default function PhotosWorking() {
       file,
       fileName: file.name,
       lastModified: file.lastModified,
+      dateTaken: null,   // filled in after EXIF read below
       previewUrl: URL.createObjectURL(file),
       objectPath: null,
       uploading: true,
@@ -911,6 +1013,15 @@ export default function PhotosWorking() {
     setStaged((prev) => [...prev, ...newPhotos]);
 
     for (const photo of newPhotos) {
+      // Read EXIF "Date taken" in parallel with upload — update as soon as available
+      readExifDateTaken(photo.file!).then((exifDate) => {
+        if (exifDate) {
+          setStaged((prev) =>
+            prev.map((p) => p.id === photo.id ? { ...p, dateTaken: exifDate.getTime() } : p)
+          );
+        }
+      });
+
       uploadFile(photo.file!)
         .then((objectPath) => {
           setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, uploading: false, objectPath, analyzingQuality: true } : p));
