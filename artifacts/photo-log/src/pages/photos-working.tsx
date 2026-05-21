@@ -1,14 +1,12 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { Link } from "wouter";
 import {
-  useListStructureIds,
-  useListPhotoLogsByStructure,
+  useListPhotoLogs,
   useListPhotoEntries,
   useUpdatePhotoEntry,
   useCreatePhotoLog,
   getListPhotoEntriesQueryKey,
-  getListStructureIdsQueryKey,
-  getListPhotoLogsByStructureQueryKey,
+  getListPhotoLogsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,12 +15,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   Upload, ImageIcon, ExternalLink, Loader2, FolderPlus,
   X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2,
+  ChevronRight,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -1021,15 +1019,63 @@ function LogEntries({ log, pendingAssign, onAssigned }: {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Log card helpers
+// ─────────────────────────────────────────────────────────────────────────────
+function teamInitials(team: string | null | undefined): string {
+  if (!team) return "";
+  return team
+    .split(/[/,]/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => s[0]?.toUpperCase() ?? "")
+    .join("/");
+}
+
+function StructureLogCard({
+  log,
+  selected,
+  onClick,
+}: {
+  log: { id: number; title?: string | null; structureId?: string | null; state?: string | null; date?: string | null; team?: string | null };
+  selected: boolean;
+  onClick: () => void;
+}) {
+  const initials = teamInitials(log.team);
+  return (
+    <button
+      onClick={onClick}
+      className={`flex flex-col gap-1 rounded-lg border p-3 text-left transition-all w-36 shrink-0 ${
+        selected
+          ? "border-primary bg-primary/10 ring-1 ring-primary shadow-sm"
+          : "border-border bg-card hover:border-primary/50 hover:bg-muted/40 hover:shadow-sm"
+      }`}
+    >
+      <span className="font-bold text-sm leading-tight break-all">
+        {log.structureId || `Log #${log.id}`}
+      </span>
+      {log.date && (
+        <span className="text-xs text-muted-foreground">
+          {format(new Date(log.date), "M/d/yy")}
+        </span>
+      )}
+      {initials && (
+        <span className="text-xs text-muted-foreground font-mono">{initials}</span>
+      )}
+    </button>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Main page
 // ─────────────────────────────────────────────────────────────────────────────
 export default function PhotosWorking() {
   const queryClient = useQueryClient();
-  const { data: structureIds, isLoading: idsLoading } = useListStructureIds();
+  const { data: allLogs, isLoading: logsLoading } = useListPhotoLogs();
   const createLog = useCreatePhotoLog();
 
   const [selectedStructureId, setSelectedStructureId] = useState<string>("");
   const [selectedLogIds, setSelectedLogIds] = useState<Set<number>>(new Set());
+  const [collapsedStates, setCollapsedStates] = useState<Set<string>>(new Set());
 
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newStructureInput, setNewStructureInput] = useState("");
@@ -1043,10 +1089,31 @@ export default function PhotosWorking() {
   const [stampConfirm, setStampConfirm] = useState<{ targets: StagedPhoto[]; filenamePhotos: StagedPhoto[] } | null>(null);
   const [downloadingAll, setDownloadingAll] = useState(false);
 
-  const { data: logs, isLoading: logsLoading } = useListPhotoLogsByStructure(
-    selectedStructureId,
-    { query: { enabled: !!selectedStructureId } }
-  );
+  // ── Group logs by state, sort oldest-first within each group ──
+  const stateGroups = useMemo(() => {
+    if (!allLogs) return [];
+    const groups = new Map<string, typeof allLogs>();
+    for (const log of allLogs) {
+      const key = log.state || "Generic";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(log);
+    }
+    for (const [, grp] of groups) {
+      grp.sort((a, b) => {
+        const da = a.date ? new Date(a.date).getTime() : 0;
+        const db = b.date ? new Date(b.date).getTime() : 0;
+        return da - db;
+      });
+    }
+    const sorted = [...groups.entries()].sort(([a], [b]) => {
+      if (a === "Generic") return -1;
+      if (b === "Generic") return 1;
+      return a.localeCompare(b);
+    });
+    return sorted.map(([state, logs]) => ({ state, logs }));
+  }, [allLogs]);
+
+  const activeLogs = allLogs?.filter((l) => selectedLogIds.has(l.id)) ?? [];
 
   // ── Session restore when structure changes ──
   useEffect(() => {
@@ -1060,27 +1127,27 @@ export default function PhotosWorking() {
     if (selectedStructureId) saveSession(selectedStructureId, staged);
   }, [staged, selectedStructureId]);
 
-  const handleStructureChange = (val: string) => {
-    setSelectedStructureId(val);
-    setSelectedLogIds(new Set());
-    setPendingAssign(null);
+  const handleCardClick = (log: { id: number; structureId?: string | null }) => {
+    const sid = log.structureId || "";
+    if (sid !== selectedStructureId) {
+      // Different structure — switch context, select only this log
+      setSelectedStructureId(sid);
+      setSelectedLogIds(new Set([log.id]));
+      setPendingAssign(null);
+    } else {
+      // Same structure — toggle this log in/out
+      setSelectedLogIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(log.id)) next.delete(log.id); else next.add(log.id);
+        return next;
+      });
+    }
   };
 
-  const prevLogsRef = useRef<number[]>([]);
-  if (logs && logs.length > 0) {
-    const currentIds = logs.map((l) => l.id);
-    if (JSON.stringify(currentIds) !== JSON.stringify(prevLogsRef.current)) {
-      prevLogsRef.current = currentIds;
-      if (selectedLogIds.size === 0) setTimeout(() => setSelectedLogIds(new Set(currentIds)), 0);
-    }
-  }
-
-  const activeLogs = logs?.filter((l) => selectedLogIds.has(l.id)) ?? [];
-
-  const toggleLog = (id: number) => {
-    setSelectedLogIds((prev) => {
+  const toggleStateCollapse = (stateName: string) => {
+    setCollapsedStates((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
+      if (next.has(stateName)) next.delete(stateName); else next.add(stateName);
       return next;
     });
   };
@@ -1092,8 +1159,7 @@ export default function PhotosWorking() {
       { data: { title: structureId ? `${structureId} Inspection` : "New Inspection", structureId: structureId || undefined, date: new Date().toISOString().split("T")[0] } },
       {
         onSuccess: (log) => {
-          queryClient.invalidateQueries({ queryKey: getListStructureIdsQueryKey() });
-          if (structureId) queryClient.invalidateQueries({ queryKey: getListPhotoLogsByStructureQueryKey(structureId) });
+          queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
           setNewFolderOpen(false); setIsCreating(false); setNewStructureInput("");
           if (structureId) { setSelectedStructureId(structureId); setSelectedLogIds(new Set([log.id])); }
         },
@@ -1270,57 +1336,51 @@ export default function PhotosWorking() {
       </header>
 
       <main className="flex-1 p-6 flex flex-col gap-4 max-w-[1400px] mx-auto w-full">
-        {/* Controls */}
+        {/* Log selection grid */}
         <Card className="shadow-xs border-primary/20">
-          <CardContent className="p-4 flex flex-col gap-4">
-            <div className="flex items-center gap-4 flex-wrap">
-              <div className="flex flex-col gap-1">
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Structure ID</span>
-                <Select value={selectedStructureId} onValueChange={handleStructureChange}>
-                  <SelectTrigger className="w-52 h-8 text-sm bg-secondary/20">
-                    <SelectValue placeholder={idsLoading ? "Loading…" : "Select structure"} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {structureIds?.map((id) => <SelectItem key={id} value={id}>{id}</SelectItem>)}
-                    {!idsLoading && (!structureIds || structureIds.length === 0) && (
-                      <SelectItem value="_none" disabled>No structures found</SelectItem>
-                    )}
-                  </SelectContent>
-                </Select>
+          <CardContent className="p-4 flex flex-col gap-3">
+            {logsLoading && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground py-1">
+                <Loader2 className="h-4 w-4 animate-spin" /> Loading logs…
               </div>
+            )}
+            {!logsLoading && stateGroups.length === 0 && (
+              <p className="text-sm text-muted-foreground py-1">
+                No photo logs yet.{" "}
+                <Link href="/" className="text-primary hover:underline">Create one from the dashboard.</Link>
+              </p>
+            )}
 
-              {logs && logs.length > 0 && (
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Photo Logs ({logs.length})</span>
-                    <button onClick={() => setSelectedLogIds(new Set(logs.map((l) => l.id)))} className="text-xs text-primary hover:underline">All</button>
-                    <span className="text-muted-foreground text-xs">/</span>
-                    <button onClick={() => setSelectedLogIds(new Set())} className="text-xs text-primary hover:underline">None</button>
-                  </div>
-                  <div className="flex flex-wrap gap-3">
-                    {logs.map((log) => (
-                      <label key={log.id} className="flex items-center gap-2 cursor-pointer">
-                        <Checkbox checked={selectedLogIds.has(log.id)} onCheckedChange={() => toggleLog(log.id)} />
-                        <span className="text-sm">{log.title || `Log #${log.id}`}</span>
-                        {log.date && <span className="text-xs text-muted-foreground">({format(new Date(log.date), "M/d/yy")})</span>}
-                      </label>
+            {stateGroups.map(({ state: stateName, logs: groupLogs }) => (
+              <div key={stateName}>
+                <button
+                  onClick={() => toggleStateCollapse(stateName)}
+                  className="flex items-center gap-1.5 mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <ChevronRight className={`h-3.5 w-3.5 transition-transform duration-150 ${collapsedStates.has(stateName) ? "" : "rotate-90"}`} />
+                  {stateName}
+                  <span className="font-normal text-muted-foreground/60 normal-case tracking-normal">({groupLogs.length})</span>
+                </button>
+                {!collapsedStates.has(stateName) && (
+                  <div className="flex flex-wrap gap-2">
+                    {groupLogs.map((log) => (
+                      <StructureLogCard
+                        key={log.id}
+                        log={log}
+                        selected={selectedLogIds.has(log.id)}
+                        onClick={() => handleCardClick(log)}
+                      />
                     ))}
                   </div>
-                </div>
-              )}
-
-              {logsLoading && selectedStructureId && (
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Loading logs…
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            ))}
 
             {selectedStructureId && activeLogs.length > 0 && (
-              <p className="text-xs text-muted-foreground">
-                {staged.length > 0 && pendingAssign
+              <p className="text-xs text-muted-foreground border-t pt-2 mt-1">
+                {pendingAssign
                   ? <span className="text-primary font-medium">Photo selected — click a highlighted row below to assign it.</span>
-                  : <>Showing <strong>{activeLogs.length}</strong> log{activeLogs.length !== 1 ? "s" : ""} for <strong>{selectedStructureId}</strong>. Drop photos, click thumbnail to assign to a row.</>
+                  : <>Drop photos below, then click a thumbnail to assign it to a row.</>
                 }
               </p>
             )}
@@ -1349,11 +1409,11 @@ export default function PhotosWorking() {
         {/* Table */}
         {!selectedStructureId ? (
           <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-            Select a structure ID above, or create a new working folder.
+            Select a log card above to get started.
           </div>
         ) : activeLogs.length === 0 ? (
           <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-            {logsLoading ? "Loading…" : "No logs selected. Check at least one log above."}
+            No logs selected — click a card above to view its entries.
           </div>
         ) : (
           <Card className="flex-1 flex flex-col overflow-hidden shadow-xs border-primary/20">
