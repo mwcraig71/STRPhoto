@@ -92,6 +92,17 @@ export const NC_TEMPLATE: NcTemplateEntry[] = [
   { category: "Other", description: "Vertical Clearance Sign", location: "Vertical Clearance" },
 ];
 
+export const TX_TEMPLATE: NcTemplateEntry[] = [
+  { category: "", description: "Roadway" },
+  { category: "", description: "Load Posting Sign" },
+  { category: "", description: "Load Posting Sign" },
+  { category: "", description: "Elevation" },
+  { category: "", description: "Superstructure Underside" },
+  { category: "", description: "Under View" },
+  { category: "", description: "Upstream" },
+  { category: "", description: "Downstream" },
+];
+
 export const DIRECTION_OPTIONS = [
   "West to East",
   "South to North",

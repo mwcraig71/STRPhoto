@@ -10,10 +10,10 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
-import { NC_TEMPLATE } from "@/lib/nc-template";
+import { NC_TEMPLATE, TX_TEMPLATE } from "@/lib/nc-template";
 import { Images, Trash2 } from "lucide-react";
 
-const STATES = ["OK", "TX", "NC", "SC", "OH"];
+const STATES = ["Generic", "OK", "TX", "NC", "SC", "OH"];
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
@@ -51,13 +51,13 @@ export default function Dashboard() {
   const handleOpenModal = () => {
     setStructureId("");
     setTeam("");
-    setState("");
+    setState("Generic");
     setOpen(true);
   };
 
-  const seedNcEntries = async (logId: number) => {
-    for (let i = 0; i < NC_TEMPLATE.length; i++) {
-      const t = NC_TEMPLATE[i];
+  const seedEntries = async (logId: number, template: typeof NC_TEMPLATE) => {
+    for (let i = 0; i < template.length; i++) {
+      const t = template[i];
       await new Promise<void>((resolve, reject) => {
         createEntry.mutate(
           {
@@ -92,9 +92,8 @@ export default function Dashboard() {
       },
       {
         onSuccess: async (log) => {
-          if (state === "NC") {
-            await seedNcEntries(log.id);
-          }
+          if (state === "NC") await seedEntries(log.id, NC_TEMPLATE);
+          if (state === "TX") await seedEntries(log.id, TX_TEMPLATE);
           queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
           setOpen(false);
           setIsCreating(false);
@@ -207,6 +206,22 @@ export default function Dashboard() {
 
           <div className="flex flex-col gap-5 py-2">
             <div className="flex flex-col gap-1.5">
+              <Label htmlFor="state">State</Label>
+              <Select value={state} onValueChange={setState}>
+                <SelectTrigger id="state" data-testid="select-state">
+                  <SelectValue placeholder="Select a state" />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATES.map((s) => (
+                    <SelectItem key={s} value={s} data-testid={`option-state-${s}`}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="structureId">Structure ID</Label>
               <Input
                 id="structureId"
@@ -228,25 +243,14 @@ export default function Dashboard() {
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="state">State</Label>
-              <Select value={state} onValueChange={setState}>
-                <SelectTrigger id="state" data-testid="select-state">
-                  <SelectValue placeholder="Select a state" />
-                </SelectTrigger>
-                <SelectContent>
-                  {STATES.map((s) => (
-                    <SelectItem key={s} value={s} data-testid={`option-state-${s}`}>
-                      {s}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
             {state === "NC" && (
               <p className="text-xs text-muted-foreground bg-muted rounded px-3 py-2">
                 NC logs are pre-populated with the standard NCDOT bridge photo template.
+              </p>
+            )}
+            {state === "TX" && (
+              <p className="text-xs text-muted-foreground bg-muted rounded px-3 py-2">
+                TX logs are pre-populated with standard Texas bridge inspection rows: Roadway, Load Posting Signs, Elevation, Superstructure Underside, Under View, Upstream, and Downstream.
               </p>
             )}
           </div>
