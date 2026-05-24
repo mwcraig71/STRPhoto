@@ -1021,47 +1021,75 @@ function LogEntries({ log, pendingAssign, onAssigned }: {
 // ─────────────────────────────────────────────────────────────────────────────
 // Log card helpers
 // ─────────────────────────────────────────────────────────────────────────────
-function teamInitials(team: string | null | undefined): string {
-  if (!team) return "";
-  return team
-    .split(/[/,]/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((s) => s[0]?.toUpperCase() ?? "")
-    .join("/");
-}
+type PhotoLogSummary = { id: number; title?: string | null; structureId?: string | null; state?: string | null; date?: string | null; team?: string | null };
 
-function StructureLogCard({
-  log,
-  selected,
-  onClick,
+function StructureGroupCard({
+  structureId,
+  logs,
+  selectedLogIds,
+  isActiveStructure,
+  onHeaderClick,
+  onToggleLog,
 }: {
-  log: { id: number; title?: string | null; structureId?: string | null; state?: string | null; date?: string | null; team?: string | null };
-  selected: boolean;
-  onClick: () => void;
+  structureId: string;
+  logs: PhotoLogSummary[];
+  selectedLogIds: Set<number>;
+  isActiveStructure: boolean;
+  onHeaderClick: () => void;
+  onToggleLog: (logId: number) => void;
 }) {
-  const initials = teamInitials(log.team);
+  const anySelected = logs.some((l) => selectedLogIds.has(l.id));
+
+  // Date range across all logs in this group
+  const dates = logs.map((l) => l.date).filter(Boolean).sort() as string[];
+  const dateDisplay = dates.length === 0 ? ""
+    : dates.length === 1 ? format(new Date(dates[0]), "M/d/yy")
+    : `${format(new Date(dates[0]), "M/d/yy")} – ${format(new Date(dates[dates.length - 1]), "M/d/yy")}`;
+
+  // All unique non-empty team strings
+  const teams = [...new Set(logs.map((l) => l.team).filter(Boolean))] as string[];
+
   return (
-    <button
-      onClick={onClick}
-      className={`flex flex-col gap-1 rounded-lg border p-3 text-left transition-all w-36 shrink-0 ${
-        selected
-          ? "border-primary bg-primary/10 ring-1 ring-primary shadow-sm"
-          : "border-border bg-card hover:border-primary/50 hover:bg-muted/40 hover:shadow-sm"
-      }`}
-    >
-      <span className="font-bold text-sm leading-tight break-all">
-        {log.structureId || `Log #${log.id}`}
-      </span>
-      {log.date && (
-        <span className="text-xs text-muted-foreground">
-          {format(new Date(log.date), "M/d/yy")}
+    <div className={`flex flex-col rounded-lg border transition-all w-52 shrink-0 overflow-hidden ${
+      anySelected && isActiveStructure
+        ? "border-primary bg-primary/10 ring-1 ring-primary shadow-sm"
+        : "border-border bg-card hover:border-primary/40 hover:shadow-sm"
+    }`}>
+      {/* Header — click to select all logs for this structure */}
+      <button
+        onClick={onHeaderClick}
+        className="flex flex-col gap-1 p-4 text-left w-full"
+      >
+        <span className="font-bold text-base leading-tight break-all">
+          {structureId || `Log #${logs[0]?.id}`}
         </span>
+        {dateDisplay && (
+          <span className="text-xs text-muted-foreground">{dateDisplay}</span>
+        )}
+        {teams.map((t) => (
+          <span key={t} className="text-xs text-muted-foreground leading-snug">{t}</span>
+        ))}
+      </button>
+
+      {/* Per-log checkboxes — only shown when multiple logs exist */}
+      {logs.length > 1 && (
+        <div className="border-t px-4 py-2 flex flex-col gap-1.5 bg-muted/30">
+          {logs.map((log) => (
+            <label key={log.id} className="flex items-center gap-2 cursor-pointer">
+              <Checkbox
+                checked={selectedLogIds.has(log.id)}
+                onCheckedChange={() => onToggleLog(log.id)}
+                className="h-3.5 w-3.5"
+              />
+              <span className="text-xs text-muted-foreground">
+                {log.date ? format(new Date(log.date), "M/d/yy") : `Log #${log.id}`}
+                {log.team ? ` · ${log.team}` : ""}
+              </span>
+            </label>
+          ))}
+        </div>
       )}
-      {initials && (
-        <span className="text-xs text-muted-foreground font-mono">{initials}</span>
-      )}
-    </button>
+    </div>
   );
 }
 
@@ -1089,28 +1117,42 @@ export default function PhotosWorking() {
   const [stampConfirm, setStampConfirm] = useState<{ targets: StagedPhoto[]; filenamePhotos: StagedPhoto[] } | null>(null);
   const [downloadingAll, setDownloadingAll] = useState(false);
 
-  // ── Group logs by state, sort oldest-first within each group ──
+  // ── Group logs by state → then by structure ID, oldest-first within each structure ──
   const stateGroups = useMemo(() => {
     if (!allLogs) return [];
-    const groups = new Map<string, typeof allLogs>();
+    // state → structureId → logs[]
+    const stateMap = new Map<string, Map<string, typeof allLogs>>();
     for (const log of allLogs) {
-      const key = log.state || "Generic";
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key)!.push(log);
+      const stateKey = log.state || "Generic";
+      const structKey = log.structureId || `__noid_${log.id}`;
+      if (!stateMap.has(stateKey)) stateMap.set(stateKey, new Map());
+      const sm = stateMap.get(stateKey)!;
+      if (!sm.has(structKey)) sm.set(structKey, []);
+      sm.get(structKey)!.push(log);
     }
-    for (const [, grp] of groups) {
-      grp.sort((a, b) => {
-        const da = a.date ? new Date(a.date).getTime() : 0;
-        const db = b.date ? new Date(b.date).getTime() : 0;
-        return da - db;
-      });
+    // Sort each structure's logs oldest-first
+    for (const sm of stateMap.values()) {
+      for (const grp of sm.values()) {
+        grp.sort((a, b) => {
+          const da = a.date ? new Date(a.date).getTime() : 0;
+          const db = b.date ? new Date(b.date).getTime() : 0;
+          return da - db;
+        });
+      }
     }
-    const sorted = [...groups.entries()].sort(([a], [b]) => {
+    // Sort states: Generic first, then alphabetical
+    const sortedStates = [...stateMap.entries()].sort(([a], [b]) => {
       if (a === "Generic") return -1;
       if (b === "Generic") return 1;
       return a.localeCompare(b);
     });
-    return sorted.map(([state, logs]) => ({ state, logs }));
+    return sortedStates.map(([state, sm]) => ({
+      state,
+      structureGroups: [...sm.entries()].map(([, logs]) => ({
+        structureId: logs[0].structureId || "",
+        logs,
+      })),
+    }));
   }, [allLogs]);
 
   const activeLogs = allLogs?.filter((l) => selectedLogIds.has(l.id)) ?? [];
@@ -1127,18 +1169,29 @@ export default function PhotosWorking() {
     if (selectedStructureId) saveSession(selectedStructureId, staged);
   }, [staged, selectedStructureId]);
 
-  const handleCardClick = (log: { id: number; structureId?: string | null }) => {
-    const sid = log.structureId || "";
-    if (sid !== selectedStructureId) {
-      // Different structure — switch context, select only this log
-      setSelectedStructureId(sid);
-      setSelectedLogIds(new Set([log.id]));
+  // Click the card header → select ALL logs for that structure (switch if different)
+  const handleGroupHeaderClick = (structureId: string, logIds: number[]) => {
+    if (structureId !== selectedStructureId) {
+      setSelectedStructureId(structureId);
+      setSelectedLogIds(new Set(logIds));
       setPendingAssign(null);
     } else {
-      // Same structure — toggle this log in/out
+      // Already on this structure — toggle all on/off
+      const allSelected = logIds.every((id) => selectedLogIds.has(id));
+      setSelectedLogIds(allSelected ? new Set() : new Set(logIds));
+    }
+  };
+
+  // Checkbox inside a multi-log card → toggle one log (switch structure if needed)
+  const handleToggleLog = (logId: number, structureId: string) => {
+    if (structureId !== selectedStructureId) {
+      setSelectedStructureId(structureId);
+      setSelectedLogIds(new Set([logId]));
+      setPendingAssign(null);
+    } else {
       setSelectedLogIds((prev) => {
         const next = new Set(prev);
-        if (next.has(log.id)) next.delete(log.id); else next.add(log.id);
+        if (next.has(logId)) next.delete(logId); else next.add(logId);
         return next;
       });
     }
@@ -1351,7 +1404,7 @@ export default function PhotosWorking() {
               </p>
             )}
 
-            {stateGroups.map(({ state: stateName, logs: groupLogs }) => (
+            {stateGroups.map(({ state: stateName, structureGroups }) => (
               <div key={stateName}>
                 <button
                   onClick={() => toggleStateCollapse(stateName)}
@@ -1359,16 +1412,19 @@ export default function PhotosWorking() {
                 >
                   <ChevronRight className={`h-3.5 w-3.5 transition-transform duration-150 ${collapsedStates.has(stateName) ? "" : "rotate-90"}`} />
                   {stateName}
-                  <span className="font-normal text-muted-foreground/60 normal-case tracking-normal">({groupLogs.length})</span>
+                  <span className="font-normal text-muted-foreground/60 normal-case tracking-normal">({structureGroups.length})</span>
                 </button>
                 {!collapsedStates.has(stateName) && (
-                  <div className="flex flex-wrap gap-2">
-                    {groupLogs.map((log) => (
-                      <StructureLogCard
-                        key={log.id}
-                        log={log}
-                        selected={selectedLogIds.has(log.id)}
-                        onClick={() => handleCardClick(log)}
+                  <div className="flex flex-wrap gap-3">
+                    {structureGroups.map(({ structureId, logs }) => (
+                      <StructureGroupCard
+                        key={structureId || logs[0]?.id}
+                        structureId={structureId}
+                        logs={logs}
+                        selectedLogIds={selectedLogIds}
+                        isActiveStructure={structureId === selectedStructureId}
+                        onHeaderClick={() => handleGroupHeaderClick(structureId, logs.map((l) => l.id))}
+                        onToggleLog={(logId) => handleToggleLog(logId, structureId)}
                       />
                     ))}
                   </div>
