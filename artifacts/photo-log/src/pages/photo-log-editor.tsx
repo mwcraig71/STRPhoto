@@ -16,12 +16,15 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { exportPhotoLogToPDF } from "@/lib/pdf-export";
-import { GripVertical, Trash2, FileEdit, Download, Plus } from "lucide-react";
+import { parsePdfPhotoLog, normalizeDesc, type ParsedPhotoRow } from "@/lib/pdf-import";
+import { GripVertical, Trash2, FileEdit, Download, Plus, Upload, Loader2 } from "lucide-react";
 import {
   DndContext,
   closestCenter,
@@ -353,6 +356,120 @@ function NcGroupedRows({
   );
 }
 
+// ── PDF Import ───────────────────────────────────────────────────────────────
+interface ImportRow extends ParsedPhotoRow {
+  matchedEntryId: number | null;
+  matchedDesc: string;
+  included: boolean;
+}
+
+function buildImportRows(parsed: ParsedPhotoRow[], existingEntries: any[]): ImportRow[] {
+  const used = new Set<number>();
+  return parsed.map((row) => {
+    let matchedEntryId: number | null = null;
+    let matchedDesc = "";
+    const norm = normalizeDesc(row.description);
+    if (norm) {
+      const match = existingEntries.find(
+        (e) => !used.has(e.id) && normalizeDesc(e.description || "") === norm
+      );
+      if (match) {
+        used.add(match.id);
+        matchedEntryId = match.id;
+        matchedDesc = match.description || "";
+      }
+    }
+    return { ...row, matchedEntryId, matchedDesc, included: true };
+  });
+}
+
+function PdfImportDialog({
+  open,
+  onClose,
+  rows,
+  onToggle,
+  onToggleAll,
+  onApply,
+  applying,
+}: {
+  open: boolean;
+  onClose: () => void;
+  rows: ImportRow[];
+  onToggle: (idx: number) => void;
+  onToggleAll: (val: boolean) => void;
+  onApply: () => void;
+  applying: boolean;
+}) {
+  const updates = rows.filter((r) => r.included && r.matchedEntryId !== null).length;
+  const creates = rows.filter((r) => r.included && r.matchedEntryId === null && (r.description || r.photoNumber)).length;
+  const allChecked = rows.every((r) => r.included);
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+      <DialogContent className="max-w-5xl max-h-[85vh] flex flex-col gap-0 p-0">
+        <DialogHeader className="px-6 pt-5 pb-3 border-b">
+          <DialogTitle>Import from PDF</DialogTitle>
+          <DialogDescription>
+            Review the rows parsed from the PDF. Rows matching existing entries will be updated; unmatched rows will be added as new entries.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex-1 overflow-auto px-2">
+          <Table>
+            <TableHeader className="sticky top-0 bg-card z-10 shadow-sm">
+              <TableRow>
+                <TableHead className="w-10">
+                  <Checkbox checked={allChecked} onCheckedChange={(v) => onToggleAll(!!v)} className="h-3.5 w-3.5" />
+                </TableHead>
+                <TableHead className="w-20">Photo #</TableHead>
+                <TableHead className="w-40">Location</TableHead>
+                <TableHead className="w-28">Looking</TableHead>
+                <TableHead>Description</TableHead>
+                <TableHead className="w-10 text-center">★</TableHead>
+                <TableHead className="w-32">Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row, idx) => (
+                <TableRow key={idx} className={row.included ? "" : "opacity-40"}>
+                  <TableCell className="py-1">
+                    <Checkbox checked={row.included} onCheckedChange={() => onToggle(idx)} className="h-3.5 w-3.5" />
+                  </TableCell>
+                  <TableCell className="py-1 font-mono text-sm">{row.photoNumber || "—"}</TableCell>
+                  <TableCell className="py-1 text-sm">{row.location || "—"}</TableCell>
+                  <TableCell className="py-1 text-sm">{row.looking || "—"}</TableCell>
+                  <TableCell className="py-1 text-sm">{row.description || "—"}</TableCell>
+                  <TableCell className="py-1 text-center">{row.fpdFlag ? "★" : ""}</TableCell>
+                  <TableCell className="py-1">
+                    {row.matchedEntryId !== null ? (
+                      <Badge variant="outline" className="text-xs text-blue-600 border-blue-300">Update</Badge>
+                    ) : (row.description || row.photoNumber) ? (
+                      <Badge variant="outline" className="text-xs text-green-600 border-green-300">New row</Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-xs text-muted-foreground">Skip</Badge>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+
+        <DialogFooter className="px-6 py-4 border-t flex items-center gap-4">
+          <span className="text-sm text-muted-foreground mr-auto">
+            {updates} update{updates !== 1 ? "s" : ""}, {creates} new row{creates !== 1 ? "s" : ""}
+          </span>
+          <Button variant="outline" onClick={onClose} disabled={applying}>Cancel</Button>
+          <Button onClick={onApply} disabled={applying || (updates + creates === 0)} className="gap-2">
+            {applying && <Loader2 className="h-4 w-4 animate-spin" />}
+            Apply Import
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ── Main editor ──────────────────────────────────────────────────────────────
 export default function PhotoLogEditor() {
   const [, params] = useRoute("/logs/:id");
@@ -369,6 +486,93 @@ export default function PhotoLogEditor() {
   const updateEntry = useUpdatePhotoEntry();
 
   const isNC = log?.state === "NC";
+
+  // PDF import state
+  const pdfInputRef = useRef<HTMLInputElement>(null);
+  const [pdfParsing, setPdfParsing] = useState(false);
+  const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
+  const [importRows, setImportRows] = useState<ImportRow[]>([]);
+  const [pdfApplying, setPdfApplying] = useState(false);
+
+  const handlePdfFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+    setPdfParsing(true);
+    try {
+      const parsed = await parsePdfPhotoLog(file);
+      const rows = buildImportRows(parsed, entries || []);
+      setImportRows(rows);
+      setPdfDialogOpen(true);
+    } catch (err) {
+      console.error("PDF parse error", err);
+      alert("Failed to parse PDF. Make sure it is a valid TxDOT photo log PDF.");
+    } finally {
+      setPdfParsing(false);
+    }
+  };
+
+  const handleToggleImportRow = (idx: number) => {
+    setImportRows((prev) => prev.map((r, i) => i === idx ? { ...r, included: !r.included } : r));
+  };
+
+  const handleToggleAllImportRows = (val: boolean) => {
+    setImportRows((prev) => prev.map((r) => ({ ...r, included: val })));
+  };
+
+  const handleApplyImport = async () => {
+    setPdfApplying(true);
+    const included = importRows.filter((r) => r.included);
+    const toUpdate = included.filter((r) => r.matchedEntryId !== null);
+    const toCreate = included.filter((r) => r.matchedEntryId === null && (r.description || r.photoNumber));
+    try {
+      for (const row of toUpdate) {
+        await new Promise<void>((resolve, reject) =>
+          updateEntry.mutate(
+            {
+              logId,
+              id: row.matchedEntryId!,
+              data: {
+                ...(row.photoNumber ? { photoNumber: row.photoNumber } : {}),
+                ...(row.location ? { location: row.location } : {}),
+                ...(row.looking ? { looking: row.looking } : {}),
+                ...(row.fpdFlag ? { isRequired: true } : {}),
+              },
+            },
+            { onSuccess: () => resolve(), onError: (err) => reject(err) }
+          )
+        );
+      }
+      const maxSort = entries?.length ? Math.max(...entries.map((e) => e.sortOrder)) : 0;
+      for (let i = 0; i < toCreate.length; i++) {
+        const row = toCreate[i];
+        await new Promise<void>((resolve, reject) =>
+          createEntry.mutate(
+            {
+              logId,
+              data: {
+                sortOrder: maxSort + i + 1,
+                ...(row.photoNumber ? { photoNumber: row.photoNumber } : {}),
+                ...(row.location ? { location: row.location } : {}),
+                ...(row.looking ? { looking: row.looking } : {}),
+                ...(row.description ? { description: row.description } : {}),
+                isRequired: row.fpdFlag,
+              },
+            },
+            { onSuccess: () => resolve(), onError: (err) => reject(err) }
+          )
+        );
+      }
+      queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
+      queryClient.invalidateQueries({ queryKey: getGetPhotoLogSummaryQueryKey(logId) });
+      setPdfDialogOpen(false);
+      setImportRows([]);
+    } catch {
+      alert("Import failed. Please try again.");
+    } finally {
+      setPdfApplying(false);
+    }
+  };
 
   // Photo counter state — currentPhoto and photoPrefix persisted to localStorage
   const [firstPhoto, setFirstPhoto] = useState("");
@@ -466,11 +670,28 @@ export default function PhotoLogEditor() {
               <FileEdit className="h-4 w-4" /> Rename Files
             </Button>
           </Link>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2"
+            disabled={pdfParsing}
+            onClick={() => pdfInputRef.current?.click()}
+          >
+            {pdfParsing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+            Import PDF
+          </Button>
           <Button variant="default" size="sm" className="gap-2" onClick={() => exportPhotoLogToPDF(log, entries || [])}>
             <Download className="h-4 w-4" /> Export PDF
           </Button>
         </div>
       </header>
+      <input
+        ref={pdfInputRef}
+        type="file"
+        accept=".pdf,application/pdf"
+        className="hidden"
+        onChange={handlePdfFileChange}
+      />
 
       <main className="flex-1 p-6 flex flex-col gap-4 max-w-[1400px] mx-auto w-full">
         {/* Inspection info */}
@@ -578,6 +799,16 @@ export default function PhotoLogEditor() {
           </Card>
         </DndContext>
       </main>
+
+      <PdfImportDialog
+        open={pdfDialogOpen}
+        onClose={() => { setPdfDialogOpen(false); setImportRows([]); }}
+        rows={importRows}
+        onToggle={handleToggleImportRow}
+        onToggleAll={handleToggleAllImportRows}
+        onApply={handleApplyImport}
+        applying={pdfApplying}
+      />
     </div>
   );
 }
