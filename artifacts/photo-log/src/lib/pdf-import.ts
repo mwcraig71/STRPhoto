@@ -16,6 +16,7 @@ interface RawItem {
   str: string;
   x: number;
   y: number;
+  isCheckbox?: boolean;
 }
 
 interface ColBounds {
@@ -38,7 +39,7 @@ function detectCols(items: RawItem[]): ColBounds | null {
   };
 }
 
-function groupRows(items: RawItem[], tol = 3): RawItem[][] {
+function groupRows(items: RawItem[], tol = 5): RawItem[][] {
   const map = new Map<number, RawItem[]>();
   for (const item of items) {
     const key = Math.round(item.y / tol) * tol;
@@ -50,12 +51,49 @@ function groupRows(items: RawItem[], tol = 3): RawItem[][] {
     .map(([, row]) => row);
 }
 
-function colText(items: RawItem[]): string {
-  return items
+function buildRow(
+  row: RawItem[],
+  cols: ColBounds
+): ParsedPhotoRow {
+  const photoItems = row.filter((i) => i.x <= cols.photoMaxX);
+  const locItems = row.filter(
+    (i) => i.x > cols.photoMaxX && i.x <= cols.locationMaxX
+  );
+  const lookItems = row.filter(
+    (i) => i.x > cols.locationMaxX && i.x <= cols.lookingMaxX
+  );
+  const descAndFpd = row.filter((i) => i.x > cols.lookingMaxX);
+
+  const fpdFlag = descAndFpd.some((i) => i.isCheckbox || i.str === "★");
+  const photoNumber = photoItems
+    .sort((a, b) => a.x - b.x)
+    .map((i) => i.str)
+    .join("")
+    .replace(/\s/g, "");
+  const location = locItems
     .sort((a, b) => a.x - b.x)
     .map((i) => i.str)
     .join(" ")
     .trim();
+  const looking = lookItems
+    .sort((a, b) => a.x - b.x)
+    .map((i) => i.str)
+    .join(" ")
+    .trim();
+  const description = descAndFpd
+    .sort((a, b) => a.x - b.x)
+    .filter((i) => !i.isCheckbox && i.str !== "★")
+    .map((i) => i.str)
+    .join(" ")
+    .trim();
+
+  return { photoNumber, location, looking, description, fpdFlag };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function isChecked(a: any): boolean {
+  const v = a.fieldValue;
+  return v !== undefined && v !== null && v !== "" && v !== "Off";
 }
 
 export async function parsePdfPhotoLog(file: File): Promise<ParsedPhotoRow[]> {
@@ -65,9 +103,14 @@ export async function parsePdfPhotoLog(file: File): Promise<ParsedPhotoRow[]> {
 
   for (let p = 1; p <= pdf.numPages; p++) {
     const page = await pdf.getPage(p);
-    const content = await page.getTextContent();
 
-    const items: RawItem[] = content.items
+    const [content, annotations] = await Promise.all([
+      page.getTextContent(),
+      page.getAnnotations(),
+    ]);
+
+    // Static text items — used for column header detection
+    const textItems: RawItem[] = content.items
       .filter((it): it is TextItem => "str" in it && !!it.str.trim())
       .map((it) => ({
         str: it.str.trim(),
@@ -75,44 +118,57 @@ export async function parsePdfPhotoLog(file: File): Promise<ParsedPhotoRow[]> {
         y: it.transform[5],
       }));
 
-    if (!items.length) continue;
+    if (!textItems.length) continue;
 
-    const cols = detectCols(items);
+    const cols = detectCols(textItems);
     if (!cols) continue;
 
-    const dataItems = items.filter((i) => i.y < cols.headerY - 2);
-    const rows = groupRows(dataItems);
+    // ── AcroForm / fillable fields ──────────────────────────────────────────
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const widgets = (annotations as any[]).filter(
+      (a) => a.subtype === "Widget"
+    );
 
-    for (const row of rows) {
-      const photoItems = row.filter((i) => i.x <= cols.photoMaxX);
-      const locItems = row.filter(
-        (i) => i.x > cols.photoMaxX && i.x <= cols.locationMaxX
-      );
-      const lookItems = row.filter(
-        (i) => i.x > cols.locationMaxX && i.x <= cols.lookingMaxX
-      );
-      const descItems = row.filter((i) => i.x > cols.lookingMaxX);
+    let dataItems: RawItem[];
 
-      const fpdFlag = descItems.some(
-        (i) => i.str.includes("★") || i.str === "*"
-      );
+    if (widgets.length > 0) {
+      // Fillable PDF path: derive data from form field values + positions
+      dataItems = widgets.flatMap((a) => {
+        const midX = (a.rect[0] + a.rect[2]) / 2;
+        const midY = (a.rect[1] + a.rect[3]) / 2;
 
-      const photoNumber = photoItems
-        .sort((a, b) => a.x - b.x)
-        .map((i) => i.str)
-        .join("")
-        .replace(/\s/g, "");
-      const location = colText(locItems);
-      const looking = colText(lookItems);
-      const description = descItems
-        .sort((a, b) => a.x - b.x)
-        .filter((i) => i.str !== "★" && i.str !== "*")
-        .map((i) => i.str)
-        .join(" ")
-        .trim();
+        if (a.fieldType === "Btn") {
+          // Checkbox — only emit an item when checked; mark as FPD
+          if (!isChecked(a)) return [];
+          return [{ str: "★", x: midX, y: midY, isCheckbox: true }];
+        }
 
-      if (!photoNumber && !location && !looking && !description) continue;
-      result.push({ photoNumber, location, looking, description, fpdFlag });
+        // Text / choice field
+        let value: string;
+        if (Array.isArray(a.fieldValue)) {
+          value = a.fieldValue.join(", ").trim();
+        } else {
+          value = (a.fieldValue ?? "").toString().trim();
+        }
+        if (!value) return [];
+        return [{ str: value, x: midX, y: midY }];
+      });
+
+      // Filter to rows that are below the column header line
+      dataItems = dataItems.filter((i) => i.y < cols.headerY - 2);
+    } else {
+      // Non-fillable PDF path: fall back to raw text content
+      dataItems = textItems.filter((i) => i.y < cols.headerY - 2);
+    }
+
+    if (!dataItems.length) continue;
+
+    for (const row of groupRows(dataItems)) {
+      const parsed = buildRow(row, cols);
+      if (!parsed.photoNumber && !parsed.location && !parsed.looking && !parsed.description) {
+        continue;
+      }
+      result.push(parsed);
     }
   }
 
@@ -127,4 +183,4 @@ export function normalizeDesc(s: string): string {
     .replace(/\s+/g, " ");
 }
 
-void version; // keep import used
+void version;
