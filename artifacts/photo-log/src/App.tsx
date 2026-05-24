@@ -1,8 +1,11 @@
 import { Switch, Route, Router as WouterRouter } from "wouter";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
+import { persister } from "@/lib/persister";
+import OfflineBanner from "@/components/offline-banner";
 
 import Dashboard from "./pages/dashboard";
 import PhotoLogEditor from "./pages/photo-log-editor";
@@ -12,8 +15,14 @@ import PhotosWorking from "./pages/photos-working";
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      networkMode: "offlineFirst",
+      staleTime: 1000 * 60 * 5,        // data fresh for 5 min
+      gcTime: 1000 * 60 * 60 * 24,     // keep in cache for 24 h
       retry: 1,
       refetchOnWindowFocus: false,
+    },
+    mutations: {
+      networkMode: "offlineFirst",
     },
   },
 });
@@ -32,14 +41,21 @@ function Router() {
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{
+        persister,
+        maxAge: 1000 * 60 * 60 * 24, // 24 h
+      }}
+    >
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
           <Router />
+          <OfflineBanner />
         </WouterRouter>
         <Toaster />
       </TooltipProvider>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   );
 }
 
