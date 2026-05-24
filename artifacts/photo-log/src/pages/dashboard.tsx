@@ -10,10 +10,10 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
-import { NC_TEMPLATE, TX_TEMPLATE } from "@/lib/nc-template";
+import { NC_TEMPLATE, TX_TEMPLATE, TX_NSTM_TEMPLATE } from "@/lib/nc-template";
 import { Images, Trash2 } from "lucide-react";
 
-const STATES = ["Generic", "OK", "TX", "NC", "SC", "OH"];
+const STATES = ["Generic", "OK", "TX", "TX - NSTM", "NC", "SC", "OH"];
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
@@ -94,6 +94,7 @@ export default function Dashboard() {
         onSuccess: async (log) => {
           if (state === "NC") await seedEntries(log.id, NC_TEMPLATE);
           if (state === "TX") await seedEntries(log.id, TX_TEMPLATE);
+          if (state === "TX - NSTM") await seedEntries(log.id, TX_NSTM_TEMPLATE);
           queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
           setOpen(false);
           setIsCreating(false);

@@ -103,6 +103,29 @@ export const TX_TEMPLATE: NcTemplateEntry[] = [
   { category: "", description: "Downstream" },
 ];
 
+export const TX_NSTM_TEMPLATE: NcTemplateEntry[] = [
+  { category: "", description: "Roadway View 1:" },
+  { category: "", description: "Load Posting Sign 1:" },
+  { category: "", description: "Advanced Load Posting Sign 1:" },
+  { category: "", description: "Roadway View 2:" },
+  { category: "", description: "Load Posting Sign 2:" },
+  { category: "", description: "Advanced Load Posting Sign 2:" },
+  { category: "", description: "Elevation View 1:" },
+  { category: "", description: "Elevation View 2:" },
+  { category: "", description: "Superstructure Underside View (Type 1):" },
+  { category: "", description: "Superstructure Underside View (Type 2):" },
+  { category: "", description: "Superstructure Underside View (Type 3):" },
+  { category: "", description: "Fracture Critical Bent Cap Elevation: Bent #", looking: "North" },
+  { category: "", description: "Fracture Critical Bent Cap Elevation: Bent #", looking: "North" },
+  { category: "", description: "Fracture Critical Bent Cap Elevation: Bent #" },
+  { category: "", description: "" },
+  { category: "", description: "" },
+  { category: "", description: "" },
+  { category: "", description: "" },
+  { category: "", description: "" },
+  { category: "", description: "" },
+];
+
 export const DIRECTION_OPTIONS = [
   "West to East",
   "South to North",
