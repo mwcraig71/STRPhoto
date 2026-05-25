@@ -790,6 +790,17 @@ function DropZone({
                 <Sparkles className="h-3.5 w-3.5" /> Auto-select best
               </Button>
             )}
+            {(() => {
+              const cropTarget = pendingAssign && !pendingAssign.uploading && !pendingAssign.error ? pendingAssign : null;
+              return (
+                <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs"
+                  disabled={!cropTarget}
+                  onClick={() => cropTarget && onCropRequest(cropTarget)}
+                  title={cropTarget ? "Crop selected photo" : "Select a photo to crop"}>
+                  <Crop className="h-3.5 w-3.5" /> Crop photo
+                </Button>
+              );
+            })()}
             {readyToStamp.length > 0 && (
               <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onStampDates}
                 disabled={!!stampingProgress}>
@@ -797,11 +808,6 @@ function DropZone({
                   ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Stamping {stampingProgress.done}/{stampingProgress.total}…</>
                   : <><Clock className="h-3.5 w-3.5" /> Stamp date/time{readyToStamp.length > 1 ? ` (${readyToStamp.length})` : ""}</>
                 }
-              </Button>
-            )}
-            {pendingAssign && !pendingAssign.uploading && !pendingAssign.error && (
-              <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={() => onCropRequest(pendingAssign)}>
-                <Crop className="h-3.5 w-3.5" /> Crop selected
               </Button>
             )}
             {readyToDownload.length > 0 && (
