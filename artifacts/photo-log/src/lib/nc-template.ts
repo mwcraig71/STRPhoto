@@ -3,6 +3,7 @@ export interface NcTemplateEntry {
   description: string;
   looking?: string;
   location?: string;
+  sortOrder?: number;
 }
 
 export const NC_TEMPLATE: NcTemplateEntry[] = [

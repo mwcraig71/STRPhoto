@@ -148,6 +148,7 @@ export default function Settings() {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-10 pl-4 text-center text-xs">#</TableHead>
+                    <TableHead className="w-16 text-center">DSO</TableHead>
                     <TableHead className="w-44">Category</TableHead>
                     <TableHead>Description</TableHead>
                     <TableHead className="w-40">Looking</TableHead>
@@ -167,6 +168,16 @@ export default function Settings() {
                     <TableRow key={i} className="group">
                       <TableCell className="pl-4 text-center text-xs text-muted-foreground w-10">
                         {i + 1}
+                      </TableCell>
+                      <TableCell className="p-1 w-16">
+                        <Input
+                          type="number"
+                          min={1}
+                          value={row.sortOrder ?? ""}
+                          onChange={(e) => updateRow(i, "sortOrder" as keyof NcTemplateEntry, e.target.value === "" ? (undefined as any) : (parseInt(e.target.value, 10) || undefined as any))}
+                          className="h-7 text-sm text-center font-mono"
+                          placeholder="—"
+                        />
                       </TableCell>
                       <TableCell className="p-1">
                         <Input

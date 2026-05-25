@@ -280,6 +280,17 @@ function SortableRow({
           onAutoFill={onAutoFillPhotoNum ? () => onAutoFillPhotoNum(entry.id) : undefined}
         />
       </TableCell>
+      <TableCell className="p-1 w-16">
+        <Input
+          type="number"
+          min={1}
+          value={entry.sortOrder > 0 ? entry.sortOrder : ""}
+          onChange={(e) => handleUpdate("sortOrder", e.target.value === "" ? 0 : (parseInt(e.target.value, 10) || 0))}
+          className="h-7 text-xs text-center font-mono w-14"
+          placeholder="—"
+          title="Default Sort Order"
+        />
+      </TableCell>
       {!isNC && (
         <TableCell className="p-1 w-40">
           <InlineEdit value={entry.location || ""} onSave={(v) => handleUpdate("location", v)} />
@@ -760,6 +771,7 @@ export default function PhotoLogEditor() {
                   <TableRow>
                     <TableHead className="w-8" />
                     <TableHead className="w-24">Photo #</TableHead>
+                    <TableHead className="w-16 text-center" title="Default Sort Order — controls photo ordering in the Photos Working page">DSO</TableHead>
                     {!isNC && <TableHead className="w-40">Location</TableHead>}
                     {!isNC && <TableHead className="w-40">Looking</TableHead>}
                     <TableHead>Description</TableHead>
