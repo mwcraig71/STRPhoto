@@ -10,6 +10,7 @@ import OfflineBanner from "@/components/offline-banner";
 import Dashboard from "./pages/dashboard";
 import PhotoLogEditor from "./pages/photo-log-editor";
 import FileRename from "./pages/file-rename";
+import PhotosLanding from "./pages/photos-landing";
 import PhotosWorking from "./pages/photos-working";
 import Settings from "./pages/settings";
 
@@ -32,7 +33,8 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Dashboard} />
-      <Route path="/photos" component={PhotosWorking} />
+      <Route path="/photos" component={PhotosLanding} />
+      <Route path="/photos/:structureId" component={PhotosWorking} />
       <Route path="/logs/:id" component={PhotoLogEditor} />
       <Route path="/logs/:id/rename" component={FileRename} />
       <Route path="/settings" component={Settings} />

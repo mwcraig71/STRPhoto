@@ -1,26 +1,19 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
-import { Link } from "wouter";
+import { Link, useRoute } from "wouter";
 import {
   useListPhotoLogs,
   useListPhotoEntries,
   useUpdatePhotoEntry,
-  useCreatePhotoLog,
   getListPhotoEntriesQueryKey,
-  getListPhotoLogsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
-  Upload, ImageIcon, ExternalLink, Loader2, FolderPlus,
-  X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2,
-  ChevronRight,
+  Upload, ImageIcon, ExternalLink, Loader2,
+  X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
@@ -50,6 +43,7 @@ interface StagedPhoto {
   quality: PhotoQuality | null;
   analyzingQuality: boolean;
   stamped: boolean;
+  defaultSortOrder: number | null;
 }
 
 interface PersistedEntry {
@@ -63,6 +57,7 @@ interface PersistedEntry {
   assigned: boolean;
   hidden: boolean;
   stamped: boolean;
+  defaultSortOrder: number | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -406,6 +401,7 @@ function saveSession(structureId: string, photos: StagedPhoto[]) {
       assigned: p.assigned,
       hidden: p.hidden,
       stamped: p.stamped,
+      defaultSortOrder: p.defaultSortOrder,
     }));
   try {
     localStorage.setItem(sessionKey(structureId), JSON.stringify(entries));
@@ -433,6 +429,7 @@ function loadSession(structureId: string): StagedPhoto[] {
       quality: e.quality,
       analyzingQuality: false,
       stamped: e.stamped,
+      defaultSortOrder: e.defaultSortOrder ?? null,
     }));
   } catch {
     return [];
@@ -722,11 +719,13 @@ function QualityBadge({ q }: { q: PhotoQuality }) {
 // Drop Zone
 // ─────────────────────────────────────────────────────────────────────────────
 function DropZone({
-  staged, onFiles, onAssign, onRemove, onAutoSelect, onCropRequest,
+  staged, sortedStaged, onFiles, onAssign, onRemove, onAutoSelect, onCropRequest,
   onStampDates, onDownloadAll, onClearSession,
   showHidden, onToggleShowHidden, stampingProgress, downloadingAll,
+  onUpdateDSO, pendingAssignId,
 }: {
   staged: StagedPhoto[];
+  sortedStaged: StagedPhoto[];
   onFiles: (files: File[]) => void;
   onAssign: (photo: StagedPhoto) => void;
   onRemove: (id: string) => void;
@@ -739,6 +738,8 @@ function DropZone({
   onToggleShowHidden: () => void;
   stampingProgress: { done: number; total: number } | null;
   downloadingAll: boolean;
+  onUpdateDSO: (photoId: string, dso: number | null) => void;
+  pendingAssignId: string | null;
 }) {
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -755,8 +756,8 @@ function DropZone({
     e.target.value = "";
   };
 
-  const visiblePhotos = showHidden ? staged : staged.filter((p) => !p.hidden);
   const hiddenCount = staged.filter((p) => p.hidden).length;
+  const visibleSorted = showHidden ? sortedStaged : sortedStaged.filter((p) => !p.hidden);
   const unassigned = staged.filter((p) => !p.assigned && !p.hidden);
   const allAnalyzed = staged.length >= 2 && staged.every((p) => !p.analyzingQuality && (p.quality || p.error));
   const readyToStamp = staged.filter((p) => !p.uploading && !p.error && !p.stamped && !!p.objectPath);
@@ -844,86 +845,129 @@ function DropZone({
           )}
         </div>
 
-        {/* Thumbnail strip */}
+        {/* Photo list with sort order columns */}
         {staged.length > 0 && (
-          <div className="flex gap-2 flex-wrap">
-            {visiblePhotos.map((photo) => (
-              <div key={photo.id}
-                className={`relative group rounded-lg overflow-hidden border-2 transition-all select-none
-                  ${photo.hidden
-                    ? "border-dashed border-muted-foreground/30 opacity-40"
-                    : photo.assigned
-                    ? "border-green-500/40 opacity-50 cursor-default"
-                    : photo.error
-                    ? "border-destructive/60 cursor-default"
-                    : photo.uploading || photo.analyzingQuality
-                    ? "border-primary/30 cursor-wait"
-                    : "border-primary/30 hover:border-primary cursor-pointer hover:shadow-md hover:scale-105"
-                  }`}
-                style={{ width: 72, height: 72 }}
-                onClick={() => !photo.assigned && !photo.uploading && !photo.error && !photo.analyzingQuality && !photo.hidden && photo.objectPath && onAssign(photo)}
-                title={
-                  photo.hidden ? "Hidden (rejected)" :
-                  photo.assigned ? "Assigned" :
-                  photo.uploading ? "Uploading…" :
-                  photo.analyzingQuality ? "Analysing…" :
-                  photo.error ? "Upload failed" :
-                  photo.quality ? `Score: ${Math.round(photo.quality.score)} · Sharpness: ${Math.round(photo.quality.sharpness)} · Exposure: ${Math.round(photo.quality.exposure)}` :
-                  photo.fileName
-                }
-              >
-                <img src={photo.previewUrl} alt={photo.fileName} className="w-full h-full object-cover" />
-
-                {(photo.uploading || photo.analyzingQuality) && (
-                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                    <Loader2 className="h-5 w-5 text-white animate-spin" />
-                  </div>
-                )}
-                {photo.assigned && !photo.uploading && (
-                  <div className="absolute inset-0 bg-green-500/20 flex items-center justify-center">
-                    <Check className="h-5 w-5 text-green-600" />
-                  </div>
-                )}
-                {photo.error && (
-                  <div className="absolute inset-0 bg-destructive/20 flex items-center justify-center">
-                    <span className="text-[10px] text-destructive font-bold px-1 text-center">Failed</span>
-                  </div>
-                )}
-                {photo.quality && !photo.uploading && !photo.assigned && <QualityBadge q={photo.quality} />}
-
-                {/* Stamped indicator */}
-                {photo.stamped && (
-                  <div className="absolute top-0.5 left-0.5 bg-black/60 rounded px-0.5">
-                    <Clock className="h-2.5 w-2.5 text-orange-400" />
-                  </div>
-                )}
-
-                {/* Hover actions */}
-                {!photo.uploading && !photo.analyzingQuality && !photo.assigned && !photo.error && (
-                  <div className="absolute bottom-5 left-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button className="rounded bg-black/70 text-white p-0.5"
-                      onClick={(e) => { e.stopPropagation(); onCropRequest(photo); }} title="Crop">
-                      <Crop className="h-3 w-3" />
-                    </button>
-                  </div>
-                )}
-                {!photo.uploading && (
-                  <div className="absolute top-0.5 right-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button className="rounded-full bg-black/70 text-white p-0.5"
-                      onClick={(e) => { e.stopPropagation(); onRemove(photo.id); }} title="Remove">
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+          <div className="overflow-auto rounded-md border border-border">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border bg-muted/40">
+                  <th className="text-xs font-semibold text-muted-foreground text-right px-3 py-2 w-10">#</th>
+                  <th className="text-xs font-semibold text-muted-foreground text-center px-2 py-2 w-24">
+                    <span title="Default Sort Order — pre-position photos by entering a number. Duplicates are allowed.">DSO</span>
+                  </th>
+                  <th className="text-xs font-semibold text-muted-foreground px-2 py-2 w-14">Photo</th>
+                  <th className="text-xs font-semibold text-muted-foreground px-2 py-2">Filename</th>
+                  <th className="text-xs font-semibold text-muted-foreground px-2 py-2 w-36">Date Taken</th>
+                  <th className="text-xs font-semibold text-muted-foreground text-center px-2 py-2 w-24">Status</th>
+                  <th className="text-xs font-semibold text-muted-foreground text-center px-2 py-2 w-28">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleSorted.map((photo, idx) => {
+                  const isPending = photo.id === pendingAssignId;
+                  return (
+                    <tr key={photo.id}
+                      className={`border-b border-border last:border-0 transition-colors
+                        ${photo.hidden ? "opacity-40 bg-muted/20" : isPending ? "bg-primary/10" : "hover:bg-muted/20"}`}>
+                      {/* Sequential # */}
+                      <td className="text-right px-3 py-2 text-xs font-mono text-muted-foreground">{idx + 1}</td>
+                      {/* Default Sort Order */}
+                      <td className="text-center px-2 py-2">
+                        <input
+                          type="number"
+                          min={1}
+                          value={photo.defaultSortOrder ?? ""}
+                          placeholder="—"
+                          onChange={(e) => onUpdateDSO(photo.id, e.target.value === "" ? null : (parseInt(e.target.value, 10) || null))}
+                          className="w-16 text-center text-xs border border-border rounded px-1.5 py-0.5 bg-background focus:outline-none focus:ring-1 focus:ring-primary/50 font-mono"
+                          title="Default Sort Order — photos sorted lowest first. Duplicates allowed."
+                        />
+                      </td>
+                      {/* Thumbnail */}
+                      <td className="px-2 py-2">
+                        <div className="relative w-12 h-12 rounded overflow-hidden border border-border flex-shrink-0">
+                          <img src={photo.previewUrl} alt={photo.fileName} className="w-full h-full object-cover" />
+                          {(photo.uploading || photo.analyzingQuality) && (
+                            <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                              <Loader2 className="h-3.5 w-3.5 text-white animate-spin" />
+                            </div>
+                          )}
+                          {photo.assigned && !photo.uploading && (
+                            <div className="absolute inset-0 bg-green-500/25 flex items-center justify-center">
+                              <Check className="h-3.5 w-3.5 text-green-600" />
+                            </div>
+                          )}
+                          {photo.stamped && (
+                            <div className="absolute top-0 left-0 bg-black/60 rounded-br px-0.5">
+                              <Clock className="h-2.5 w-2.5 text-orange-400" />
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      {/* Filename + quality score */}
+                      <td className="px-2 py-2 max-w-[200px]">
+                        <span className="text-xs font-mono truncate block" title={photo.fileName}>{photo.fileName}</span>
+                        {photo.quality && !photo.uploading && (
+                          <span className={`text-[10px] font-bold ${Math.round(photo.quality.score) >= 70 ? "text-green-500" : Math.round(photo.quality.score) >= 45 ? "text-amber-500" : "text-red-500"}`}>
+                            Q:{Math.round(photo.quality.score)}
+                          </span>
+                        )}
+                      </td>
+                      {/* Date taken */}
+                      <td className="px-2 py-2 text-xs text-muted-foreground">
+                        {photo.dateTaken
+                          ? <span title={photo.dateTakenSource === "filename" ? "From filename" : "From EXIF"}>
+                              {format(new Date(photo.dateTaken), "M/d/yy h:mm a")}
+                              {photo.dateTakenSource === "filename" && <span className="ml-1 opacity-60 text-[10px]">(fn)</span>}
+                            </span>
+                          : <span className="text-muted-foreground/40">—</span>}
+                      </td>
+                      {/* Status */}
+                      <td className="text-center px-2 py-2">
+                        {photo.uploading ? (
+                          <span className="text-xs text-muted-foreground flex items-center justify-center gap-1"><Loader2 className="h-3 w-3 animate-spin" />Uploading</span>
+                        ) : photo.error ? (
+                          <span className="text-xs text-destructive font-medium">Failed</span>
+                        ) : photo.analyzingQuality ? (
+                          <span className="text-xs text-muted-foreground flex items-center justify-center gap-1"><Loader2 className="h-3 w-3 animate-spin" />Analyzing</span>
+                        ) : photo.assigned ? (
+                          <span className="text-xs text-green-600 font-medium flex items-center justify-center gap-1"><Check className="h-3 w-3" />Assigned</span>
+                        ) : null}
+                      </td>
+                      {/* Actions */}
+                      <td className="text-center px-2 py-2">
+                        <div className="flex items-center justify-center gap-1">
+                          {!photo.assigned && !photo.uploading && !photo.error && !!photo.objectPath && (
+                            <button
+                              onClick={() => onAssign(photo)}
+                              className={`p-1 rounded transition-colors ${isPending ? "bg-primary text-white" : "text-muted-foreground hover:text-primary hover:bg-primary/10"}`}
+                              title={isPending ? "Deselect photo" : "Select photo to assign to a log row"}
+                            >
+                              <ImageIcon className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {!photo.uploading && !photo.analyzingQuality && !photo.assigned && !photo.error && (
+                            <button onClick={() => onCropRequest(photo)}
+                              className="p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
+                              title="Crop">
+                              <Crop className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          {!photo.uploading && (
+                            <button onClick={() => onRemove(photo.id)}
+                              className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                              title="Remove">
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        )}
-
-        {staged.length >= 2 && !allAnalyzed && staged.some((p) => p.analyzingQuality) && (
-          <p className="text-xs text-muted-foreground flex items-center gap-1">
-            <Loader2 className="h-3 w-3 animate-spin" /> Analysing photo quality…
-          </p>
         )}
       </CardContent>
     </Card>
@@ -1125,15 +1169,10 @@ function StructureGroupCard({
 export default function PhotosWorking() {
   const queryClient = useQueryClient();
   const { data: allLogs, isLoading: logsLoading } = useListPhotoLogs();
-  const createLog = useCreatePhotoLog();
+  const [, params] = useRoute("/photos/:structureId");
+  const structureId = params?.structureId ? decodeURIComponent(params.structureId) : "";
 
-  const [selectedStructureId, setSelectedStructureId] = useState<string>("");
   const [selectedLogIds, setSelectedLogIds] = useState<Set<number>>(new Set());
-  const [collapsedStates, setCollapsedStates] = useState<Set<string>>(new Set());
-
-  const [newFolderOpen, setNewFolderOpen] = useState(false);
-  const [newStructureInput, setNewStructureInput] = useState("");
-  const [isCreating, setIsCreating] = useState(false);
 
   const updateEntry = useUpdatePhotoEntry();
 
@@ -1145,109 +1184,43 @@ export default function PhotosWorking() {
   const [stampConfirm, setStampConfirm] = useState<{ targets: StagedPhoto[]; filenamePhotos: StagedPhoto[] } | null>(null);
   const [downloadingAll, setDownloadingAll] = useState(false);
 
-  // ── Group logs by state → then by structure ID, oldest-first within each structure ──
-  const stateGroups = useMemo(() => {
-    if (!allLogs) return [];
-    // state → structureId → logs[]
-    const stateMap = new Map<string, Map<string, typeof allLogs>>();
-    for (const log of allLogs) {
-      const stateKey = log.state || "Generic";
-      const structKey = log.structureId || `__noid_${log.id}`;
-      if (!stateMap.has(stateKey)) stateMap.set(stateKey, new Map());
-      const sm = stateMap.get(stateKey)!;
-      if (!sm.has(structKey)) sm.set(structKey, []);
-      sm.get(structKey)!.push(log);
-    }
-    // Sort each structure's logs oldest-first
-    for (const sm of stateMap.values()) {
-      for (const grp of sm.values()) {
-        grp.sort((a, b) => {
-          const da = a.date ? new Date(a.date).getTime() : 0;
-          const db = b.date ? new Date(b.date).getTime() : 0;
-          return da - db;
-        });
-      }
-    }
-    // Sort states: Generic first, then alphabetical
-    const sortedStates = [...stateMap.entries()].sort(([a], [b]) => {
-      if (a === "Generic") return -1;
-      if (b === "Generic") return 1;
-      return a.localeCompare(b);
-    });
-    return sortedStates.map(([state, sm]) => ({
-      state,
-      structureGroups: [...sm.entries()].map(([, logs]) => ({
-        structureId: logs[0].structureId || "",
-        logs,
-      })),
-    }));
-  }, [allLogs]);
-
   const activeLogs = allLogs?.filter((l) => selectedLogIds.has(l.id)) ?? [];
+
+  // ── Auto-select all logs for this structure when structureId or logs change ──
+  useEffect(() => {
+    if (!allLogs || !structureId) return;
+    const structLogs = allLogs.filter((l) => (l.structureId || `__noid_${l.id}`) === structureId);
+    setSelectedLogIds(new Set(structLogs.map((l) => l.id)));
+  }, [allLogs, structureId]);
 
   // ── Session restore when structure changes ──
   useEffect(() => {
-    if (!selectedStructureId) { setStaged([]); return; }
-    const restored = loadSession(selectedStructureId);
+    if (!structureId) { setStaged([]); return; }
+    const restored = loadSession(structureId);
     setStaged(restored);
-  }, [selectedStructureId]);
+  }, [structureId]);
 
   // ── Session save whenever staged changes ──
   useEffect(() => {
-    if (selectedStructureId) saveSession(selectedStructureId, staged);
-  }, [staged, selectedStructureId]);
+    if (structureId) saveSession(structureId, staged);
+  }, [staged, structureId]);
 
-  // Click the card header → select ALL logs for that structure (switch if different)
-  const handleGroupHeaderClick = (structureId: string, logIds: number[]) => {
-    if (structureId !== selectedStructureId) {
-      setSelectedStructureId(structureId);
-      setSelectedLogIds(new Set(logIds));
-      setPendingAssign(null);
-    } else {
-      // Already on this structure — toggle all on/off
-      const allSelected = logIds.every((id) => selectedLogIds.has(id));
-      setSelectedLogIds(allSelected ? new Set() : new Set(logIds));
-    }
-  };
-
-  // Checkbox inside a multi-log card → toggle one log (switch structure if needed)
-  const handleToggleLog = (logId: number, structureId: string) => {
-    if (structureId !== selectedStructureId) {
-      setSelectedStructureId(structureId);
-      setSelectedLogIds(new Set([logId]));
-      setPendingAssign(null);
-    } else {
-      setSelectedLogIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(logId)) next.delete(logId); else next.add(logId);
-        return next;
-      });
-    }
-  };
-
-  const toggleStateCollapse = (stateName: string) => {
-    setCollapsedStates((prev) => {
-      const next = new Set(prev);
-      if (next.has(stateName)) next.delete(stateName); else next.add(stateName);
-      return next;
+  // ── Sorted staged — defaultSortOrder asc (nulls last), then insertion order ──
+  const sortedStaged = useMemo(() => {
+    const indexed = staged.map((p, i) => ({ photo: p, origIdx: i }));
+    indexed.sort((a, b) => {
+      const av = a.photo.defaultSortOrder ?? Infinity;
+      const bv = b.photo.defaultSortOrder ?? Infinity;
+      if (av !== bv) return av - bv;
+      return a.origIdx - b.origIdx;
     });
-  };
+    return indexed.map(({ photo }) => photo);
+  }, [staged]);
 
-  const handleCreateFolder = () => {
-    const structureId = newStructureInput.trim();
-    setIsCreating(true);
-    createLog.mutate(
-      { data: { title: structureId ? `${structureId} Inspection` : "New Inspection", structureId: structureId || undefined, date: new Date().toISOString().split("T")[0] } },
-      {
-        onSuccess: (log) => {
-          queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
-          setNewFolderOpen(false); setIsCreating(false); setNewStructureInput("");
-          if (structureId) { setSelectedStructureId(structureId); setSelectedLogIds(new Set([log.id])); }
-        },
-        onError: () => setIsCreating(false),
-      }
-    );
-  };
+  // ── Update default sort order ──
+  const handleUpdateDSO = useCallback((photoId: string, dso: number | null) => {
+    setStaged((prev) => prev.map((p) => p.id === photoId ? { ...p, defaultSortOrder: dso } : p));
+  }, []);
 
   // ── Auto-assign by filename ──
   const tryAutoAssign = useCallback(async (
@@ -1301,6 +1274,7 @@ export default function PhotosWorking() {
       quality: null,
       analyzingQuality: false,
       stamped: false,
+      defaultSortOrder: null,
     }));
     setStaged((prev) => [...prev, ...newPhotos]);
 
@@ -1405,8 +1379,8 @@ export default function PhotosWorking() {
     staged.forEach((p) => { if (p.file && p.previewUrl.startsWith("blob:")) URL.revokeObjectURL(p.previewUrl); });
     setStaged([]);
     setPendingAssign(null);
-    if (selectedStructureId) clearSession(selectedStructureId);
-  }, [staged, selectedStructureId]);
+    if (structureId) clearSession(structureId);
+  }, [staged, structureId]);
 
   const handleStagedClick = (photo: StagedPhoto) => {
     setPendingAssign((prev) => prev?.id === photo.id ? null : photo);
@@ -1441,95 +1415,53 @@ export default function PhotosWorking() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <AppNav actions={
-        <Button variant="outline" size="sm" className="gap-2"
-          onClick={() => { setNewStructureInput(selectedStructureId); setNewFolderOpen(true); }}>
-          <FolderPlus className="h-4 w-4" /> New Working Folder
-        </Button>
-      } />
-
+      <AppNav />
       <main className="flex-1 p-6 flex flex-col gap-4 max-w-[1400px] mx-auto w-full">
-        {/* Log selection grid */}
-        <Card className="shadow-xs border-primary/20">
-          <CardContent className="p-4 flex flex-col gap-3">
-            {logsLoading && (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground py-1">
-                <Loader2 className="h-4 w-4 animate-spin" /> Loading logs…
-              </div>
-            )}
-            {!logsLoading && stateGroups.length === 0 && (
-              <p className="text-sm text-muted-foreground py-1">
-                No photo logs yet.{" "}
-                <Link href="/" className="text-primary hover:underline">Create one from the dashboard.</Link>
-              </p>
-            )}
+        {/* Page header with back button */}
+        <div className="flex items-center gap-3">
+          <Link href="/photos">
+            <button className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+              <ArrowLeft className="h-4 w-4" /> All Structures
+            </button>
+          </Link>
+          <span className="text-muted-foreground/40">/</span>
+          {logsLoading
+            ? <span className="text-sm text-muted-foreground">Loading…</span>
+            : <span className="font-semibold font-mono">{structureId.startsWith("__noid_") ? `Log #${structureId.slice(7)}` : structureId}</span>
+          }
+        </div>
 
-            {stateGroups.map(({ state: stateName, structureGroups }) => (
-              <div key={stateName}>
-                <button
-                  onClick={() => toggleStateCollapse(stateName)}
-                  className="flex items-center gap-1.5 mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <ChevronRight className={`h-3.5 w-3.5 transition-transform duration-150 ${collapsedStates.has(stateName) ? "" : "rotate-90"}`} />
-                  {stateName}
-                  <span className="font-normal text-muted-foreground/60 normal-case tracking-normal">({structureGroups.length})</span>
-                </button>
-                {!collapsedStates.has(stateName) && (
-                  <div className="flex flex-wrap gap-3">
-                    {structureGroups.map(({ structureId, logs }) => (
-                      <StructureGroupCard
-                        key={structureId || logs[0]?.id}
-                        structureId={structureId}
-                        logs={logs}
-                        selectedLogIds={selectedLogIds}
-                        isActiveStructure={structureId === selectedStructureId}
-                        onHeaderClick={() => handleGroupHeaderClick(structureId, logs.map((l) => l.id))}
-                        onToggleLog={(logId) => handleToggleLog(logId, structureId)}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-
-            {selectedStructureId && activeLogs.length > 0 && (
-              <p className="text-xs text-muted-foreground border-t pt-2 mt-1">
-                {pendingAssign
-                  ? <span className="text-primary font-medium">Photo selected — click a highlighted row below to assign it.</span>
-                  : <>Drop photos below, then click a thumbnail to assign it to a row.</>
-                }
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Drop zone */}
-        {selectedStructureId && (
-          <DropZone
-            staged={staged}
-            onFiles={handleFiles}
-            onAssign={handleStagedClick}
-            onRemove={handleRemoveStaged}
-            onAutoSelect={handleAutoSelect}
-            onCropRequest={(photo) => setCropTarget(photo)}
-            onStampDates={handleStampDates}
-            onDownloadAll={handleDownloadAll}
-            onClearSession={handleClearSession}
-            showHidden={showHidden}
-            onToggleShowHidden={() => setShowHidden((v) => !v)}
-            stampingProgress={stampingProgress}
-            downloadingAll={downloadingAll}
-          />
+        {/* Pending assign hint */}
+        {pendingAssign && (
+          <p className="text-sm text-primary font-medium bg-primary/5 border border-primary/20 rounded px-3 py-2">
+            Photo selected — click a highlighted row in the log below to assign it.
+          </p>
         )}
 
-        {/* Table */}
-        {!selectedStructureId ? (
-          <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-            Select a log card above to get started.
-          </div>
-        ) : activeLogs.length === 0 ? (
-          <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-            No logs selected — click a card above to view its entries.
+        {/* Drop zone + photo list */}
+        <DropZone
+          staged={staged}
+          sortedStaged={sortedStaged}
+          onFiles={handleFiles}
+          onAssign={handleStagedClick}
+          onRemove={handleRemoveStaged}
+          onAutoSelect={handleAutoSelect}
+          onCropRequest={(photo) => setCropTarget(photo)}
+          onStampDates={handleStampDates}
+          onDownloadAll={handleDownloadAll}
+          onClearSession={handleClearSession}
+          showHidden={showHidden}
+          onToggleShowHidden={() => setShowHidden((v) => !v)}
+          stampingProgress={stampingProgress}
+          downloadingAll={downloadingAll}
+          onUpdateDSO={handleUpdateDSO}
+          pendingAssignId={pendingAssign?.id ?? null}
+        />
+
+        {/* Log entries table */}
+        {activeLogs.length === 0 ? (
+          <div className="flex items-center justify-center text-muted-foreground text-sm py-8">
+            {logsLoading ? "Loading log entries…" : "No log entries found for this structure."}
           </div>
         ) : (
           <Card className="flex-1 flex flex-col overflow-hidden shadow-xs border-primary/20">
@@ -1555,31 +1487,6 @@ export default function PhotosWorking() {
           </Card>
         )}
       </main>
-
-      {/* New Working Folder dialog */}
-      <Dialog open={newFolderOpen} onOpenChange={(o) => { if (!o) { setNewFolderOpen(false); setNewStructureInput(""); } }}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>New Working Folder</DialogTitle>
-            <DialogDescription>Creates a new photo log with this structure ID.</DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-3 py-1">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="new-structure-id">Structure ID</Label>
-              <Input id="new-structure-id" placeholder="e.g. 88-2IDP5044" value={newStructureInput}
-                onChange={(e) => setNewStructureInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && !isCreating && handleCreateFolder()} autoFocus />
-            </div>
-            <p className="text-xs text-muted-foreground">Creates a new photo log and adds the structure to the dropdown.</p>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setNewFolderOpen(false); setNewStructureInput(""); }} disabled={isCreating}>Cancel</Button>
-            <Button onClick={handleCreateFolder} disabled={isCreating || !newStructureInput.trim()}>
-              {isCreating ? "Creating…" : "Create"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Filename stamp confirmation */}
       {stampConfirm && (
