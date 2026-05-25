@@ -937,42 +937,201 @@ function DropZone({
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Photo thumbnail cell (in table)
+// Photo detail modal — large preview + editable fields
 // ─────────────────────────────────────────────────────────────────────────────
-function PhotoCell({ entry, logId }: { entry: any; logId: number }) {
+function PhotoDetailModal({
+  entry,
+  logId,
+  onClose,
+}: {
+  entry: any;
+  logId: number;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const updateEntry = useUpdatePhotoEntry();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]; if (!file) return;
+  const [uploading, setUploading] = useState(false);
+  const [category, setCategory] = useState<string>(entry.category ?? "");
+  const [entryType, setEntryType] = useState<"inventory" | "defect">(entry.entryType ?? "inventory");
+  const [description, setDescription] = useState<string>(entry.description ?? "");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [currentPhotoUrl, setCurrentPhotoUrl] = useState<string | null>(entry.photoUrl ?? null);
+
+  const previewSrc = currentPhotoUrl ? `/api/storage${currentPhotoUrl}` : null;
+
+  const handleReplace = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
     setUploading(true);
     try {
       const objectPath = await uploadFile(file);
-      updateEntry.mutate(
-        { logId, id: entry.id, data: { photoUrl: objectPath } },
-        { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) }) }
-      );
+      await new Promise<void>((resolve) => {
+        updateEntry.mutate(
+          { logId, id: entry.id, data: { photoUrl: objectPath } },
+          {
+            onSuccess: () => {
+              queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
+              setCurrentPhotoUrl(objectPath);
+              resolve();
+            },
+            onError: () => resolve(),
+          }
+        );
+      });
     } catch {}
-    finally { setUploading(false); if (inputRef.current) inputRef.current.value = ""; }
+    finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
   };
 
+  const handleSave = () => {
+    setSaving(true);
+    updateEntry.mutate(
+      {
+        logId, id: entry.id,
+        data: { category: category || undefined, entryType, description: description || undefined },
+      },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
+          setSaving(false);
+          setSaved(true);
+          setTimeout(() => { setSaved(false); onClose(); }, 700);
+        },
+        onError: () => setSaving(false),
+      }
+    );
+  };
+
+  return (
+    <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
+      <DialogContent className="max-w-2xl" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle className="truncate">
+            {entry.category
+              ? <span className="text-muted-foreground font-normal">{entry.category} · </span>
+              : null}
+            {entry.description || entry.photoNumber || "Photo Entry"}
+          </DialogTitle>
+        </DialogHeader>
+
+        {/* Photo preview */}
+        <div className="relative rounded-lg overflow-hidden bg-muted/30 border flex items-center justify-center" style={{ minHeight: 180, maxHeight: 420 }}>
+          {uploading ? (
+            <div className="flex items-center gap-2 text-muted-foreground py-12">
+              <Loader2 className="h-5 w-5 animate-spin" />
+              <span className="text-sm">Uploading…</span>
+            </div>
+          ) : previewSrc ? (
+            <img src={previewSrc} alt={entry.description || "photo"} className="max-w-full max-h-[420px] w-full object-contain" />
+          ) : (
+            <div className="flex flex-col items-center gap-2 text-muted-foreground py-12">
+              <ImageIcon className="h-10 w-10 opacity-30" />
+              <span className="text-sm">No photo assigned</span>
+            </div>
+          )}
+        </div>
+
+        <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleReplace} />
+
+        <Button
+          variant="outline" size="sm" className="self-start gap-1.5"
+          onClick={() => fileInputRef.current?.click()} disabled={uploading}
+        >
+          <Upload className="h-3.5 w-3.5" />
+          {previewSrc ? "Replace photo" : "Upload photo"}
+        </Button>
+
+        {/* Edit fields */}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-sm font-medium">Category</label>
+            <input
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="h-8 w-full rounded-md border border-input bg-background px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              placeholder="e.g. Looking From Deck"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-sm font-medium">Photo type</label>
+            <div className="flex rounded-md border overflow-hidden h-8">
+              <button
+                onClick={() => setEntryType("inventory")}
+                className={`flex-1 text-xs font-medium transition-colors ${entryType === "inventory" ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground"}`}
+              >
+                Inventory
+              </button>
+              <button
+                onClick={() => setEntryType("defect")}
+                className={`flex-1 text-xs font-medium transition-colors border-l ${entryType === "defect" ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:text-foreground"}`}
+              >
+                Defect
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-sm font-medium">Description</label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) handleSave(); }}
+            className="min-h-[72px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
+            placeholder="Description…"
+          />
+          <p className="text-xs text-muted-foreground">⌘↵ to save</p>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button onClick={handleSave} disabled={saving || saved}>
+            {saved
+              ? <><Check className="h-3.5 w-3.5 mr-1.5" />Saved</>
+              : saving
+              ? <><Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />Saving…</>
+              : "Save Changes"
+            }
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Photo thumbnail cell (in table) — click to open detail modal
+// ─────────────────────────────────────────────────────────────────────────────
+function PhotoCell({ entry, logId }: { entry: any; logId: number }) {
+  const [modalOpen, setModalOpen] = useState(false);
   const imgSrc = entry.photoUrl ? `/api/storage${entry.photoUrl}` : null;
   return (
-    <div className="relative w-16 h-16 flex items-center justify-center rounded border border-dashed border-border cursor-pointer hover:border-primary/60 hover:bg-muted/30 transition-colors group"
-      onClick={() => !uploading && inputRef.current?.click()} title="Click to upload photo">
-      <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
-      {uploading ? <Loader2 className="h-5 w-5 animate-spin text-primary" />
-      : imgSrc ? (
-        <>
-          <img src={imgSrc} alt={entry.description || "photo"} className="w-full h-full object-cover rounded" />
-          <div className="absolute inset-0 bg-black/40 rounded opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-            <Upload className="h-4 w-4 text-white" />
-          </div>
-        </>
-      ) : <ImageIcon className="h-5 w-5 text-muted-foreground group-hover:text-primary transition-colors" />}
-    </div>
+    <>
+      <div
+        className="relative w-16 h-16 flex items-center justify-center rounded border border-dashed border-border cursor-pointer hover:border-primary/60 hover:bg-muted/30 transition-colors group"
+        onClick={() => setModalOpen(true)}
+        title="Click to view / edit photo"
+      >
+        {imgSrc ? (
+          <>
+            <img src={imgSrc} alt={entry.description || "photo"} className="w-full h-full object-cover rounded" />
+            <div className="absolute inset-0 bg-black/40 rounded opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+              <Eye className="h-4 w-4 text-white" />
+            </div>
+          </>
+        ) : (
+          <ImageIcon className="h-5 w-5 text-muted-foreground group-hover:text-primary transition-colors" />
+        )}
+      </div>
+      {modalOpen && (
+        <PhotoDetailModal entry={entry} logId={logId} onClose={() => setModalOpen(false)} />
+      )}
+    </>
   );
 }
 
@@ -1169,6 +1328,7 @@ function FlatEntriesTable({
   const [sortCol, setSortCol] = useState<SortCol>("dso");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [filterCategory, setFilterCategory] = useState("");
+  const [entryTypeFilter, setEntryTypeFilter] = useState<"all" | "inventory" | "defect">("all");
 
   const handleEntries = useCallback((logId: number, entries: any[]) => {
     setEntriesByLog((prev) => {
@@ -1187,9 +1347,12 @@ function FlatEntriesTable({
       (entriesByLog[log.id] ?? []).map((e) => ({ ...e, _log: log }))
     );
     let result = flat;
+    if (entryTypeFilter !== "all") {
+      result = result.filter((e) => (e.entryType ?? "inventory") === entryTypeFilter);
+    }
     if (filterCategory.trim()) {
       const q = filterCategory.toLowerCase();
-      result = flat.filter((e) => (e.category || "").toLowerCase().includes(q));
+      result = result.filter((e) => (e.category || "").toLowerCase().includes(q));
     }
     result.sort((a, b) => {
       let cmp = 0;
@@ -1203,7 +1366,17 @@ function FlatEntriesTable({
       return sortDir === "asc" ? cmp : -cmp;
     });
     return result;
-  }, [activeLogs, entriesByLog, sortCol, sortDir, filterCategory]);
+  }, [activeLogs, entriesByLog, sortCol, sortDir, filterCategory, entryTypeFilter]);
+
+  // Tab counts (from raw flat list before type/category filtering)
+  const tabCounts = useMemo(() => {
+    const flat = activeLogs.flatMap((log) => entriesByLog[log.id] ?? []);
+    return {
+      all: flat.length,
+      inventory: flat.filter((e) => (e.entryType ?? "inventory") === "inventory").length,
+      defect: flat.filter((e) => (e.entryType ?? "inventory") === "defect").length,
+    };
+  }, [activeLogs, entriesByLog]);
 
   const handleRowClick = useCallback((entry: any) => {
     if (!pendingAssign?.objectPath) return;
@@ -1252,9 +1425,36 @@ function FlatEntriesTable({
       {/* Loaders (invisible) */}
       {activeLogs.map((log) => <LogEntryLoader key={log.id} log={log} onEntries={handleEntries} />)}
 
+      {/* Inventory / Defect / All tab bar */}
+      <div className="flex items-center border-b bg-muted/10">
+        {(["all", "inventory", "defect"] as const).map((tab) => {
+          const label = tab === "all" ? "All Photos" : tab === "inventory" ? "Inventory" : "Defects";
+          const count = tabCounts[tab];
+          const isActive = entryTypeFilter === tab;
+          return (
+            <button
+              key={tab}
+              onClick={() => setEntryTypeFilter(tab)}
+              className={`flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+                isActive
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+              }`}
+            >
+              {label}
+              <span className={`text-xs rounded-full px-1.5 py-0.5 min-w-[1.25rem] text-center tabular-nums ${
+                isActive ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+              }`}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Filter + sort controls */}
       <div className="flex items-center gap-3 p-3 border-b flex-wrap">
-        <span className="text-sm font-semibold pl-1">Log Entries</span>
+        <span className="text-sm font-semibold pl-1">
+          {entryTypeFilter === "all" ? "All Entries" : entryTypeFilter === "inventory" ? "Inventory Photos" : "Defect Photos"}
+        </span>
         <div className="flex items-center gap-1.5 ml-2">
           <span className="text-xs text-muted-foreground">Filter:</span>
           <select
