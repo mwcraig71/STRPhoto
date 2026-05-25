@@ -1,16 +1,33 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
-import { Plus, Trash2, RotateCcw, Save, Check } from "lucide-react";
+import { Plus, Trash2, RotateCcw, Save, Check, GripVertical } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import {
   getTemplate, saveTemplate, resetTemplate, isCustomized,
   TEMPLATE_STATES, type TemplateState, type NcTemplateEntry,
 } from "@/lib/template-store";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 const TEMPLATE_LABELS: Record<TemplateState, string> = {
   NC: "NC — NCDOT Standard",
@@ -18,39 +35,166 @@ const TEMPLATE_LABELS: Record<TemplateState, string> = {
   "TX - NSTM": "TX-NSTM — Fracture Critical",
 };
 
+// ── Sortable row ──────────────────────────────────────────────────────────────
+function SortableTemplateRow({
+  row,
+  index,
+  onUpdate,
+  onDelete,
+}: {
+  row: NcTemplateEntry & { _id: string };
+  index: number;
+  onUpdate: (id: string, field: keyof NcTemplateEntry, value: any) => void;
+  onDelete: (id: string) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: row._id });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+    zIndex: isDragging ? 10 : undefined,
+  };
+
+  return (
+    <TableRow ref={setNodeRef} style={style} className="group">
+      <TableCell className="w-8 p-0 pl-1">
+        <button
+          {...attributes}
+          {...listeners}
+          className="cursor-grab active:cursor-grabbing text-muted-foreground/40 hover:text-muted-foreground p-1.5 touch-none"
+          tabIndex={-1}
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+      </TableCell>
+      <TableCell className="pl-1 text-center text-xs text-muted-foreground w-8">
+        {index + 1}
+      </TableCell>
+      <TableCell className="p-1 w-16">
+        <Input
+          type="number"
+          min={1}
+          value={row.sortOrder ?? ""}
+          onChange={(e) => onUpdate(row._id, "sortOrder", e.target.value === "" ? undefined : (parseInt(e.target.value, 10) || undefined))}
+          className="h-7 text-sm text-center font-mono"
+          placeholder="—"
+        />
+      </TableCell>
+      <TableCell className="p-1">
+        <Input
+          value={row.category}
+          onChange={(e) => onUpdate(row._id, "category", e.target.value)}
+          className="h-7 text-sm"
+          placeholder="Category"
+        />
+      </TableCell>
+      <TableCell className="p-1">
+        <Input
+          value={row.description}
+          onChange={(e) => onUpdate(row._id, "description", e.target.value)}
+          className="h-7 text-sm"
+          placeholder="Description"
+        />
+      </TableCell>
+      <TableCell className="p-1">
+        <Input
+          value={row.looking ?? ""}
+          onChange={(e) => onUpdate(row._id, "looking", e.target.value)}
+          className="h-7 text-sm"
+          placeholder="Looking…"
+        />
+      </TableCell>
+      <TableCell className="p-1">
+        <Input
+          value={row.location ?? ""}
+          onChange={(e) => onUpdate(row._id, "location", e.target.value)}
+          className="h-7 text-sm"
+          placeholder="Location…"
+        />
+      </TableCell>
+      <TableCell className="pr-3 w-10">
+        <button
+          onClick={() => onDelete(row._id)}
+          className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1 rounded"
+          title="Delete row"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+// Attach stable IDs to rows for DnD
+type TaggedRow = NcTemplateEntry & { _id: string };
+let _idCounter = 0;
+const tagRows = (rows: NcTemplateEntry[]): TaggedRow[] =>
+  rows.map((r) => ({ ...r, _id: `row-${_idCounter++}` }));
+
+// ── Main page ─────────────────────────────────────────────────────────────────
 export default function Settings() {
   const [selectedState, setSelectedState] = useState<TemplateState>("NC");
-  const [rows, setRows] = useState<NcTemplateEntry[]>(() => getTemplate("NC"));
+  const [rows, setRows] = useState<TaggedRow[]>(() => tagRows(getTemplate("NC")));
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
+  const [activeTab, setActiveTab] = useState<"inventory" | "defect">("inventory");
 
   useEffect(() => {
-    setRows(getTemplate(selectedState));
+    setRows(tagRows(getTemplate(selectedState)));
     setDirty(false);
     setSaved(false);
+    setActiveTab("inventory");
   }, [selectedState]);
 
-  const updateRow = (i: number, field: keyof NcTemplateEntry, value: string) => {
-    setRows((prev) => prev.map((r, idx) => idx === i ? { ...r, [field]: value } : r));
-    setDirty(true);
-    setSaved(false);
-  };
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
 
-  const deleteRow = (i: number) => {
-    setRows((prev) => prev.filter((_, idx) => idx !== i));
+  const filteredRows = rows.filter((r) => (r.entryType ?? "inventory") === activeTab);
+  const filteredIds = filteredRows.map((r) => r._id);
+
+  const updateRow = useCallback((id: string, field: keyof NcTemplateEntry, value: any) => {
+    setRows((prev) => prev.map((r) => r._id === id ? { ...r, [field]: value } : r));
     setDirty(true);
     setSaved(false);
-  };
+  }, []);
+
+  const deleteRow = useCallback((id: string) => {
+    setRows((prev) => prev.filter((r) => r._id !== id));
+    setDirty(true);
+    setSaved(false);
+  }, []);
 
   const addRow = () => {
-    setRows((prev) => [...prev, { category: "", description: "" }]);
+    const newRow: TaggedRow = {
+      category: "",
+      description: "",
+      entryType: activeTab,
+      _id: `row-${_idCounter++}`,
+    };
+    setRows((prev) => [...prev, newRow]);
+    setDirty(true);
+    setSaved(false);
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    setRows((prev) => {
+      const oldIndex = prev.findIndex((r) => r._id === active.id);
+      const newIndex = prev.findIndex((r) => r._id === over.id);
+      if (oldIndex === -1 || newIndex === -1) return prev;
+      return arrayMove(prev, oldIndex, newIndex);
+    });
     setDirty(true);
     setSaved(false);
   };
 
   const handleSave = () => {
-    saveTemplate(selectedState, rows);
+    // Strip internal _id before saving
+    saveTemplate(selectedState, rows.map(({ _id, ...rest }) => rest));
     setDirty(false);
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
@@ -58,7 +202,7 @@ export default function Settings() {
 
   const handleReset = () => {
     const defaults = resetTemplate(selectedState);
-    setRows(defaults);
+    setRows(tagRows(defaults));
     setDirty(false);
     setSaved(false);
     setResetConfirm(false);
@@ -76,7 +220,7 @@ export default function Settings() {
           </p>
         </div>
 
-        <Card>
+        <Card className="flex flex-col overflow-hidden">
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between flex-wrap gap-3">
               <div>
@@ -142,95 +286,77 @@ export default function Settings() {
             </div>
           </CardHeader>
 
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-10 pl-4 text-center text-xs">#</TableHead>
-                    <TableHead className="w-16 text-center">DSO</TableHead>
-                    <TableHead className="w-44">Category</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead className="w-40">Looking</TableHead>
-                    <TableHead className="w-40">Location</TableHead>
-                    <TableHead className="w-10" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-muted-foreground italic text-sm">
-                        No rows — click "Add Row" to add the first entry.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                  {rows.map((row, i) => (
-                    <TableRow key={i} className="group">
-                      <TableCell className="pl-4 text-center text-xs text-muted-foreground w-10">
-                        {i + 1}
-                      </TableCell>
-                      <TableCell className="p-1 w-16">
-                        <Input
-                          type="number"
-                          min={1}
-                          value={row.sortOrder ?? ""}
-                          onChange={(e) => updateRow(i, "sortOrder" as keyof NcTemplateEntry, e.target.value === "" ? (undefined as any) : (parseInt(e.target.value, 10) || undefined as any))}
-                          className="h-7 text-sm text-center font-mono"
-                          placeholder="—"
-                        />
-                      </TableCell>
-                      <TableCell className="p-1">
-                        <Input
-                          value={row.category}
-                          onChange={(e) => updateRow(i, "category", e.target.value)}
-                          className="h-7 text-sm"
-                          placeholder="Category"
-                        />
-                      </TableCell>
-                      <TableCell className="p-1">
-                        <Input
-                          value={row.description}
-                          onChange={(e) => updateRow(i, "description", e.target.value)}
-                          className="h-7 text-sm"
-                          placeholder="Description"
-                        />
-                      </TableCell>
-                      <TableCell className="p-1">
-                        <Input
-                          value={row.looking ?? ""}
-                          onChange={(e) => updateRow(i, "looking", e.target.value)}
-                          className="h-7 text-sm"
-                          placeholder="Looking…"
-                        />
-                      </TableCell>
-                      <TableCell className="p-1">
-                        <Input
-                          value={row.location ?? ""}
-                          onChange={(e) => updateRow(i, "location", e.target.value)}
-                          className="h-7 text-sm"
-                          placeholder="Location…"
-                        />
-                      </TableCell>
-                      <TableCell className="pr-3 w-10">
-                        <button
-                          onClick={() => deleteRow(i)}
-                          className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1 rounded"
-                          title="Delete row"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+          <CardContent className="p-0 flex flex-col">
+            {/* Inventory / Defect tab bar */}
+            <div className="flex items-center border-b bg-muted/20">
+              {(["inventory", "defect"] as const).map((tab) => {
+                const count = rows.filter((r) => (r.entryType ?? "inventory") === tab).length;
+                const isActive = activeTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    onClick={() => setActiveTab(tab)}
+                    className={`flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+                      isActive
+                        ? "border-primary text-primary"
+                        : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+                    }`}
+                  >
+                    {tab === "inventory" ? "Inventory Photos" : "Defect Photos"}
+                    <span className={`text-xs rounded-full px-1.5 py-0.5 min-w-[1.25rem] text-center ${
+                      isActive ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                    }`}>{count}</span>
+                  </button>
+                );
+              })}
+              <div className="ml-auto pr-3">
+                <Button variant="ghost" size="sm" className="gap-1.5 h-8" onClick={addRow}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Add {activeTab === "inventory" ? "Inventory" : "Defect"} Row
+                </Button>
+              </div>
             </div>
 
-            <div className="p-3 border-t">
-              <Button variant="outline" size="sm" className="gap-1.5" onClick={addRow}>
-                <Plus className="h-3.5 w-3.5" />
-                Add Row
-              </Button>
+            <div className="overflow-x-auto">
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-8" />
+                      <TableHead className="w-8 text-center text-xs">#</TableHead>
+                      <TableHead className="w-16 text-center">DSO</TableHead>
+                      <TableHead className="w-44">Category</TableHead>
+                      <TableHead>Description</TableHead>
+                      <TableHead className="w-40">Looking</TableHead>
+                      <TableHead className="w-40">Location</TableHead>
+                      <TableHead className="w-10" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredRows.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={8} className="text-center py-10 text-muted-foreground italic text-sm">
+                          {activeTab === "inventory"
+                            ? "No inventory rows — click \"Add Inventory Row\" to get started."
+                            : "No defect rows — click \"Add Defect Row\" to document defect photo slots."}
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      <SortableContext items={filteredIds} strategy={verticalListSortingStrategy}>
+                        {filteredRows.map((row, i) => (
+                          <SortableTemplateRow
+                            key={row._id}
+                            row={row}
+                            index={i}
+                            onUpdate={updateRow}
+                            onDelete={deleteRow}
+                          />
+                        ))}
+                      </SortableContext>
+                    )}
+                  </TableBody>
+                </Table>
+              </DndContext>
             </div>
           </CardContent>
         </Card>

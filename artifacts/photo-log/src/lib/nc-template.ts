@@ -4,6 +4,7 @@ export interface NcTemplateEntry {
   looking?: string;
   location?: string;
   sortOrder?: number;
+  entryType?: "inventory" | "defect";
 }
 
 export const NC_TEMPLATE: NcTemplateEntry[] = [
