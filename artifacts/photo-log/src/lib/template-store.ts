@@ -3,34 +3,99 @@ import type { NcTemplateEntry } from "./nc-template";
 
 export type { NcTemplateEntry };
 
-export const TEMPLATE_STATES = ["NC", "TX", "TX - NSTM"] as const;
-export type TemplateState = (typeof TEMPLATE_STATES)[number];
+// ── Types ──────────────────────────────────────────────────────────────────────
+export interface TemplateConfig {
+  id: string;
+  name: string;
+}
 
-const DEFAULTS: Record<TemplateState, NcTemplateEntry[]> = {
+// ── Storage keys ───────────────────────────────────────────────────────────────
+const LIST_KEY = "photo-log-templates-v2:list";
+const entriesKey = (id: string) =>
+  `photo-log-templates-v2:entries:${encodeURIComponent(id)}`;
+
+// ── Built-in defaults ─────────────────────────────────────────────────────────
+const BUILTIN_DEFAULTS: Record<string, NcTemplateEntry[]> = {
   NC: NC_TEMPLATE,
   TX: TX_TEMPLATE,
   "TX - NSTM": TX_NSTM_TEMPLATE,
 };
 
-const storageKey = (state: TemplateState) => `photo-log-template-v1:${state}`;
+const INITIAL_LIST: TemplateConfig[] = [
+  { id: "NC", name: "NC — NCDOT Standard" },
+  { id: "TX", name: "TX — Texas Standard" },
+  { id: "TX - NSTM", name: "TX-NSTM — Fracture Critical" },
+];
 
-export function getTemplate(state: TemplateState): NcTemplateEntry[] {
+// ── Core list operations ───────────────────────────────────────────────────────
+export function getTemplateList(): TemplateConfig[] {
   try {
-    const raw = localStorage.getItem(storageKey(state));
+    const raw = localStorage.getItem(LIST_KEY);
+    if (raw) return JSON.parse(raw) as TemplateConfig[];
+  } catch {}
+  // First run: initialize with built-ins and migrate any v1 data
+  _saveTemplateList(INITIAL_LIST);
+  for (const cfg of INITIAL_LIST) {
+    try {
+      const v1 = localStorage.getItem(`photo-log-template-v1:${cfg.id}`);
+      if (v1) localStorage.setItem(entriesKey(cfg.id), v1);
+    } catch {}
+  }
+  return [...INITIAL_LIST];
+}
+
+export function saveTemplateList(list: TemplateConfig[]): void {
+  _saveTemplateList(list);
+}
+
+function _saveTemplateList(list: TemplateConfig[]): void {
+  localStorage.setItem(LIST_KEY, JSON.stringify(list));
+}
+
+// ── Per-template entry operations ─────────────────────────────────────────────
+export function getTemplateEntries(id: string): NcTemplateEntry[] {
+  try {
+    const raw = localStorage.getItem(entriesKey(id));
     if (raw) return JSON.parse(raw) as NcTemplateEntry[];
   } catch {}
-  return [...DEFAULTS[state]];
+  return [...(BUILTIN_DEFAULTS[id] ?? [])];
+}
+
+export function saveTemplateEntries(id: string, entries: NcTemplateEntry[]): void {
+  localStorage.setItem(entriesKey(id), JSON.stringify(entries));
+}
+
+// ── Template CRUD ─────────────────────────────────────────────────────────────
+export function createTemplate(name: string, sourceId?: string): TemplateConfig {
+  const id = `tpl-${Date.now()}`;
+  const entries = sourceId ? [...getTemplateEntries(sourceId)] : [];
+  saveTemplateEntries(id, entries);
+  const list = getTemplateList();
+  const cfg: TemplateConfig = { id, name };
+  _saveTemplateList([...list, cfg]);
+  return cfg;
+}
+
+export function renameTemplate(id: string, name: string): void {
+  const list = getTemplateList();
+  _saveTemplateList(list.map((t) => (t.id === id ? { ...t, name } : t)));
+}
+
+export function deleteTemplate(id: string): void {
+  const list = getTemplateList();
+  _saveTemplateList(list.filter((t) => t.id !== id));
+  try { localStorage.removeItem(entriesKey(id)); } catch {}
+}
+
+// ── Backward-compat shim (used by dashboard.tsx) ──────────────────────────────
+export const TEMPLATE_STATES = ["NC", "TX", "TX - NSTM"] as const;
+export type TemplateState = (typeof TEMPLATE_STATES)[number];
+
+export function getTemplate(state: TemplateState): NcTemplateEntry[] {
+  getTemplateList(); // ensure v2 is initialized / migration runs
+  return getTemplateEntries(state);
 }
 
 export function saveTemplate(state: TemplateState, rows: NcTemplateEntry[]): void {
-  localStorage.setItem(storageKey(state), JSON.stringify(rows));
-}
-
-export function resetTemplate(state: TemplateState): NcTemplateEntry[] {
-  localStorage.removeItem(storageKey(state));
-  return [...DEFAULTS[state]];
-}
-
-export function isCustomized(state: TemplateState): boolean {
-  return localStorage.getItem(storageKey(state)) !== null;
+  saveTemplateEntries(state, rows);
 }

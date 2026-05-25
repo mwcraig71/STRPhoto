@@ -1,15 +1,16 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
-import { Plus, Trash2, Save, Check, GripVertical, ChevronDown, ChevronRight, ChevronUp, EyeOff } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Plus, Trash2, Save, Check, GripVertical, ChevronDown, ChevronRight, ChevronUp, EyeOff, Pencil, Copy, X } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import {
-  getTemplate, saveTemplate, isCustomized,
-  TEMPLATE_STATES, type TemplateState, type NcTemplateEntry,
+  getTemplateList, saveTemplateList, getTemplateEntries, saveTemplateEntries,
+  createTemplate, renameTemplate, deleteTemplate,
+  type TemplateConfig, type NcTemplateEntry,
 } from "@/lib/template-store";
 import {
   DndContext,
@@ -28,12 +29,6 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-
-const TEMPLATE_LABELS: Record<TemplateState, string> = {
-  NC: "NC — NCDOT Standard",
-  TX: "TX — Texas Standard",
-  "TX - NSTM": "TX-NSTM — Fracture Critical",
-};
 
 // ── Sortable row ──────────────────────────────────────────────────────────────
 function SortableTemplateRow({
@@ -142,22 +137,43 @@ let _idCounter = 0;
 const tagRows = (rows: NcTemplateEntry[]): TaggedRow[] =>
   rows.map((r) => ({ ...r, _id: `row-${_idCounter++}` }));
 
+// Built-in template IDs that cannot be deleted
+const BUILTIN_IDS = new Set(["NC", "TX", "TX - NSTM"]);
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function Settings() {
-  const [selectedState, setSelectedState] = useState<TemplateState>("NC");
-  const [rows, setRows] = useState<TaggedRow[]>(() => tagRows(getTemplate("NC")));
+  const [templates, setTemplates] = useState<TemplateConfig[]>(() => getTemplateList());
+  const [selectedId, setSelectedId] = useState<string>(() => getTemplateList()[0]?.id ?? "NC");
+  const [rows, setRows] = useState<TaggedRow[]>(() => tagRows(getTemplateEntries(getTemplateList()[0]?.id ?? "NC")));
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
   const [activeTab, setActiveTab] = useState<"inventory" | "defect">("inventory");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
 
+  // Rename state
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const renameInputRef = useRef<HTMLInputElement>(null);
+
+  // New template dialog
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createName, setCreateName] = useState("");
+  const [createSourceId, setCreateSourceId] = useState<string>("__blank__");
+
   useEffect(() => {
-    setRows(tagRows(getTemplate(selectedState)));
+    setRows(tagRows(getTemplateEntries(selectedId)));
     setDirty(false);
     setSaved(false);
     setActiveTab("inventory");
     setCollapsedGroups(new Set());
-  }, [selectedState]);
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (renamingId && renameInputRef.current) {
+      renameInputRef.current.focus();
+      renameInputRef.current.select();
+    }
+  }, [renamingId]);
 
   const toggleGroup = (cat: string) =>
     setCollapsedGroups((prev) => {
@@ -206,7 +222,6 @@ export default function Settings() {
       _id: `row-${_idCounter++}`,
     };
     setRows((prev) => {
-      // Insert after the last row in this category (within the current entryType)
       let lastIdx = -1;
       prev.forEach((r, i) => {
         if ((r.entryType ?? "inventory") === activeTab && r.category === category) lastIdx = i;
@@ -234,8 +249,7 @@ export default function Settings() {
   };
 
   const handleSave = () => {
-    // Strip internal _id before saving
-    saveTemplate(selectedState, rows.map(({ _id, ...rest }) => rest));
+    saveTemplateEntries(selectedId, rows.map(({ _id, ...rest }) => rest));
     setDirty(false);
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
@@ -243,7 +257,6 @@ export default function Settings() {
 
   const moveGroup = (category: string, direction: "up" | "down") => {
     setRows((prev) => {
-      // Build group order for the active tab only
       const groupOrder: string[] = [];
       const groupedRows: Record<string, TaggedRow[]> = {};
       for (const row of prev) {
@@ -259,7 +272,6 @@ export default function Settings() {
       const swapIdx = direction === "up" ? idx - 1 : idx + 1;
       [groupOrder[idx], groupOrder[swapIdx]] = [groupOrder[swapIdx], groupOrder[idx]];
       const reordered = groupOrder.flatMap((cat) => groupedRows[cat] ?? []);
-      // Rebuild full rows array, replacing active-tab rows with the reordered ones
       const result: TaggedRow[] = [];
       let fi = 0;
       for (const row of prev) {
@@ -270,6 +282,52 @@ export default function Settings() {
     setDirty(true);
     setSaved(false);
   };
+
+  // ── Rename handlers ──────────────────────────────────────────────────────────
+  const startRename = (id: string, currentName: string) => {
+    setRenamingId(id);
+    setRenameValue(currentName);
+  };
+
+  const commitRename = () => {
+    if (!renamingId) return;
+    const trimmed = renameValue.trim();
+    if (trimmed) {
+      renameTemplate(renamingId, trimmed);
+      setTemplates(getTemplateList());
+    }
+    setRenamingId(null);
+  };
+
+  const cancelRename = () => setRenamingId(null);
+
+  // ── Create template handlers ──────────────────────────────────────────────────
+  const openCreateDialog = (sourceId?: string) => {
+    setCreateName("");
+    setCreateSourceId(sourceId ?? "__blank__");
+    setCreateOpen(true);
+  };
+
+  const handleCreate = () => {
+    const trimmed = createName.trim();
+    if (!trimmed) return;
+    const cfg = createTemplate(trimmed, createSourceId === "__blank__" ? undefined : createSourceId);
+    setTemplates(getTemplateList());
+    setCreateOpen(false);
+    setSelectedId(cfg.id);
+  };
+
+  // ── Delete template ───────────────────────────────────────────────────────────
+  const handleDelete = (id: string) => {
+    if (BUILTIN_IDS.has(id)) return;
+    if (!confirm(`Delete template "${templates.find((t) => t.id === id)?.name}"? This cannot be undone.`)) return;
+    deleteTemplate(id);
+    const updated = getTemplateList();
+    setTemplates(updated);
+    if (selectedId === id) setSelectedId(updated[0]?.id ?? "NC");
+  };
+
+  const selectedTemplate = templates.find((t) => t.id === selectedId);
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -289,54 +347,110 @@ export default function Settings() {
               <div>
                 <CardTitle className="text-base">Photo Log Templates</CardTitle>
                 <CardDescription className="mt-0.5">
-                  Edit the default rows pre-populated when you create a new log for a given state type.
+                  Edit the default rows pre-populated when you create a new log.
                 </CardDescription>
               </div>
+            </div>
 
-              <div className="flex gap-1.5 flex-wrap">
-                {TEMPLATE_STATES.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setSelectedState(s)}
-                    className={`relative px-3 py-1.5 rounded-md text-sm font-medium transition-colors border ${
-                      selectedState === s
-                        ? "bg-primary text-primary-foreground border-primary"
-                        : "bg-background text-muted-foreground border-border hover:border-primary/50 hover:text-foreground"
-                    }`}
-                  >
-                    {s}
-                    {isCustomized(s) && selectedState !== s && (
-                      <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-amber-500 border border-background" />
+            {/* Template selector */}
+            <div className="flex items-center gap-1.5 flex-wrap mt-3">
+              {templates.map((t) => {
+                const isSelected = t.id === selectedId;
+                const isRenaming = renamingId === t.id;
+
+                return (
+                  <div key={t.id} className="relative group/pill">
+                    {isRenaming ? (
+                      <div className="flex items-center gap-1 px-2 py-1 rounded-md border border-primary bg-primary/5">
+                        <input
+                          ref={renameInputRef}
+                          value={renameValue}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          onBlur={commitRename}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") commitRename();
+                            if (e.key === "Escape") cancelRename();
+                          }}
+                          className="text-sm font-medium bg-transparent outline-none min-w-0 w-32"
+                        />
+                        <button onClick={commitRename} className="text-primary hover:text-primary/70">
+                          <Check className="h-3.5 w-3.5" />
+                        </button>
+                        <button onClick={cancelRename} className="text-muted-foreground hover:text-foreground">
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setSelectedId(t.id)}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors border ${
+                          isSelected
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "bg-background text-muted-foreground border-border hover:border-primary/50 hover:text-foreground"
+                        }`}
+                      >
+                        {t.name}
+                      </button>
                     )}
-                  </button>
-                ))}
-              </div>
+
+                    {/* Hover action buttons */}
+                    {!isRenaming && (
+                      <div className="absolute -top-2 -right-1 hidden group-hover/pill:flex items-center gap-0.5 bg-background border rounded-sm shadow-sm px-0.5 z-10">
+                        <button
+                          onClick={() => startRename(t.id, t.name)}
+                          className="p-0.5 text-muted-foreground hover:text-foreground"
+                          title="Rename"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          onClick={() => openCreateDialog(t.id)}
+                          className="p-0.5 text-muted-foreground hover:text-foreground"
+                          title="Duplicate"
+                        >
+                          <Copy className="h-3 w-3" />
+                        </button>
+                        {!BUILTIN_IDS.has(t.id) && (
+                          <button
+                            onClick={() => handleDelete(t.id)}
+                            className="p-0.5 text-muted-foreground hover:text-destructive"
+                            title="Delete"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {/* New template button */}
+              <button
+                onClick={() => openCreateDialog()}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium border border-dashed border-border text-muted-foreground hover:border-primary/50 hover:text-primary transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5" /> New Template
+              </button>
             </div>
 
             <div className="flex items-center justify-between mt-3 pt-3 border-t flex-wrap gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-sm text-muted-foreground">{TEMPLATE_LABELS[selectedState]}</span>
+                <span className="text-sm text-muted-foreground font-medium">{selectedTemplate?.name}</span>
                 <span className="text-muted-foreground/50 text-xs">·</span>
                 <span className="text-sm text-muted-foreground">{rows.length} rows</span>
-                {isCustomized(selectedState) && (
-                  <Badge variant="outline" className="text-xs text-amber-600 border-amber-300 bg-amber-50">
-                    Modified
-                  </Badge>
-                )}
               </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={handleSave}
-                  disabled={!dirty}
-                >
-                  {saved
-                    ? <><Check className="h-3.5 w-3.5" /> Saved</>
-                    : <><Save className="h-3.5 w-3.5" /> Save Changes</>
-                  }
-                </Button>
-              </div>
+              <Button
+                size="sm"
+                className="gap-1.5"
+                onClick={handleSave}
+                disabled={!dirty}
+              >
+                {saved
+                  ? <><Check className="h-3.5 w-3.5" /> Saved</>
+                  : <><Save className="h-3.5 w-3.5" /> Save Changes</>
+                }
+              </Button>
             </div>
           </CardHeader>
 
@@ -396,7 +510,6 @@ export default function Settings() {
                         </TableCell>
                       </TableRow>
                     ) : (() => {
-                      // Build groups preserving order
                       const groups: { category: string; items: TaggedRow[] }[] = [];
                       const seen = new Map<string, TaggedRow[]>();
                       for (const row of filteredRows) {
@@ -409,7 +522,6 @@ export default function Settings() {
                         seen.get(cat)!.push(row);
                       }
 
-                      // Running index for # column (across all groups)
                       let rowNum = 0;
 
                       return (
@@ -418,7 +530,6 @@ export default function Settings() {
                             const isCollapsed = collapsedGroups.has(category);
                             return (
                               <React.Fragment key={`grp-${category}`}>
-                                {/* Group header row */}
                                 <TableRow className="bg-muted/50 hover:bg-muted/70 select-none border-t-2 border-border/40 group/hdr">
                                   <TableCell colSpan={8} className="py-1.5 px-2">
                                     <div className="flex items-center gap-2">
@@ -444,7 +555,6 @@ export default function Settings() {
                                       >
                                         <Plus className="h-3 w-3" /> Add row
                                       </button>
-                                      {/* Group reorder buttons */}
                                       <div className="opacity-0 group-hover/hdr:opacity-100 transition-opacity flex items-center border rounded overflow-hidden">
                                         <button
                                           onClick={() => moveGroup(category, "up")}
@@ -471,7 +581,6 @@ export default function Settings() {
                                     </div>
                                   </TableCell>
                                 </TableRow>
-                                {/* Group entries */}
                                 {!isCollapsed && items.map((row) => {
                                   const idx = rowNum++;
                                   return (
@@ -498,6 +607,47 @@ export default function Settings() {
         </Card>
       </main>
 
+      {/* New Template Dialog */}
+      <Dialog open={createOpen} onOpenChange={(v) => { if (!v) setCreateOpen(false); }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>New Template</DialogTitle>
+            <DialogDescription>
+              Give your template a name and optionally copy rows from an existing one.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 py-2">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium">Template name</label>
+              <Input
+                value={createName}
+                onChange={(e) => setCreateName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") handleCreate(); }}
+                placeholder="e.g. Culvert Inspection"
+                autoFocus
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium">Start from</label>
+              <Select value={createSourceId} onValueChange={setCreateSourceId}>
+                <SelectTrigger className="h-9 text-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__blank__">Blank template</SelectItem>
+                  {templates.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+            <Button onClick={handleCreate} disabled={!createName.trim()}>Create Template</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
