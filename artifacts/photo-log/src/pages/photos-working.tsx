@@ -1063,7 +1063,89 @@ function LogEntryLoader({
   return null;
 }
 
-type SortCol = "dso" | "category" | "log";
+// ── File size cell ────────────────────────────────────────────────────────────
+function FileSizeCell({ photoUrl, isTarget }: { photoUrl: string | null | undefined; isTarget: boolean }) {
+  const [size, setSize] = useState<number | null>(null);
+  useEffect(() => {
+    if (!photoUrl) return;
+    let cancelled = false;
+    fetch(`/api/storage${photoUrl}`, { method: "HEAD" })
+      .then((r) => {
+        if (!cancelled) {
+          const cl = r.headers.get("content-length");
+          setSize(cl ? parseInt(cl, 10) : null);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [photoUrl]);
+
+  if (!photoUrl) {
+    return isTarget
+      ? <span className="text-xs text-primary font-medium animate-pulse">Click to assign</span>
+      : <span className="text-xs text-muted-foreground/50">—</span>;
+  }
+  if (size === null) return <span className="text-xs text-muted-foreground/40">…</span>;
+  const kb = size / 1024;
+  const label = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.round(kb)} KB`;
+  return (
+    <a href={`/api/storage${photoUrl}`} target="_blank" rel="noopener noreferrer"
+      className="text-xs text-muted-foreground hover:text-primary hover:underline transition-colors"
+      onClick={(e) => e.stopPropagation()}
+      title="Open file"
+    >
+      {label}
+    </a>
+  );
+}
+
+// ── Editable description cell ──────────────────────────────────────────────────
+function EditableDescription({
+  entry,
+  onSave,
+}: {
+  entry: any;
+  onSave: (value: string) => void;
+}) {
+  const defaultValue = [entry.location, entry.description, entry.looking]
+    .filter(Boolean).join(" ").trim();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(defaultValue);
+
+  useEffect(() => {
+    const next = [entry.location, entry.description, entry.looking]
+      .filter(Boolean).join(" ").trim();
+    setValue(next);
+  }, [entry.location, entry.description, entry.looking]);
+
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => { setEditing(false); onSave(value); }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { setEditing(false); onSave(value); }
+          if (e.key === "Escape") { setEditing(false); setValue(defaultValue); }
+        }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full text-sm border border-primary/50 rounded px-2 py-0.5 bg-background focus:outline-none focus:ring-1 focus:ring-primary/60"
+      />
+    );
+  }
+  return (
+    <button
+      className="w-full text-left text-sm hover:bg-primary/5 rounded px-1 py-0.5 transition-colors min-h-[1.5rem]"
+      onClick={(e) => { e.stopPropagation(); setEditing(true); }}
+      title="Click to edit description"
+    >
+      {value || <span className="text-muted-foreground/40 italic">Click to add description…</span>}
+    </button>
+  );
+}
+
+type SortCol = "dso" | "category";
 
 function FlatEntriesTable({
   activeLogs,
@@ -1109,10 +1191,8 @@ function FlatEntriesTable({
         const av = (a.sortOrder && a.sortOrder > 0) ? a.sortOrder : Infinity;
         const bv = (b.sortOrder && b.sortOrder > 0) ? b.sortOrder : Infinity;
         cmp = av - bv;
-      } else if (sortCol === "category") {
-        cmp = (a.category || "").localeCompare(b.category || "");
       } else {
-        cmp = (a._log.title || "").localeCompare(b._log.title || "");
+        cmp = (a.category || "").localeCompare(b.category || "");
       }
       return sortDir === "asc" ? cmp : -cmp;
     });
@@ -1131,6 +1211,17 @@ function FlatEntriesTable({
       }
     );
   }, [pendingAssign, updateEntry, queryClient, onAssigned]);
+
+  const handleSaveDescription = useCallback((entry: any, value: string) => {
+    updateEntry.mutate(
+      { logId: entry._log.id, id: entry.id, data: { description: value } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) });
+        },
+      }
+    );
+  }, [updateEntry, queryClient]);
 
   const SortIcon = ({ col }: { col: SortCol }) => (
     sortCol === col
@@ -1177,7 +1268,6 @@ function FlatEntriesTable({
         </div>
         <span className="text-xs text-muted-foreground ml-auto">
           {allEntries.length} {allEntries.length === 1 ? "entry" : "entries"}
-          {activeLogs.length > 1 && ` · ${activeLogs.length} logs`}
           {activeLogs.map((log) => (
             <Link key={log.id} href={`/logs/${log.id}`}
               className="ml-2 text-primary hover:underline inline-flex items-center gap-0.5">
@@ -1192,8 +1282,8 @@ function FlatEntriesTable({
         <Table>
           <TableHeader className="bg-card sticky top-0 z-10 shadow-sm">
             <TableRow>
+              <TableHead className="w-10 text-center">#</TableHead>
               <TableHead className="w-20">Photo</TableHead>
-              <TableHead className="w-20">Photo #</TableHead>
               <TableHead
                 className="w-16 text-center cursor-pointer select-none hover:text-foreground"
                 onClick={() => toggleSort("dso")}
@@ -1208,33 +1298,24 @@ function FlatEntriesTable({
                 Category <SortIcon col="category" />
               </TableHead>
               <TableHead>Description</TableHead>
-              <TableHead className="w-36">Looking / Location</TableHead>
-              {activeLogs.length > 1 && (
-                <TableHead
-                  className="w-36 cursor-pointer select-none hover:text-foreground"
-                  onClick={() => toggleSort("log")}
-                >
-                  Log <SortIcon col="log" />
-                </TableHead>
-              )}
-              <TableHead className="w-24">File</TableHead>
+              <TableHead className="w-24 text-right">File</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin inline mr-2" />Loading entries…
                 </TableCell>
               </TableRow>
             ) : allEntries.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-center py-8 text-muted-foreground italic text-sm">
+                <TableCell colSpan={6} className="text-center py-8 text-muted-foreground italic text-sm">
                   {filterCategory ? `No entries matching "${filterCategory}"` : "No entries found for this structure."}
                 </TableCell>
               </TableRow>
             ) : (
-              allEntries.map((entry) => {
+              allEntries.map((entry, idx) => {
                 const isTarget = !!pendingAssign && !entry.photoUrl;
                 return (
                   <TableRow key={`${entry._log.id}-${entry.id}`}
@@ -1242,28 +1323,20 @@ function FlatEntriesTable({
                     onClick={() => isTarget && handleRowClick(entry)}
                     title={isTarget ? `Assign "${pendingAssign!.fileName}" to this row` : undefined}
                   >
+                    <TableCell className="p-2 text-center font-mono text-xs text-muted-foreground/60 w-10">{idx + 1}</TableCell>
                     <TableCell className="p-2"><PhotoCell entry={entry} logId={entry._log.id} /></TableCell>
-                    <TableCell className="p-2 font-mono text-sm text-muted-foreground">{entry.photoNumber || "—"}</TableCell>
                     <TableCell className="p-2 text-center font-mono text-sm text-muted-foreground">
                       {entry.sortOrder > 0 ? entry.sortOrder : <span className="text-muted-foreground/30">—</span>}
                     </TableCell>
                     <TableCell className="p-2 text-sm font-medium">{entry.category || ""}</TableCell>
-                    <TableCell className="p-2 text-sm max-w-xs">
-                      {entry.description || <span className="text-muted-foreground italic">No description</span>}
-                    </TableCell>
-                    <TableCell className="p-2 text-sm text-muted-foreground">{entry.looking || entry.location || ""}</TableCell>
-                    {activeLogs.length > 1 && (
-                      <TableCell className="p-2 text-xs text-muted-foreground">{entry._log.title || `Log #${entry._log.id}`}</TableCell>
-                    )}
                     <TableCell className="p-2">
-                      {entry.photoUrl
-                        ? <a href={`/api/storage${entry.photoUrl}`} target="_blank" rel="noopener noreferrer"
-                            className="text-xs text-primary hover:underline flex items-center gap-1"
-                            onClick={(e) => e.stopPropagation()}>View <ExternalLink className="h-3 w-3" /></a>
-                        : isTarget
-                        ? <span className="text-xs text-primary font-medium animate-pulse">Click to assign</span>
-                        : <span className="text-xs text-muted-foreground">No photo</span>
-                      }
+                      <EditableDescription
+                        entry={entry}
+                        onSave={(val) => handleSaveDescription(entry, val)}
+                      />
+                    </TableCell>
+                    <TableCell className="p-2 text-right">
+                      <FileSizeCell photoUrl={entry.photoUrl} isTarget={isTarget} />
                     </TableCell>
                   </TableRow>
                 );
