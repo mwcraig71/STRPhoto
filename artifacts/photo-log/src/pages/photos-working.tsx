@@ -1353,18 +1353,21 @@ function LogEntryLoader({
 
 // ── File size cell ────────────────────────────────────────────────────────────
 function FileSizeCell({
-  photoUrl, isTarget, maxFileSizeMB, logId, entryId,
+  photoUrl, isTarget, maxFileSizeMB, logId, entryId, onSizeLoaded,
 }: {
   photoUrl: string | null | undefined;
   isTarget: boolean;
   maxFileSizeMB?: number | null;
   logId?: number;
   entryId?: number;
+  onSizeLoaded?: (size: number) => void;
 }) {
   const [size, setSize] = useState<number | null>(null);
   const [resizing, setResizing] = useState(false);
   const updateEntry = useUpdatePhotoEntry();
   const queryClient = useQueryClient();
+  const onSizeLoadedRef = useRef(onSizeLoaded);
+  onSizeLoadedRef.current = onSizeLoaded;
 
   useEffect(() => {
     if (!photoUrl) return;
@@ -1373,7 +1376,9 @@ function FileSizeCell({
       .then((r) => {
         if (!cancelled) {
           const cl = r.headers.get("content-length");
-          setSize(cl ? parseInt(cl, 10) : null);
+          const bytes = cl ? parseInt(cl, 10) : null;
+          setSize(bytes);
+          if (bytes != null) onSizeLoadedRef.current?.(bytes);
         }
       })
       .catch(() => {});
@@ -1407,6 +1412,7 @@ function FileSizeCell({
           onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
             setSize(newSize);
+            onSizeLoadedRef.current?.(newSize);
           },
         },
       );
@@ -1509,6 +1515,16 @@ function FlatEntriesTable({
   const updateEntry = useUpdatePhotoEntry();
 
   const [entriesByLog, setEntriesByLog] = useState<Record<number, any[]>>({});
+  const [sizeMap, setSizeMap] = useState<Record<string, number>>({});
+  const [resizingAll, setResizingAll] = useState(false);
+
+  const handleSizeLoaded = useCallback((logId: number, entryId: number, size: number) => {
+    setSizeMap((prev) => {
+      const key = `${logId}-${entryId}`;
+      if (prev[key] === size) return prev;
+      return { ...prev, [key]: size };
+    });
+  }, []);
   const [sortCol, setSortCol] = useState<SortCol>("dso");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [filterCategory, setFilterCategory] = useState("");
@@ -1656,15 +1672,64 @@ function FlatEntriesTable({
             </button>
           )}
         </div>
-        <span className="text-xs text-muted-foreground ml-auto">
-          {allEntries.length} {allEntries.length === 1 ? "entry" : "entries"}
-          {activeLogs.map((log) => (
-            <Link key={log.id} href={`/logs/${log.id}`}
-              className="ml-2 text-primary hover:underline inline-flex items-center gap-0.5">
-              {log.title || `Log #${log.id}`} <ExternalLink className="h-3 w-3" />
-            </Link>
-          ))}
-        </span>
+        <div className="flex items-center gap-2 ml-auto">
+          {(() => {
+            const maxBytes = maxFileSizeMB ? maxFileSizeMB * 1024 * 1024 : null;
+            const oversizedEntries = maxBytes
+              ? allEntries.filter((e) => {
+                  const key = `${e._log.id}-${e.id}`;
+                  return e.photoUrl && sizeMap[key] != null && sizeMap[key] > maxBytes;
+                })
+              : [];
+            if (oversizedEntries.length === 0) return null;
+            return (
+              <Button size="sm" variant="outline"
+                className="h-7 gap-1.5 text-xs border-orange-400/60 text-orange-600 hover:bg-orange-50 hover:border-orange-500"
+                disabled={resizingAll}
+                onClick={async () => {
+                  if (!maxBytes) return;
+                  setResizingAll(true);
+                  for (const entry of oversizedEntries) {
+                    try {
+                      const { objectPath, fileSize: newSize } = await resizePhoto(
+                        { previewUrl: `/api/storage${entry.photoUrl}`, fileSize: sizeMap[`${entry._log.id}-${entry.id}`], fileName: entry.photoUrl.split("/").pop() ?? "photo.jpg" },
+                        maxBytes,
+                      );
+                      await new Promise<void>((resolve) =>
+                        updateEntry.mutate(
+                          { logId: entry._log.id, id: entry.id, data: { photoUrl: objectPath } },
+                          {
+                            onSuccess: () => {
+                              queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) });
+                              handleSizeLoaded(entry._log.id, entry.id, newSize);
+                              resolve();
+                            },
+                            onError: () => resolve(),
+                          },
+                        )
+                      );
+                    } catch { /* leave as-is */ }
+                  }
+                  setResizingAll(false);
+                }}
+              >
+                {resizingAll
+                  ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Resizing…</>
+                  : <><Minimize2 className="h-3.5 w-3.5" /> Resize All ({oversizedEntries.length})</>
+                }
+              </Button>
+            );
+          })()}
+          <span className="text-xs text-muted-foreground">
+            {allEntries.length} {allEntries.length === 1 ? "entry" : "entries"}
+            {activeLogs.map((log) => (
+              <Link key={log.id} href={`/logs/${log.id}`}
+                className="ml-2 text-primary hover:underline inline-flex items-center gap-0.5">
+                {log.title || `Log #${log.id}`} <ExternalLink className="h-3 w-3" />
+              </Link>
+            ))}
+          </span>
+        </div>
       </div>
 
       {/* Table */}
@@ -1688,7 +1753,7 @@ function FlatEntriesTable({
                 Category <SortIcon col="category" />
               </TableHead>
               <TableHead>Description</TableHead>
-              <TableHead className="w-24 text-right">File</TableHead>
+              <TableHead className="w-28 text-right">File Size</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -1732,6 +1797,7 @@ function FlatEntriesTable({
                         maxFileSizeMB={maxFileSizeMB}
                         logId={entry._log.id}
                         entryId={entry.id}
+                        onSizeLoaded={(size) => handleSizeLoaded(entry._log.id, entry.id, size)}
                       />
                     </TableCell>
                   </TableRow>
