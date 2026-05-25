@@ -24,7 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { exportPhotoLogToPDF } from "@/lib/pdf-export";
 import { parsePdfPhotoLog, normalizeDesc, type ParsedPhotoRow } from "@/lib/pdf-import";
-import { GripVertical, Trash2, FileEdit, Download, Plus, Upload, Loader2 } from "lucide-react";
+import { GripVertical, Trash2, FileEdit, Download, Plus, Upload, Loader2, ChevronDown, ChevronRight, EyeOff } from "lucide-react";
 import {
   DndContext,
   closestCenter,
@@ -323,18 +323,22 @@ function SortableRow({
   );
 }
 
-// ── NC grouped rows ───────────────────────────────────────────────────────────
-function NcGroupedRows({
-  entries, logId, onAutoFillPhotoNum,
+// ── Grouped rows (all states) ─────────────────────────────────────────────────
+function GroupedRows({
+  entries, logId, isNC, onAutoFillPhotoNum, onAddToGroup,
 }: {
   entries: any[];
   logId: number;
+  isNC: boolean;
   onAutoFillPhotoNum?: (entryId: number) => void;
+  onAddToGroup: (category: string) => void;
 }) {
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+
   const groups: { category: string; items: any[] }[] = [];
   const seen = new Map<string, any[]>();
   for (const entry of entries) {
-    const cat = entry.category || "Other";
+    const cat = entry.category || "Uncategorized";
     if (!seen.has(cat)) {
       const arr: any[] = [];
       seen.set(cat, arr);
@@ -343,26 +347,68 @@ function NcGroupedRows({
     seen.get(cat)!.push(entry);
   }
 
+  const toggle = (cat: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      next.has(cat) ? next.delete(cat) : next.add(cat);
+      return next;
+    });
+
+  const colSpan = isNC ? 6 : 8;
+
   return (
     <>
-      {groups.map(({ category, items }) => (
-        <React.Fragment key={`cat-${category}`}>
-          <TableRow className="bg-muted/60 hover:bg-muted/60 pointer-events-none select-none">
-            <TableCell colSpan={5} className="py-1 px-3 text-xs font-bold uppercase tracking-widest text-muted-foreground border-t border-border/60">
-              {category}
-            </TableCell>
-          </TableRow>
-          {items.map((entry) => (
-            <SortableRow
-              key={entry.id}
-              entry={entry}
-              logId={logId}
-              isNC={true}
-              onAutoFillPhotoNum={onAutoFillPhotoNum}
-            />
-          ))}
-        </React.Fragment>
-      ))}
+      {groups.map(({ category, items }) => {
+        const isCollapsed = collapsed.has(category);
+        return (
+          <React.Fragment key={`cat-${category}`}>
+            {/* Group header */}
+            <TableRow className="bg-muted/50 hover:bg-muted/70 select-none border-t-2 border-border/40 group/header">
+              <TableCell colSpan={colSpan} className="py-1 px-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => toggle(category)}
+                    className="text-muted-foreground hover:text-foreground transition-colors p-0.5"
+                    title={isCollapsed ? "Show group" : "Hide group"}
+                  >
+                    {isCollapsed
+                      ? <ChevronRight className="h-3.5 w-3.5" />
+                      : <ChevronDown className="h-3.5 w-3.5" />}
+                  </button>
+                  <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground flex-1">
+                    {category}
+                  </span>
+                  <span className="text-xs text-muted-foreground/50 tabular-nums">
+                    {isCollapsed ? `${items.length} hidden` : `${items.length}`}
+                  </span>
+                  <button
+                    onClick={() => onAddToGroup(category)}
+                    className="opacity-0 group-hover/header:opacity-100 transition-opacity flex items-center gap-1 text-xs text-muted-foreground hover:text-primary px-2 py-0.5 rounded hover:bg-primary/5"
+                    title={`Add row to "${category}"`}
+                  >
+                    <Plus className="h-3 w-3" /> Add row
+                  </button>
+                  {isCollapsed && (
+                    <span className="flex items-center gap-1 text-xs text-muted-foreground/50 italic">
+                      <EyeOff className="h-3 w-3" /> hidden
+                    </span>
+                  )}
+                </div>
+              </TableCell>
+            </TableRow>
+            {/* Group rows */}
+            {!isCollapsed && items.map((entry) => (
+              <SortableRow
+                key={entry.id}
+                entry={entry}
+                logId={logId}
+                isNC={isNC}
+                onAutoFillPhotoNum={onAutoFillPhotoNum}
+              />
+            ))}
+          </React.Fragment>
+        );
+      })}
     </>
   );
 }
@@ -655,6 +701,16 @@ export default function PhotoLogEditor() {
     });
   };
 
+  const handleAddToGroup = (category: string) => {
+    const maxSort = entries?.length ? Math.max(...entries.map((e) => e.sortOrder)) : 0;
+    createEntry.mutate({ logId, data: { sortOrder: maxSort + 1, entryType: activeTab, category } }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
+        queryClient.invalidateQueries({ queryKey: getGetPhotoLogSummaryQueryKey(logId) });
+      },
+    });
+  };
+
   const entryIds = filteredEntries?.map((e) => e.id) ?? [];
 
   return (
@@ -823,23 +879,13 @@ export default function PhotoLogEditor() {
                     </TableRow>
                   ) : (
                     <SortableContext items={entryIds} strategy={verticalListSortingStrategy}>
-                      {isNC && activeTab === "inventory" ? (
-                        <NcGroupedRows
-                          entries={filteredEntries}
-                          logId={logId}
-                          onAutoFillPhotoNum={handleAutoFillPhotoNum}
-                        />
-                      ) : (
-                        filteredEntries.map((entry) => (
-                          <SortableRow
-                            key={entry.id}
-                            entry={entry}
-                            logId={logId}
-                            isNC={false}
-                            onAutoFillPhotoNum={handleAutoFillPhotoNum}
-                          />
-                        ))
-                      )}
+                      <GroupedRows
+                        entries={filteredEntries}
+                        logId={logId}
+                        isNC={isNC}
+                        onAutoFillPhotoNum={handleAutoFillPhotoNum}
+                        onAddToGroup={handleAddToGroup}
+                      />
                     </SortableContext>
                   )}
                 </TableBody>

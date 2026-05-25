@@ -1,11 +1,11 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
-import { Plus, Trash2, RotateCcw, Save, Check, GripVertical } from "lucide-react";
+import { Plus, Trash2, RotateCcw, Save, Check, GripVertical, ChevronDown, ChevronRight, EyeOff } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import {
   getTemplate, saveTemplate, resetTemplate, isCustomized,
@@ -139,13 +139,22 @@ export default function Settings() {
   const [saved, setSaved] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
   const [activeTab, setActiveTab] = useState<"inventory" | "defect">("inventory");
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     setRows(tagRows(getTemplate(selectedState)));
     setDirty(false);
     setSaved(false);
     setActiveTab("inventory");
+    setCollapsedGroups(new Set());
   }, [selectedState]);
+
+  const toggleGroup = (cat: string) =>
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      next.has(cat) ? next.delete(cat) : next.add(cat);
+      return next;
+    });
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -175,6 +184,28 @@ export default function Settings() {
       _id: `row-${_idCounter++}`,
     };
     setRows((prev) => [...prev, newRow]);
+    setDirty(true);
+    setSaved(false);
+  };
+
+  const addRowToGroup = (category: string) => {
+    const newRow: TaggedRow = {
+      category,
+      description: "",
+      entryType: activeTab,
+      _id: `row-${_idCounter++}`,
+    };
+    setRows((prev) => {
+      // Insert after the last row in this category (within the current entryType)
+      let lastIdx = -1;
+      prev.forEach((r, i) => {
+        if ((r.entryType ?? "inventory") === activeTab && r.category === category) lastIdx = i;
+      });
+      if (lastIdx === -1) return [...prev, newRow];
+      const next = [...prev];
+      next.splice(lastIdx + 1, 0, newRow);
+      return next;
+    });
     setDirty(true);
     setSaved(false);
   };
@@ -341,19 +372,82 @@ export default function Settings() {
                             : "No defect rows — click \"Add Defect Row\" to document defect photo slots."}
                         </TableCell>
                       </TableRow>
-                    ) : (
-                      <SortableContext items={filteredIds} strategy={verticalListSortingStrategy}>
-                        {filteredRows.map((row, i) => (
-                          <SortableTemplateRow
-                            key={row._id}
-                            row={row}
-                            index={i}
-                            onUpdate={updateRow}
-                            onDelete={deleteRow}
-                          />
-                        ))}
-                      </SortableContext>
-                    )}
+                    ) : (() => {
+                      // Build groups preserving order
+                      const groups: { category: string; items: TaggedRow[] }[] = [];
+                      const seen = new Map<string, TaggedRow[]>();
+                      for (const row of filteredRows) {
+                        const cat = row.category || "Uncategorized";
+                        if (!seen.has(cat)) {
+                          const arr: TaggedRow[] = [];
+                          seen.set(cat, arr);
+                          groups.push({ category: cat, items: arr });
+                        }
+                        seen.get(cat)!.push(row);
+                      }
+
+                      // Running index for # column (across all groups)
+                      let rowNum = 0;
+
+                      return (
+                        <SortableContext items={filteredIds} strategy={verticalListSortingStrategy}>
+                          {groups.map(({ category, items }) => {
+                            const isCollapsed = collapsedGroups.has(category);
+                            return (
+                              <React.Fragment key={`grp-${category}`}>
+                                {/* Group header row */}
+                                <TableRow className="bg-muted/50 hover:bg-muted/70 select-none border-t-2 border-border/40 group/hdr">
+                                  <TableCell colSpan={8} className="py-1.5 px-2">
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        onClick={() => toggleGroup(category)}
+                                        className="text-muted-foreground hover:text-foreground transition-colors p-0.5"
+                                        title={isCollapsed ? "Show group" : "Hide group"}
+                                      >
+                                        {isCollapsed
+                                          ? <ChevronRight className="h-3.5 w-3.5" />
+                                          : <ChevronDown className="h-3.5 w-3.5" />}
+                                      </button>
+                                      <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground flex-1">
+                                        {category}
+                                      </span>
+                                      <span className="text-xs text-muted-foreground/50 tabular-nums">
+                                        {isCollapsed ? `${items.length} hidden` : `${items.length}`}
+                                      </span>
+                                      <button
+                                        onClick={() => addRowToGroup(category)}
+                                        className="opacity-0 group-hover/hdr:opacity-100 transition-opacity flex items-center gap-1 text-xs text-muted-foreground hover:text-primary px-2 py-0.5 rounded hover:bg-primary/5"
+                                        title={`Add row to "${category}"`}
+                                      >
+                                        <Plus className="h-3 w-3" /> Add row
+                                      </button>
+                                      {isCollapsed && (
+                                        <span className="flex items-center gap-1 text-xs text-muted-foreground/50 italic">
+                                          <EyeOff className="h-3 w-3" /> hidden
+                                        </span>
+                                      )}
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                                {/* Group entries */}
+                                {!isCollapsed && items.map((row) => {
+                                  const idx = rowNum++;
+                                  return (
+                                    <SortableTemplateRow
+                                      key={row._id}
+                                      row={row}
+                                      index={idx}
+                                      onUpdate={updateRow}
+                                      onDelete={deleteRow}
+                                    />
+                                  );
+                                })}
+                              </React.Fragment>
+                            );
+                          })}
+                        </SortableContext>
+                      );
+                    })()}
                   </TableBody>
                 </Table>
               </DndContext>
