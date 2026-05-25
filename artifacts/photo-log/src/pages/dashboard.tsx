@@ -11,11 +11,17 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
-import { getTemplateEntries } from "@/lib/template-store";
+import { getTemplateList, getTemplateEntries } from "@/lib/template-store";
+import type { TemplateConfig } from "@/lib/template-store";
 import { Trash2 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 
-const STATES = ["Generic", "OK", "TX", "TX - NSTM", "NC", "SC", "OH"];
+function deriveStateFromTemplateName(name: string): string {
+  // Extract the state abbreviation prefix before " —", " -", or end of string
+  // e.g. "NC — NCDOT Standard" → "NC", "SC - SCDOT" → "SC", "TX - NSTM — Fracture Critical" → "TX"
+  const match = name.match(/^([A-Z][A-Z0-9]*(?:\s*-\s*NSTM)?)\s*(?:[—\-]|$)/);
+  return match ? match[1].trim() : "";
+}
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
@@ -29,7 +35,9 @@ export default function Dashboard() {
   const [open, setOpen] = useState(false);
   const [structureId, setStructureId] = useState("");
   const [team, setTeam] = useState("");
-  const [state, setState] = useState("Generic");
+  const [state, setState] = useState("");
+  const [templateId, setTemplateId] = useState("__none__");
+  const [templateList, setTemplateList] = useState<TemplateConfig[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; title: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -53,8 +61,21 @@ export default function Dashboard() {
   const handleOpenModal = () => {
     setStructureId("");
     setTeam("");
-    setState("Generic");
+    setState("");
+    setTemplateId("__none__");
+    // Re-read template list each time dialog opens to pick up changes from Settings
+    setTemplateList(getTemplateList());
     setOpen(true);
+  };
+
+  const handleTemplateChange = (id: string) => {
+    setTemplateId(id);
+    if (id && id !== "__none__") {
+      const tpl = templateList.find((t) => t.id === id);
+      if (tpl) setState(deriveStateFromTemplateName(tpl.name));
+    } else {
+      setState("");
+    }
   };
 
   const seedEntries = async (logId: number, entries: { category?: string | null; description?: string | null; looking?: string | null; location?: string | null; sortOrder?: number }[]) => {
@@ -85,7 +106,7 @@ export default function Dashboard() {
       {
         data: {
           title: structureId
-            ? `${state && state !== "Generic" ? state + " - " : ""}${structureId} Inspection`
+            ? `${state ? state + " - " : ""}${structureId} Inspection`
             : "New Photo Log",
           state: state || undefined,
           structureId: structureId || undefined,
@@ -95,9 +116,10 @@ export default function Dashboard() {
       },
       {
         onSuccess: async (log) => {
-          // Auto-seed from any template whose ID matches the selected state
-          const entries = getTemplateEntries(state);
-          if (entries.length > 0) await seedEntries(log.id, entries);
+          if (templateId && templateId !== "__none__") {
+            const entries = getTemplateEntries(templateId);
+            if (entries.length > 0) await seedEntries(log.id, entries);
+          }
           queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
           setOpen(false);
           setIsCreating(false);
@@ -199,24 +221,36 @@ export default function Dashboard() {
 
           <div className="flex flex-col gap-5 py-2">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="state">State</Label>
-              <Select value={state} onValueChange={setState}>
-                <SelectTrigger id="state" data-testid="select-state">
-                  <SelectValue placeholder="Select a state" />
+              <Label htmlFor="template">Template</Label>
+              <Select value={templateId} onValueChange={handleTemplateChange}>
+                <SelectTrigger id="template" data-testid="select-template">
+                  <SelectValue placeholder="Select a template" />
                 </SelectTrigger>
                 <SelectContent>
-                  {STATES.map((s) => (
-                    <SelectItem key={s} value={s} data-testid={`option-state-${s}`}>
-                      {s}
+                  <SelectItem value="__none__">None — blank log</SelectItem>
+                  {templateList.map((t) => (
+                    <SelectItem key={t.id} value={t.id} data-testid={`option-template-${t.id}`}>
+                      {t.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {(state === "NC" || state === "TX" || state === "TX - NSTM") && (
+              {templateId && templateId !== "__none__" && (
                 <p className="text-xs text-muted-foreground">
-                  Inventory entries will be pre-populated from the {state} template.
+                  Inventory entries will be pre-populated from this template.
                 </p>
               )}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="state">State</Label>
+              <Input
+                id="state"
+                placeholder="e.g. NC, TX, SC"
+                value={state}
+                onChange={(e) => setState(e.target.value.toUpperCase())}
+                data-testid="input-state"
+              />
             </div>
 
             <div className="flex flex-col gap-1.5">
