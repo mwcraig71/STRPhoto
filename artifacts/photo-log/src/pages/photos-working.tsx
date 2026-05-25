@@ -1596,8 +1596,8 @@ function FlatEntriesTable({
     result.sort((a, b) => {
       let cmp = 0;
       if (sortCol === "dso") {
-        const av = (a.sortOrder && a.sortOrder > 0) ? a.sortOrder : Infinity;
-        const bv = (b.sortOrder && b.sortOrder > 0) ? b.sortOrder : Infinity;
+        const av = (a.dso != null && a.dso > 0) ? a.dso : Infinity;
+        const bv = (b.dso != null && b.dso > 0) ? b.dso : Infinity;
         cmp = av - bv;
       } else {
         cmp = (a.category || "").localeCompare(b.category || "");
