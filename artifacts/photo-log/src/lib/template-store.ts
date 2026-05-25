@@ -23,7 +23,7 @@ const BUILTIN_DEFAULTS: Record<string, NcTemplateEntry[]> = {
 
 const INITIAL_LIST: TemplateConfig[] = [
   { id: "NC", name: "NC — NCDOT Standard" },
-  { id: "TX", name: "TX — Texas Standard" },
+  { id: "TX", name: "TX — Routine" },
   { id: "TX - NSTM", name: "TX-NSTM — Fracture Critical" },
 ];
 

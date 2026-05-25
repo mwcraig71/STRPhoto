@@ -95,14 +95,15 @@ export const NC_TEMPLATE: NcTemplateEntry[] = [
 ];
 
 export const TX_TEMPLATE: NcTemplateEntry[] = [
-  { category: "", description: "Roadway" },
-  { category: "", description: "Load Posting Sign" },
-  { category: "", description: "Load Posting Sign" },
-  { category: "", description: "Elevation" },
-  { category: "", description: "Superstructure Underside" },
-  { category: "", description: "Under View" },
-  { category: "", description: "Upstream" },
-  { category: "", description: "Downstream" },
+  { category: "Roadway View", description: "Roadway view, looking", sortOrder: 1 },
+  { category: "Load Posting Sign", description: "Load Posting Sign", sortOrder: 16 },
+  { category: "Load Posting Sign", description: "Load Posting Sign", sortOrder: 16 },
+  { category: "Upstream View", description: "Upstream channel, looking XXX.", sortOrder: 8 },
+  { category: "Downstream View", description: "Downstream channel, looking XXX.", sortOrder: 9 },
+  { category: "Roadway Underview", description: "Under View", sortOrder: 5 },
+  { category: "Elevation View", description: "XXXX bridge elevation, looking", sortOrder: 2 },
+  { category: "Superstructure", description: "Underside of", sortOrder: 3 },
+  { category: "Stream Under View", description: "Channel under view in Span X, looking XXX", sortOrder: 4 },
 ];
 
 export const TX_NSTM_TEMPLATE: NcTemplateEntry[] = [
