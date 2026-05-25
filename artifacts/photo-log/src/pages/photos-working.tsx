@@ -15,10 +15,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   Upload, ImageIcon, ExternalLink, Loader2,
-  X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil,
+  X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil, FileText,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
+import { generatePhotoReport } from "@/lib/report-generator";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -1600,7 +1601,6 @@ function FlatEntriesTable({
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [filterCategory, setFilterCategory] = useState("");
   const [entryTypeFilter, setEntryTypeFilter] = useState<"all" | "inventory" | "defect">("all");
-
   const handleEntries = useCallback((logId: number, entries: any[]) => {
     setEntriesByLog((prev) => {
       if (prev[logId] === entries) return prev;
@@ -1648,6 +1648,32 @@ function FlatEntriesTable({
       defect: flat.filter((e) => (e.entryType ?? "inventory") === "defect").length,
     };
   }, [activeLogs, entriesByLog]);
+
+  // ── Report generation ──
+  const [reportProgress, setReportProgress] = useState<{ done: number; total: number } | null>(null);
+
+  const handleGenerateReport = useCallback(async () => {
+    const withPhotos = allEntries.filter((e) => e.photoUrl);
+    if (withPhotos.length === 0) return;
+    const firstLog = activeLogs[0];
+    const meta = {
+      inspector: firstLog?.team ?? null,
+      structureId: firstLog?.structureId ?? null,
+      date: firstLog?.date
+        ? format(new Date(firstLog.date + "T00:00:00"), "MM/dd/yyyy")
+        : null,
+      state: firstLog?.state ?? null,
+      title: firstLog?.title ?? null,
+    };
+    setReportProgress({ done: 0, total: withPhotos.length });
+    try {
+      await generatePhotoReport(withPhotos, meta, (done, total) =>
+        setReportProgress({ done, total })
+      );
+    } finally {
+      setReportProgress(null);
+    }
+  }, [allEntries, activeLogs]);
 
   const handleRowClick = useCallback((entry: any) => {
     if (!pendingAssign?.objectPath) return;
@@ -1769,6 +1795,32 @@ function FlatEntriesTable({
           )}
         </div>
         <div className="flex items-center gap-2 ml-auto">
+          {/* Generate Report button */}
+          {(() => {
+            const withPhotos = allEntries.filter((e) => e.photoUrl);
+            if (withPhotos.length === 0) return null;
+            return (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1.5 text-xs"
+                disabled={!!reportProgress}
+                onClick={handleGenerateReport}
+              >
+                {reportProgress ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Building PDF… {reportProgress.done}/{reportProgress.total}
+                  </>
+                ) : (
+                  <>
+                    <FileText className="h-3.5 w-3.5" />
+                    Generate Report ({withPhotos.length})
+                  </>
+                )}
+              </Button>
+            );
+          })()}
           {(() => {
             const maxBytes = maxFileSizeMB ? maxFileSizeMB * 1024 * 1024 : null;
             const oversizedEntries = maxBytes

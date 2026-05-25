@@ -8,6 +8,13 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-25 (continued, 2)
+
+### Fixed
+- **Generate Report button — TDZ crash resolved** — `handleGenerateReport` `useCallback` was placed before the `allEntries` `useMemo` it depended on, causing a `ReferenceError: Cannot access 'allEntries' before initialization` at runtime. Moved `reportProgress` state and `handleGenerateReport` to after `tabCounts` so all referenced variables are initialized first.
+
+---
+
 ## 2026-05-25 (continued)
 
 ### Changed
