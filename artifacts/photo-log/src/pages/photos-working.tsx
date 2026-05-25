@@ -268,6 +268,31 @@ function parseFilenameDate(fileName: string): Date | null {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Photo number → filename matching helpers
+// ─────────────────────────────────────────────────────────────────────────────
+function extractFilePhotoNums(fileName: string): number[] {
+  const base = fileName.replace(/\.[^.]+$/, "");
+  // Collect all numeric runs, keep only "reasonable" photo numbers (1–5 digits, < 100000)
+  return (base.match(/\d+/g) || [])
+    .map(Number)
+    .filter((n) => n > 0 && n < 100000);
+}
+
+function photoEntryMatchesFile(entryPhotoNum: string, fileNums: number[]): boolean {
+  if (!entryPhotoNum.trim() || fileNums.length === 0) return false;
+  // Range: "48-49" or "48–49"
+  const range = entryPhotoNum.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);
+  if (range) {
+    const lo = parseInt(range[1]);
+    const hi = parseInt(range[2]);
+    return fileNums.some((n) => n >= lo && n <= hi);
+  }
+  // Single number — any of the file's numbers must match exactly
+  const single = parseInt(entryPhotoNum.trim());
+  return !isNaN(single) && fileNums.includes(single);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Upload helper
 // ─────────────────────────────────────────────────────────────────────────────
 async function uploadFile(file: File): Promise<string> {
@@ -1109,6 +1134,8 @@ export default function PhotosWorking() {
   const [newStructureInput, setNewStructureInput] = useState("");
   const [isCreating, setIsCreating] = useState(false);
 
+  const updateEntry = useUpdatePhotoEntry();
+
   const [staged, setStaged] = useState<StagedPhoto[]>([]);
   const [pendingAssign, setPendingAssign] = useState<StagedPhoto | null>(null);
   const [showHidden, setShowHidden] = useState(false);
@@ -1221,6 +1248,41 @@ export default function PhotosWorking() {
     );
   };
 
+  // ── Auto-assign by filename ──
+  const tryAutoAssign = useCallback(async (
+    photoId: string,
+    fileName: string,
+    objectPath: string,
+  ) => {
+    if (selectedLogIds.size === 0) return;
+    const fileNums = extractFilePhotoNums(fileName);
+    if (fileNums.length === 0) return;
+
+    for (const logId of selectedLogIds) {
+      const entries = queryClient.getQueryData<any[]>(getListPhotoEntriesQueryKey(logId));
+      if (!entries) continue;
+      const match = entries.find(
+        (e) => e.photoNumber && !e.photoUrl && photoEntryMatchesFile(e.photoNumber, fileNums)
+      );
+      if (!match) continue;
+
+      await new Promise<void>((resolve) => {
+        updateEntry.mutate(
+          { logId, id: match.id, data: { photoUrl: objectPath } },
+          {
+            onSuccess: () => {
+              queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
+              setStaged((prev) => prev.map((p) => (p.id === photoId ? { ...p, assigned: true } : p)));
+              resolve();
+            },
+            onError: () => resolve(),
+          }
+        );
+      });
+      return; // stop after first successful assignment
+    }
+  }, [selectedLogIds, queryClient, updateEntry]);
+
   // ── Drop handler ──
   const handleFiles = useCallback(async (files: File[]) => {
     const newPhotos: StagedPhoto[] = files.map((file) => ({
@@ -1266,6 +1328,8 @@ export default function PhotosWorking() {
       uploadFile(photo.file!)
         .then((objectPath) => {
           setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, uploading: false, objectPath, analyzingQuality: true } : p));
+          // Auto-assign by matching filename against photo log entry numbers
+          void tryAutoAssign(photo.id, photo.fileName, objectPath);
           return analyzeQuality(photo.previewUrl).then((quality) => {
             setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: false, quality } : p));
           });
@@ -1274,7 +1338,7 @@ export default function PhotosWorking() {
           setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, uploading: false, analyzingQuality: false, error: true } : p));
         });
     }
-  }, []);
+  }, [tryAutoAssign]);
 
   // ── Auto-select ──
   const handleAutoSelect = useCallback(() => {
