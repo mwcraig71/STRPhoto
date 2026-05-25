@@ -1,0 +1,60 @@
+# Changelog
+
+All changes to Bridge Photo Log are recorded here in reverse-chronological order. Nothing is ever removed from this file.
+
+---
+
+## [Unreleased]
+
+---
+
+## 2026-05-25
+
+### Fixed
+- **DSO sort in Photos Working** — sort comparator was reading `sortOrder` (row position) instead of `dso` (the DSO field), causing wrong order when the DSO column was active. Fixed to use `entry.dso` with null-safe fallback to `Infinity` so un-assigned entries sort to the bottom.
+- **DSO values not persisting** — API server had been bundled before the `dso` column was added to the Drizzle schema; a restart was required to pick up the new column. DSO values now save and return correctly from the API.
+
+### Changed
+- **Create New Log dialog — dynamic template selection** — replaced the hardcoded State dropdown (NC, TX, TX-NSTM, SC, OH, Generic…) with a live Template dropdown that reads from whatever templates exist in Settings. Templates created or copied in Settings now immediately appear as options without any code change. A separate State text field auto-fills from the template name prefix (e.g. "SC - SCDOT" → "SC") and remains editable.
+
+### Added
+- **DSO (Default Sort Order) column** — added `dso integer` column to the `photo_entries` DB table, OpenAPI spec, and Drizzle schema. Seeded automatically from the template's `sortOrder` when a log is created. Shown as a read-only column in the Photo Log Editor and used as the primary sort key in Photos Working.
+- **TX — Routine template** — corrected `sortOrder` values (DSO 1–9) and descriptions to match the standard TxDOT routine inspection photo sequence across 9 inventory categories.
+- **TX-NSTM template** — hardcoded with `sortOrder` 1–20 using paired upstream/downstream direction grouping for fracture-critical inspections.
+- **Bulk-delete photo entries** — added checkbox column in Photos Working; selected entries can be deleted in one action.
+- **Photo resize** — ability to resize oversized photos to a target file size; file size shown in upload UI.
+- **Photo detail modal** — interactive modal for viewing and editing photo details inline.
+- **Hide assigned photos from drop zone** — photos already assigned to a log entry no longer appear in the upload drop zone.
+- **Template create / copy / rename** — Settings page supports creating a blank template, duplicating an existing one, and renaming any template.
+- **Drag-and-drop row reordering in Settings** — template entries can be reordered by dragging; category group order can also be rearranged.
+- **Collapsible category groups in Photo Log Editor** — entries grouped by category with expand/collapse controls.
+- **Inventory / Defect entry type** — entries can be tagged as Inventory or Defect; separate tabs in the editor filter by type.
+- **Persistent crop button** — crop tool remains accessible in the photo editing toolbar without re-selecting.
+- **Sequential sort order display** — log editor table shows the current row number alongside the DSO value.
+- **Flat photo table view** — alternate view in Photos Working showing all photos in a single flat table.
+- **Navigation tabs and Settings page** — added top-nav with Photo Logs, Photos Working, and Settings tabs.
+- **Auto photo assignment** — app scans filenames for numeric patterns and matches them to Photo # fields in the log automatically.
+- **FPD flag** — specific log types support the FPD (First Photo Defect) flag on entries.
+- **PDF import (improved)** — parses both flat-text and fillable AcroForm PDFs; detects Photo #, Location, Looking, Description, and FPD columns; presents a diff/merge view before importing rows.
+- **TX-NSTM template (initial)** — added 20-row pre-populated template for fracture-critical inspections.
+- **TX template** — added Texas routine inspection template.
+- **Tiled card dashboard** — logs grouped by state and structure with collapsible cards.
+- **Offline support** — TanStack Query persistence + localStorage caching for field use without a stable connection.
+- **PDF import (initial)** — bootstraps a log from an uploaded NCDOT/TxDOT PDF.
+- **Separate Photo Log landing and working views** — dedicated pages for log management vs. photo processing.
+- **Sort order control** — manual control for adjusting the display order of entries.
+
+---
+
+## 2026-05-21
+
+### Added
+- **Tiled card layout for dashboard** — logs grouped by State, collapsible per group, card-based display.
+- **Texas photo log template** — initial TX template with TxDOT standard photo sequence.
+
+---
+
+## 2026-05-20
+
+### Added
+- Initial public deployment.

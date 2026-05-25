@@ -1,0 +1,20 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "NXuWpWbMW8s49sCeYJPnF"
+uri = "file://CHANGELOG.md"
+type = "text"
+title = "CHANGELOG.md — append-only change history"
+
+[[outputs]]
+id = "WznP5lZPNex35oWiQFli2"
+uri = "file://PRD.md"
+type = "text"
+title = "PRD.md — Product Requirements Document"
+
+[[outputs]]
+id = "w6XBrqTcocJNp0-TOwrua"
+uri = "file://replit.md"
+type = "text"
+title = "replit.md — updated project README"
