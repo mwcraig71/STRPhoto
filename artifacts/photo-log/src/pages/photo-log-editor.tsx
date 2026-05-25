@@ -486,6 +486,7 @@ export default function PhotoLogEditor() {
   const updateEntry = useUpdatePhotoEntry();
 
   const isNC = log?.state === "NC";
+  const isTxNstm = log?.state === "TX - NSTM";
 
   // PDF import state
   const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -662,7 +663,7 @@ export default function PhotoLogEditor() {
           {summary && (
             <div className="flex gap-4 text-sm mr-4 text-muted-foreground">
               <span>Total: <strong className="text-foreground">{summary.totalEntries}</strong></span>
-              {!isNC && <span>Req: <strong className="text-foreground">{summary.requiredCount}</strong></span>}
+              {!isNC && <span>{isTxNstm ? "FPD" : "Req"}: <strong className="text-foreground">{summary.requiredCount}</strong></span>}
             </div>
           )}
           <Link href={`/logs/${logId}/rename`}>
@@ -763,7 +764,7 @@ export default function PhotoLogEditor() {
                     {!isNC && <TableHead className="w-40">Looking</TableHead>}
                     <TableHead>Description</TableHead>
                     {isNC && <TableHead className="w-48">Looking</TableHead>}
-                    {!isNC && <TableHead className="w-14 text-center">Req</TableHead>}
+                    {!isNC && <TableHead className="w-14 text-center">{isTxNstm ? "FPD" : "Req"}</TableHead>}
                     <TableHead className="w-10" />
                   </TableRow>
                 </TableHeader>

@@ -53,7 +53,7 @@ export function exportPhotoLogToPDF(log: PhotoLog, entries: PhotoEntry[]) {
   
   autoTable(doc, {
     startY: y,
-    head: [["Photo #", "Location", "Looking", "Description", "Req"]],
+    head: [["Photo #", "Location", "Looking", "Description", log.state === "TX - NSTM" ? "FPD" : "Req"]],
     body: entries.sort((a, b) => a.sortOrder - b.sortOrder).map(e => [
       e.photoNumber || "",
       e.location || "",
