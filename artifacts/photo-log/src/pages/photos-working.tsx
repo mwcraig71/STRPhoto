@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   Upload, ImageIcon, ExternalLink, Loader2,
-  X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft,
+  X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
@@ -44,6 +44,7 @@ interface StagedPhoto {
   quality: PhotoQuality | null;
   analyzingQuality: boolean;
   stamped: boolean;
+  fileSize: number | null; // bytes
 }
 
 interface PersistedEntry {
@@ -57,6 +58,7 @@ interface PersistedEntry {
   assigned: boolean;
   hidden: boolean;
   stamped: boolean;
+  fileSize: number | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -400,6 +402,7 @@ function saveSession(structureId: string, photos: StagedPhoto[]) {
       assigned: p.assigned,
       hidden: p.hidden,
       stamped: p.stamped,
+      fileSize: p.fileSize,
     }));
   try {
     localStorage.setItem(sessionKey(structureId), JSON.stringify(entries));
@@ -427,6 +430,7 @@ function loadSession(structureId: string): StagedPhoto[] {
       quality: e.quality,
       analyzingQuality: false,
       stamped: e.stamped,
+      fileSize: e.fileSize ?? null,
     }));
   } catch {
     return [];
@@ -713,13 +717,64 @@ function QualityBadge({ q }: { q: PhotoQuality }) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// File-size helpers
+// ─────────────────────────────────────────────────────────────────────────────
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.round(bytes / 1024)} KB`;
+}
+
+async function resizePhoto(
+  photo: StagedPhoto,
+  maxBytes: number,
+): Promise<{ objectPath: string; previewUrl: string; fileSize: number }> {
+  const img = await loadImageElement(photo.previewUrl);
+  const currentBytes = photo.fileSize ?? maxBytes * 4;
+
+  // Estimate starting scale so first attempt is likely to land under target
+  let scale = Math.min(1.0, Math.sqrt(maxBytes / currentBytes) * 1.1);
+  let quality = 0.85;
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const w = Math.max(64, Math.round(img.naturalWidth * scale));
+    const h = Math.max(64, Math.round(img.naturalHeight * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error("toBlob failed"))),
+        "image/jpeg",
+        quality,
+      ),
+    );
+
+    if (blob.size <= maxBytes) {
+      const fileName = photo.fileName.replace(/\.[^.]+$/, "_resized.jpg");
+      const file = new File([blob], fileName, { type: "image/jpeg" });
+      const objectPath = await uploadFile(file);
+      return { objectPath, previewUrl: `/api/storage${objectPath}`, fileSize: blob.size };
+    }
+
+    // Converge: scale by sqrt of the ratio plus a small safety margin
+    scale = Math.min(scale, scale * Math.sqrt(maxBytes / blob.size) * 0.95);
+    quality = Math.max(0.4, quality - 0.08);
+  }
+
+  throw new Error("Could not reduce image below target size");
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Drop Zone
 // ─────────────────────────────────────────────────────────────────────────────
 function DropZone({
   staged, onFiles, onAssign, onRemove, onAutoSelect, onCropRequest,
   onStampDates, onDownloadAll, onClearSession,
   showHidden, onToggleShowHidden, stampingProgress, downloadingAll,
-  pendingAssign,
+  pendingAssign, maxFileSizeMB, onMaxFileSizeChange, resizingIds, onResizeRequest,
 }: {
   staged: StagedPhoto[];
   onFiles: (files: File[]) => void;
@@ -735,6 +790,10 @@ function DropZone({
   stampingProgress: { done: number; total: number } | null;
   downloadingAll: boolean;
   pendingAssign: StagedPhoto | null;
+  maxFileSizeMB: number | null;
+  onMaxFileSizeChange: (mb: number | null) => void;
+  resizingIds: Set<string>;
+  onResizeRequest: (photos: StagedPhoto[]) => void;
 }) {
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -754,6 +813,10 @@ function DropZone({
   const hiddenCount = staged.filter((p) => p.hidden).length;
   const visible = (showHidden ? staged : staged.filter((p) => !p.hidden)).filter((p) => !p.assigned);
   const unassigned = staged.filter((p) => !p.assigned && !p.hidden);
+  const maxFileSizeBytes = maxFileSizeMB ? maxFileSizeMB * 1024 * 1024 : null;
+  const oversized = maxFileSizeBytes
+    ? staged.filter((p) => !p.assigned && !p.hidden && p.fileSize != null && p.fileSize > maxFileSizeBytes)
+    : [];
   const allAnalyzed = staged.length >= 2 && staged.every((p) => !p.analyzingQuality && (p.quality || p.error));
   const readyToStamp = staged.filter((p) => !p.uploading && !p.error && !p.stamped && !!p.objectPath);
   const readyToDownload = staged.filter((p) => !p.hidden && !!p.objectPath);
@@ -768,6 +831,29 @@ function DropZone({
             {staged.length > 0 && <span className="ml-1.5 font-normal normal-case">({staged.length} photo{staged.length !== 1 ? "s" : ""})</span>}
           </span>
           <div className="flex items-center gap-2 flex-wrap">
+            {/* Max file size threshold */}
+            <div className="flex items-center gap-1.5">
+              <label className="text-xs text-muted-foreground whitespace-nowrap">Max size:</label>
+              <input
+                type="number"
+                min="0.1"
+                step="0.1"
+                placeholder="MB"
+                value={maxFileSizeMB ?? ""}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  onMaxFileSizeChange(isNaN(v) || v <= 0 ? null : v);
+                }}
+                className="w-16 h-6 px-1.5 text-xs rounded border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+              <span className="text-xs text-muted-foreground">MB</span>
+              {maxFileSizeMB && (
+                <button onClick={() => onMaxFileSizeChange(null)}
+                  className="text-muted-foreground hover:text-foreground transition-colors">
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
             {hiddenCount > 0 && (
               <button onClick={onToggleShowHidden}
                 className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors">
@@ -817,6 +903,17 @@ function DropZone({
                 {downloadingAll
                   ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Downloading…</>
                   : <><Download className="h-3.5 w-3.5" /> Download all ({readyToDownload.length})</>
+                }
+              </Button>
+            )}
+            {oversized.length > 0 && (
+              <Button size="sm" variant="outline"
+                className="h-7 gap-1.5 text-xs border-orange-400/60 text-orange-600 hover:bg-orange-50 hover:border-orange-500"
+                onClick={() => onResizeRequest(oversized)}
+                disabled={resizingIds.size > 0}>
+                {resizingIds.size > 0
+                  ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Resizing…</>
+                  : <><Minimize2 className="h-3.5 w-3.5" /> Resize oversized ({oversized.length})</>
                 }
               </Button>
             )}
@@ -896,6 +993,18 @@ function DropZone({
                     {photo.quality && !photo.uploading && (
                       <QualityBadge q={photo.quality} />
                     )}
+                    {/* Oversized badge */}
+                    {maxFileSizeBytes && photo.fileSize != null && photo.fileSize > maxFileSizeBytes && (
+                      <div className="absolute bottom-0 right-0 bg-orange-500/90 rounded-tl px-1 py-0.5 leading-none">
+                        <span className="text-[8px] font-bold text-white">{formatBytes(photo.fileSize)}</span>
+                      </div>
+                    )}
+                    {/* Resizing spinner overlay */}
+                    {resizingIds.has(photo.id) && (
+                      <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                        <Loader2 className="h-4 w-4 text-white animate-spin" />
+                      </div>
+                    )}
                   </div>
                   {/* Filename (truncated) */}
                   <span className="text-[9px] font-mono text-muted-foreground text-center leading-tight w-full truncate px-0.5" title={photo.fileName}>
@@ -917,6 +1026,13 @@ function DropZone({
                         className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
                         title="Crop">
                         <Crop className="h-3 w-3" />
+                      </button>
+                    )}
+                    {maxFileSizeBytes && photo.fileSize != null && photo.fileSize > maxFileSizeBytes && !photo.uploading && !resizingIds.has(photo.id) && (
+                      <button onClick={() => onResizeRequest([photo])}
+                        className="p-0.5 rounded text-orange-500 hover:text-orange-600 hover:bg-orange-50 transition-colors"
+                        title={`Resize to under ${formatBytes(maxFileSizeBytes)}`}>
+                        <Minimize2 className="h-3 w-3" />
                       </button>
                     )}
                     {!photo.uploading && (
@@ -1576,6 +1692,8 @@ export default function PhotosWorking() {
   const [stampingProgress, setStampingProgress] = useState<{ done: number; total: number } | null>(null);
   const [stampConfirm, setStampConfirm] = useState<{ targets: StagedPhoto[]; filenamePhotos: StagedPhoto[] } | null>(null);
   const [downloadingAll, setDownloadingAll] = useState(false);
+  const [maxFileSizeMB, setMaxFileSizeMB] = useState<number | null>(null);
+  const [resizingIds, setResizingIds] = useState<Set<string>>(new Set());
 
   const activeLogs = allLogs?.filter((l) => selectedLogIds.has(l.id)) ?? [];
 
@@ -1650,6 +1768,7 @@ export default function PhotosWorking() {
       quality: null,
       analyzingQuality: false,
       stamped: false,
+      fileSize: file.size,
     }));
     setStaged((prev) => [...prev, ...newPhotos]);
 
@@ -1757,6 +1876,24 @@ export default function PhotosWorking() {
     if (structureId) clearSession(structureId);
   }, [staged, structureId]);
 
+  const handleResizePhotos = useCallback(async (photos: StagedPhoto[]) => {
+    if (!maxFileSizeMB) return;
+    const maxBytes = maxFileSizeMB * 1024 * 1024;
+    setResizingIds(new Set(photos.map((p) => p.id)));
+    for (const photo of photos) {
+      try {
+        const { objectPath, previewUrl, fileSize } = await resizePhoto(photo, maxBytes);
+        if (photo.file && photo.previewUrl.startsWith("blob:")) URL.revokeObjectURL(photo.previewUrl);
+        setStaged((prev) =>
+          prev.map((p) => p.id === photo.id ? { ...p, objectPath, previewUrl, fileSize } : p),
+        );
+      } catch {
+        // leave the photo as-is if resize fails
+      }
+      setResizingIds((prev) => { const next = new Set(prev); next.delete(photo.id); return next; });
+    }
+  }, [maxFileSizeMB]);
+
   const handleStagedClick = (photo: StagedPhoto) => {
     setPendingAssign((prev) => prev?.id === photo.id ? null : photo);
   };
@@ -1829,6 +1966,10 @@ export default function PhotosWorking() {
           stampingProgress={stampingProgress}
           downloadingAll={downloadingAll}
           pendingAssign={pendingAssign}
+          maxFileSizeMB={maxFileSizeMB}
+          onMaxFileSizeChange={setMaxFileSizeMB}
+          resizingIds={resizingIds}
+          onResizeRequest={handleResizePhotos}
         />
 
         {/* Flat intermixed entries table */}
