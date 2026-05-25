@@ -8,6 +8,13 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-25 (continued)
+
+### Changed
+- **Auto-select best — button-only, similar pairs only** — the "Auto-select best" button no longer appears for every upload batch. It now only shows when two or more photos were taken within **15 seconds** of each other (i.e. the inspector shot duplicates of the same spot). The button displays a count of similar pairs found (e.g. "Auto-select best (3 similar pairs)"). When clicked, only those pairs are evaluated; unrelated photos are never hidden. Photos without timestamp data (no EXIF, no filename date) are excluded from pairing.
+
+---
+
 ## 2026-05-25
 
 ### Fixed

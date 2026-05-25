@@ -776,6 +776,34 @@ async function resizePhoto(
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Drop Zone
+// ── Similar-pair detection ────────────────────────────────────────────────────
+// Returns pairs of unassigned photos taken within SIMILAR_WINDOW_MS of each
+// other. These are very likely duplicate shots of the same subject and are the
+// only ones where auto-select makes sense.
+const SIMILAR_WINDOW_MS = 15_000; // 15 seconds
+
+function findSimilarPairs(photos: StagedPhoto[]): [StagedPhoto, StagedPhoto][] {
+  const eligible = photos
+    .filter((p) => !p.assigned && !p.hidden && !p.error && p.quality)
+    .filter((p) => p.dateTaken != null)
+    .sort((a, b) => (a.dateTaken ?? 0) - (b.dateTaken ?? 0));
+
+  const pairs: [StagedPhoto, StagedPhoto][] = [];
+  const used = new Set<string>();
+  for (let i = 0; i < eligible.length - 1; i++) {
+    if (used.has(eligible[i].id)) continue;
+    const a = eligible[i];
+    const b = eligible[i + 1];
+    if (used.has(b.id)) continue;
+    if (Math.abs((b.dateTaken ?? 0) - (a.dateTaken ?? 0)) <= SIMILAR_WINDOW_MS) {
+      pairs.push([a, b]);
+      used.add(a.id);
+      used.add(b.id);
+    }
+  }
+  return pairs;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 function DropZone({
   staged, onFiles, onAssign, onRemove, onAutoSelect, onCropRequest,
@@ -825,6 +853,7 @@ function DropZone({
     ? staged.filter((p) => !p.assigned && !p.hidden && p.fileSize != null && p.fileSize > maxFileSizeBytes)
     : [];
   const allAnalyzed = staged.length >= 2 && staged.every((p) => !p.analyzingQuality && (p.quality || p.error));
+  const similarPairs = allAnalyzed ? findSimilarPairs(staged) : [];
   const readyToStamp = staged.filter((p) => !p.uploading && !p.error && !p.stamped && !!p.objectPath);
   const readyToDownload = staged.filter((p) => !p.hidden && !!p.objectPath);
 
@@ -879,9 +908,12 @@ function DropZone({
         {/* Toolbar row 2 — actions */}
         {staged.length > 0 && (
           <div className="flex items-center gap-2 flex-wrap">
-            {allAnalyzed && (
+            {similarPairs.length > 0 && (
               <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onAutoSelect}>
                 <Sparkles className="h-3.5 w-3.5" /> Auto-select best
+                <span className="ml-0.5 text-muted-foreground">
+                  ({similarPairs.length} similar {similarPairs.length === 1 ? "pair" : "pairs"})
+                </span>
               </Button>
             )}
             {(() => {
@@ -2069,14 +2101,17 @@ export default function PhotosWorking() {
   }, [tryAutoAssign]);
 
   // ── Auto-select ──
+  // Only operates on photos that are very similar (taken within SIMILAR_WINDOW_MS
+  // of each other). For each such pair, hides the lower-quality photo.
   const handleAutoSelect = useCallback(() => {
     setStaged((prev) => {
-      const eligible = prev.filter((p) => !p.assigned && !p.error && p.quality);
-      if (eligible.length < 2) return prev;
+      const pairs = findSimilarPairs(prev);
+      if (pairs.length === 0) return prev;
       const toHide = new Set<string>();
-      for (let i = 0; i < eligible.length - 1; i += 2) {
-        const a = eligible[i], b = eligible[i + 1];
-        if (a.quality && b.quality) toHide.add(a.quality.score >= b.quality.score ? b.id : a.id);
+      for (const [a, b] of pairs) {
+        if (a.quality && b.quality) {
+          toHide.add(a.quality.score >= b.quality.score ? b.id : a.id);
+        }
       }
       return prev.map((p) => toHide.has(p.id) ? { ...p, hidden: true } : p);
     });
