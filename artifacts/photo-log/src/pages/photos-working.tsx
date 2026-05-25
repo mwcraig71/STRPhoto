@@ -724,12 +724,18 @@ function formatBytes(bytes: number): string {
   return `${Math.round(bytes / 1024)} KB`;
 }
 
+interface ResizeTarget {
+  previewUrl: string;
+  fileSize: number | null;
+  fileName: string;
+}
+
 async function resizePhoto(
-  photo: StagedPhoto,
+  target: ResizeTarget,
   maxBytes: number,
 ): Promise<{ objectPath: string; previewUrl: string; fileSize: number }> {
-  const img = await loadImageElement(photo.previewUrl);
-  const currentBytes = photo.fileSize ?? maxBytes * 4;
+  const img = await loadImageElement(target.previewUrl);
+  const currentBytes = target.fileSize ?? maxBytes * 4;
 
   // Estimate starting scale so first attempt is likely to land under target
   let scale = Math.min(1.0, Math.sqrt(maxBytes / currentBytes) * 1.1);
@@ -753,7 +759,7 @@ async function resizePhoto(
     );
 
     if (blob.size <= maxBytes) {
-      const fileName = photo.fileName.replace(/\.[^.]+$/, "_resized.jpg");
+      const fileName = target.fileName.replace(/\.[^.]+$/, "_resized.jpg");
       const file = new File([blob], fileName, { type: "image/jpeg" });
       const objectPath = await uploadFile(file);
       return { objectPath, previewUrl: `/api/storage${objectPath}`, fileSize: blob.size };
@@ -1346,8 +1352,20 @@ function LogEntryLoader({
 }
 
 // ── File size cell ────────────────────────────────────────────────────────────
-function FileSizeCell({ photoUrl, isTarget }: { photoUrl: string | null | undefined; isTarget: boolean }) {
+function FileSizeCell({
+  photoUrl, isTarget, maxFileSizeMB, logId, entryId,
+}: {
+  photoUrl: string | null | undefined;
+  isTarget: boolean;
+  maxFileSizeMB?: number | null;
+  logId?: number;
+  entryId?: number;
+}) {
   const [size, setSize] = useState<number | null>(null);
+  const [resizing, setResizing] = useState(false);
+  const updateEntry = useUpdatePhotoEntry();
+  const queryClient = useQueryClient();
+
   useEffect(() => {
     if (!photoUrl) return;
     let cancelled = false;
@@ -1368,16 +1386,63 @@ function FileSizeCell({ photoUrl, isTarget }: { photoUrl: string | null | undefi
       : <span className="text-xs text-muted-foreground/50">—</span>;
   }
   if (size === null) return <span className="text-xs text-muted-foreground/40">…</span>;
-  const kb = size / 1024;
-  const label = kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.round(kb)} KB`;
+
+  const label = formatBytes(size);
+  const maxBytes = maxFileSizeMB ? maxFileSizeMB * 1024 * 1024 : null;
+  const oversized = maxBytes != null && size > maxBytes;
+
+  const handleResize = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!photoUrl || !maxBytes || logId == null || entryId == null) return;
+    setResizing(true);
+    try {
+      const fileName = photoUrl.split("/").pop() ?? "photo.jpg";
+      const { objectPath, fileSize: newSize } = await resizePhoto(
+        { previewUrl: `/api/storage${photoUrl}`, fileSize: size, fileName },
+        maxBytes,
+      );
+      updateEntry.mutate(
+        { logId, id: entryId, data: { photoUrl: objectPath } },
+        {
+          onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
+            setSize(newSize);
+          },
+        },
+      );
+    } catch {
+      // leave as-is on failure
+    } finally {
+      setResizing(false);
+    }
+  };
+
   return (
-    <a href={`/api/storage${photoUrl}`} target="_blank" rel="noopener noreferrer"
-      className="text-xs text-muted-foreground hover:text-primary hover:underline transition-colors"
-      onClick={(e) => e.stopPropagation()}
-      title="Open file"
-    >
-      {label}
-    </a>
+    <span className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+      {resizing ? (
+        <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
+      ) : oversized ? (
+        <>
+          <span className="text-xs font-medium text-orange-500">{label}</span>
+          {logId != null && entryId != null && (
+            <button
+              onClick={handleResize}
+              className="p-0.5 rounded text-orange-500 hover:text-orange-600 hover:bg-orange-50 transition-colors"
+              title={`Resize to under ${formatBytes(maxBytes!)}`}
+            >
+              <Minimize2 className="h-3 w-3" />
+            </button>
+          )}
+        </>
+      ) : (
+        <a href={`/api/storage${photoUrl}`} target="_blank" rel="noopener noreferrer"
+          className="text-xs text-muted-foreground hover:text-primary hover:underline transition-colors"
+          title="Open file"
+        >
+          {label}
+        </a>
+      )}
+    </span>
   );
 }
 
@@ -1433,10 +1498,12 @@ function FlatEntriesTable({
   activeLogs,
   pendingAssign,
   onAssigned,
+  maxFileSizeMB,
 }: {
   activeLogs: any[];
   pendingAssign: StagedPhoto | null;
   onAssigned: (entryId: number) => void;
+  maxFileSizeMB: number | null;
 }) {
   const queryClient = useQueryClient();
   const updateEntry = useUpdatePhotoEntry();
@@ -1659,7 +1726,13 @@ function FlatEntriesTable({
                       />
                     </TableCell>
                     <TableCell className="p-2 text-right">
-                      <FileSizeCell photoUrl={entry.photoUrl} isTarget={isTarget} />
+                      <FileSizeCell
+                        photoUrl={entry.photoUrl}
+                        isTarget={isTarget}
+                        maxFileSizeMB={maxFileSizeMB}
+                        logId={entry._log.id}
+                        entryId={entry.id}
+                      />
                     </TableCell>
                   </TableRow>
                 );
@@ -1882,7 +1955,10 @@ export default function PhotosWorking() {
     setResizingIds(new Set(photos.map((p) => p.id)));
     for (const photo of photos) {
       try {
-        const { objectPath, previewUrl, fileSize } = await resizePhoto(photo, maxBytes);
+        const { objectPath, previewUrl, fileSize } = await resizePhoto(
+          { previewUrl: photo.previewUrl, fileSize: photo.fileSize, fileName: photo.fileName },
+          maxBytes,
+        );
         if (photo.file && photo.previewUrl.startsWith("blob:")) URL.revokeObjectURL(photo.previewUrl);
         setStaged((prev) =>
           prev.map((p) => p.id === photo.id ? { ...p, objectPath, previewUrl, fileSize } : p),
@@ -1982,6 +2058,7 @@ export default function PhotosWorking() {
             activeLogs={activeLogs}
             pendingAssign={pendingAssign}
             onAssigned={handleAssigned}
+            maxFileSizeMB={maxFileSizeMB}
           />
         )}
       </main>
