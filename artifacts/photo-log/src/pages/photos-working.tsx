@@ -4,6 +4,7 @@ import {
   useListPhotoLogs,
   useListPhotoEntries,
   useUpdatePhotoEntry,
+  useDeletePhotoEntry,
   getListPhotoEntriesQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   Upload, ImageIcon, ExternalLink, Loader2,
-  X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2,
+  X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
@@ -1498,6 +1499,41 @@ function EditableDescription({
   );
 }
 
+// ── Editable photo number cell ────────────────────────────────────────────────
+function EditablePhotoNumber({ value, onSave }: { value: string | null | undefined; onSave: (v: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value ?? "");
+  useEffect(() => { setDraft(value ?? ""); }, [value]);
+
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => { setEditing(false); if (draft !== (value ?? "")) onSave(draft); }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { setEditing(false); if (draft !== (value ?? "")) onSave(draft); }
+          if (e.key === "Escape") { setEditing(false); setDraft(value ?? ""); }
+        }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-16 text-xs font-mono border border-primary/50 rounded px-1 py-0.5 bg-background focus:outline-none focus:ring-1 focus:ring-primary/60"
+        placeholder="Photo #"
+      />
+    );
+  }
+  return (
+    <button
+      className="group flex items-center gap-0.5 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors text-left"
+      onClick={(e) => { e.stopPropagation(); setEditing(true); }}
+      title="Click to edit photo number"
+    >
+      <span>{value || <span className="opacity-30">—</span>}</span>
+      <Pencil className="h-2.5 w-2.5 opacity-0 group-hover:opacity-50 transition-opacity flex-shrink-0" />
+    </button>
+  );
+}
+
 type SortCol = "dso" | "category";
 
 function FlatEntriesTable({
@@ -1513,10 +1549,13 @@ function FlatEntriesTable({
 }) {
   const queryClient = useQueryClient();
   const updateEntry = useUpdatePhotoEntry();
+  const deleteEntry = useDeletePhotoEntry();
 
   const [entriesByLog, setEntriesByLog] = useState<Record<number, any[]>>({});
   const [sizeMap, setSizeMap] = useState<Record<string, number>>({});
   const [resizingAll, setResizingAll] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [deletingSelected, setDeletingSelected] = useState(false);
 
   const handleSizeLoaded = useCallback((logId: number, entryId: number, size: number) => {
     setSizeMap((prev) => {
@@ -1594,13 +1633,38 @@ function FlatEntriesTable({
   const handleSaveDescription = useCallback((entry: any, value: string) => {
     updateEntry.mutate(
       { logId: entry._log.id, id: entry.id, data: { description: value } },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) });
-        },
-      }
+      { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) }); } }
     );
   }, [updateEntry, queryClient]);
+
+  const handleSavePhotoNumber = useCallback((entry: any, value: string) => {
+    updateEntry.mutate(
+      { logId: entry._log.id, id: entry.id, data: { photoNumber: value } },
+      { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) }); } }
+    );
+  }, [updateEntry, queryClient]);
+
+  const handleDeleteSelected = useCallback(async () => {
+    if (selectedKeys.size === 0) return;
+    setDeletingSelected(true);
+    const toDelete = [...selectedKeys].map((key) => {
+      const [logId, id] = key.split("-").map(Number);
+      return { logId, id };
+    });
+    for (const { logId, id } of toDelete) {
+      await new Promise<void>((resolve) =>
+        deleteEntry.mutate(
+          { logId, id },
+          {
+            onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) }); resolve(); },
+            onError: () => resolve(),
+          }
+        )
+      );
+    }
+    setSelectedKeys(new Set());
+    setDeletingSelected(false);
+  }, [selectedKeys, deleteEntry, queryClient]);
 
   const SortIcon = ({ col }: { col: SortCol }) => (
     sortCol === col
@@ -1732,13 +1796,45 @@ function FlatEntriesTable({
         </div>
       </div>
 
+      {/* Bulk action bar */}
+      {selectedKeys.size > 0 && (
+        <div className="flex items-center gap-2 px-3 py-2 bg-primary/5 border-b">
+          <span className="text-xs font-medium text-primary">{selectedKeys.size} selected</span>
+          <Button size="sm" variant="destructive" className="h-6 gap-1 text-xs"
+            onClick={handleDeleteSelected} disabled={deletingSelected}>
+            {deletingSelected
+              ? <><Loader2 className="h-3 w-3 animate-spin" /> Deleting…</>
+              : <><Trash2 className="h-3 w-3" /> Delete selected</>}
+          </Button>
+          <button className="text-xs text-muted-foreground hover:text-foreground transition-colors ml-1"
+            onClick={() => setSelectedKeys(new Set())}>
+            Deselect all
+          </button>
+        </div>
+      )}
+
       {/* Table */}
       <div className="flex-1 overflow-auto">
         <Table>
           <TableHeader className="bg-card sticky top-0 z-10 shadow-sm">
             <TableRow>
+              <TableHead className="w-8 px-2 text-center">
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 rounded accent-primary cursor-pointer"
+                  checked={allEntries.length > 0 && selectedKeys.size === allEntries.length}
+                  ref={(el) => { if (el) el.indeterminate = selectedKeys.size > 0 && selectedKeys.size < allEntries.length; }}
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setSelectedKeys(new Set(allEntries.map((en: any) => `${en._log.id}-${en.id}`)));
+                    } else {
+                      setSelectedKeys(new Set());
+                    }
+                  }}
+                />
+              </TableHead>
               <TableHead className="w-10 text-center">#</TableHead>
-              <TableHead className="w-20">Photo</TableHead>
+              <TableHead className="w-36">Photo / #</TableHead>
               <TableHead
                 className="w-16 text-center cursor-pointer select-none hover:text-foreground"
                 onClick={() => toggleSort("dso")}
@@ -1759,27 +1855,51 @@ function FlatEntriesTable({
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin inline mr-2" />Loading entries…
                 </TableCell>
               </TableRow>
             ) : allEntries.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-center py-8 text-muted-foreground italic text-sm">
+                <TableCell colSpan={7} className="text-center py-8 text-muted-foreground italic text-sm">
                   {filterCategory ? `No entries matching "${filterCategory}"` : "No entries found for this structure."}
                 </TableCell>
               </TableRow>
             ) : (
               allEntries.map((entry, idx) => {
+                const key = `${entry._log.id}-${entry.id}`;
+                const isSelected = selectedKeys.has(key);
                 const isTarget = !!pendingAssign && !entry.photoUrl;
                 return (
-                  <TableRow key={`${entry._log.id}-${entry.id}`}
-                    className={`transition-colors ${isTarget ? "bg-primary/10 hover:bg-primary/20 cursor-pointer ring-1 ring-inset ring-primary/30" : "hover:bg-muted/30"}`}
+                  <TableRow key={key}
+                    className={`transition-colors ${isSelected ? "bg-primary/5" : ""} ${isTarget ? "bg-primary/10 hover:bg-primary/20 cursor-pointer ring-1 ring-inset ring-primary/30" : "hover:bg-muted/30"}`}
                     onClick={() => isTarget && handleRowClick(entry)}
                     title={isTarget ? `Assign "${pendingAssign!.fileName}" to this row` : undefined}
                   >
+                    <TableCell className="px-2 py-2 w-8 text-center" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        className="h-3.5 w-3.5 rounded accent-primary cursor-pointer"
+                        checked={isSelected}
+                        onChange={(e) => {
+                          setSelectedKeys((prev) => {
+                            const next = new Set(prev);
+                            e.target.checked ? next.add(key) : next.delete(key);
+                            return next;
+                          });
+                        }}
+                      />
+                    </TableCell>
                     <TableCell className="p-2 text-center font-mono text-xs text-muted-foreground/60 w-10">{idx + 1}</TableCell>
-                    <TableCell className="p-2"><PhotoCell entry={entry} logId={entry._log.id} /></TableCell>
+                    <TableCell className="p-2 w-36">
+                      <div className="flex items-center gap-2">
+                        <PhotoCell entry={entry} logId={entry._log.id} />
+                        <EditablePhotoNumber
+                          value={entry.photoNumber}
+                          onSave={(v) => handleSavePhotoNumber(entry, v)}
+                        />
+                      </div>
+                    </TableCell>
                     <TableCell className="p-2 text-center font-mono text-sm text-muted-foreground">
                       {entry.sortOrder > 0 ? entry.sortOrder : <span className="text-muted-foreground/30">—</span>}
                     </TableCell>
