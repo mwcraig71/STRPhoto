@@ -5,10 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
-import { Plus, Trash2, RotateCcw, Save, Check, GripVertical, ChevronDown, ChevronRight, EyeOff } from "lucide-react";
+import { Plus, Trash2, Save, Check, GripVertical, ChevronDown, ChevronRight, ChevronUp, EyeOff } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import {
-  getTemplate, saveTemplate, resetTemplate, isCustomized,
+  getTemplate, saveTemplate, isCustomized,
   TEMPLATE_STATES, type TemplateState, type NcTemplateEntry,
 } from "@/lib/template-store";
 import {
@@ -81,11 +81,9 @@ function SortableTemplateRow({
         />
       </TableCell>
       <TableCell className="p-1">
-        <Input
+        <CategoryInput
           value={row.category}
-          onChange={(e) => onUpdate(row._id, "category", e.target.value)}
-          className="h-7 text-sm"
-          placeholder="Category"
+          onCommit={(v) => onUpdate(row._id, "category", v)}
         />
       </TableCell>
       <TableCell className="p-1">
@@ -125,7 +123,20 @@ function SortableTemplateRow({
   );
 }
 
-// Attach stable IDs to rows for DnD
+// ── Category input — commits on blur to avoid mid-typing re-groups ─────────────
+function CategoryInput({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
+  const [local, setLocal] = React.useState(value);
+  return (
+    <Input
+      value={local}
+      onChange={(e) => setLocal(e.target.value)}
+      onBlur={() => onCommit(local)}
+      className="h-7 text-sm"
+      placeholder="Category"
+    />
+  );
+}
+
 type TaggedRow = NcTemplateEntry & { _id: string };
 let _idCounter = 0;
 const tagRows = (rows: NcTemplateEntry[]): TaggedRow[] =>
@@ -137,7 +148,6 @@ export default function Settings() {
   const [rows, setRows] = useState<TaggedRow[]>(() => tagRows(getTemplate("NC")));
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [resetConfirm, setResetConfirm] = useState(false);
   const [activeTab, setActiveTab] = useState<"inventory" | "defect">("inventory");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
 
@@ -231,12 +241,34 @@ export default function Settings() {
     setTimeout(() => setSaved(false), 2500);
   };
 
-  const handleReset = () => {
-    const defaults = resetTemplate(selectedState);
-    setRows(tagRows(defaults));
-    setDirty(false);
+  const moveGroup = (category: string, direction: "up" | "down") => {
+    setRows((prev) => {
+      // Build group order for the active tab only
+      const groupOrder: string[] = [];
+      const groupedRows: Record<string, TaggedRow[]> = {};
+      for (const row of prev) {
+        if ((row.entryType ?? "inventory") !== activeTab) continue;
+        const cat = row.category || "Uncategorized";
+        if (!groupedRows[cat]) { groupOrder.push(cat); groupedRows[cat] = []; }
+        groupedRows[cat].push(row);
+      }
+      const idx = groupOrder.indexOf(category);
+      if (idx === -1) return prev;
+      if (direction === "up" && idx === 0) return prev;
+      if (direction === "down" && idx === groupOrder.length - 1) return prev;
+      const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+      [groupOrder[idx], groupOrder[swapIdx]] = [groupOrder[swapIdx], groupOrder[idx]];
+      const reordered = groupOrder.flatMap((cat) => groupedRows[cat] ?? []);
+      // Rebuild full rows array, replacing active-tab rows with the reordered ones
+      const result: TaggedRow[] = [];
+      let fi = 0;
+      for (const row of prev) {
+        result.push((row.entryType ?? "inventory") === activeTab ? reordered[fi++] : row);
+      }
+      return result;
+    });
+    setDirty(true);
     setSaved(false);
-    setResetConfirm(false);
   };
 
   return (
@@ -293,15 +325,6 @@ export default function Settings() {
                 )}
               </div>
               <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={() => setResetConfirm(true)}
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Reset to Defaults
-                </Button>
                 <Button
                   size="sm"
                   className="gap-1.5"
@@ -391,7 +414,7 @@ export default function Settings() {
 
                       return (
                         <SortableContext items={filteredIds} strategy={verticalListSortingStrategy}>
-                          {groups.map(({ category, items }) => {
+                          {groups.map(({ category, items }, groupIdx) => {
                             const isCollapsed = collapsedGroups.has(category);
                             return (
                               <React.Fragment key={`grp-${category}`}>
@@ -421,6 +444,25 @@ export default function Settings() {
                                       >
                                         <Plus className="h-3 w-3" /> Add row
                                       </button>
+                                      {/* Group reorder buttons */}
+                                      <div className="opacity-0 group-hover/hdr:opacity-100 transition-opacity flex items-center border rounded overflow-hidden">
+                                        <button
+                                          onClick={() => moveGroup(category, "up")}
+                                          disabled={groupIdx === 0}
+                                          className="p-0.5 text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-20 disabled:cursor-not-allowed"
+                                          title="Move group up"
+                                        >
+                                          <ChevronUp className="h-3.5 w-3.5" />
+                                        </button>
+                                        <button
+                                          onClick={() => moveGroup(category, "down")}
+                                          disabled={groupIdx === groups.length - 1}
+                                          className="p-0.5 text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-20 disabled:cursor-not-allowed"
+                                          title="Move group down"
+                                        >
+                                          <ChevronDown className="h-3.5 w-3.5" />
+                                        </button>
+                                      </div>
                                       {isCollapsed && (
                                         <span className="flex items-center gap-1 text-xs text-muted-foreground/50 italic">
                                           <EyeOff className="h-3 w-3" /> hidden
@@ -456,21 +498,6 @@ export default function Settings() {
         </Card>
       </main>
 
-      <Dialog open={resetConfirm} onOpenChange={setResetConfirm}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Reset to Defaults?</DialogTitle>
-            <DialogDescription>
-              This will restore the <strong>{selectedState}</strong> template to its original built-in rows.
-              Any customizations will be lost.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="mt-2">
-            <Button variant="outline" onClick={() => setResetConfirm(false)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleReset}>Reset</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
