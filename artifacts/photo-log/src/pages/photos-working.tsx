@@ -1294,7 +1294,7 @@ function LogEntries({ log, pendingAssign, onAssigned }: {
         <TableCell colSpan={6} className="py-1.5 px-3">
           <div className="flex items-center gap-3">
             <span className="text-xs font-bold uppercase tracking-widest text-primary/70">{log.title || "Untitled"}</span>
-            {log.date && <span className="text-xs text-muted-foreground">{format(new Date(log.date), "MMM d, yyyy")}</span>}
+            {log.date && <span className="text-xs text-muted-foreground">{format(new Date(log.date + "T00:00:00"), "MMM d, yyyy")}</span>}
             {log.state && <Badge variant="outline" className="text-xs py-0">{log.state}</Badge>}
             <Link href={`/logs/${log.id}`} className="ml-auto pointer-events-auto flex items-center gap-1 text-xs text-primary hover:underline">
               Open Log <ExternalLink className="h-3 w-3" />

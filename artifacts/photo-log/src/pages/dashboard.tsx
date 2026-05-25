@@ -11,11 +11,14 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
-import { getTemplate } from "@/lib/template-store";
+import { getTemplateList, getTemplateEntries } from "@/lib/template-store";
 import { Trash2 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 
 const STATES = ["Generic", "OK", "TX", "TX - NSTM", "NC", "SC", "OH"];
+
+// Built-in template IDs that auto-match a state name
+const BUILTIN_STATE_TEMPLATES = new Set(["NC", "TX", "TX - NSTM"]);
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
@@ -30,6 +33,8 @@ export default function Dashboard() {
   const [structureId, setStructureId] = useState("");
   const [team, setTeam] = useState("");
   const [state, setState] = useState("");
+  const [templateId, setTemplateId] = useState("__none__");
+  const [templates] = useState(() => getTemplateList());
   const [isCreating, setIsCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; title: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -54,22 +59,33 @@ export default function Dashboard() {
     setStructureId("");
     setTeam("");
     setState("Generic");
+    setTemplateId("__none__");
     setOpen(true);
   };
 
-  const seedEntries = async (logId: number, template: typeof NC_TEMPLATE) => {
-    for (let i = 0; i < template.length; i++) {
-      const t = template[i];
+  const handleStateChange = (s: string) => {
+    setState(s);
+    // Auto-select matching built-in template if one exists
+    if (BUILTIN_STATE_TEMPLATES.has(s)) {
+      setTemplateId(s);
+    } else {
+      setTemplateId("__none__");
+    }
+  };
+
+  const seedEntries = async (logId: number, entries: { category?: string | null; description?: string | null; looking?: string | null; location?: string | null }[]) => {
+    for (let i = 0; i < entries.length; i++) {
+      const t = entries[i];
       await new Promise<void>((resolve, reject) => {
         createEntry.mutate(
           {
             logId,
             data: {
               sortOrder: i + 1,
-              category: t.category,
-              description: t.description,
-              looking: t.looking,
-              location: t.location,
+              category: t.category ?? undefined,
+              description: t.description ?? undefined,
+              looking: t.looking ?? undefined,
+              location: t.location ?? undefined,
             },
           },
           { onSuccess: () => resolve(), onError: reject }
@@ -84,7 +100,7 @@ export default function Dashboard() {
       {
         data: {
           title: structureId
-            ? `${state ? state + " - " : ""}${structureId} Inspection`
+            ? `${state && state !== "Generic" ? state + " - " : ""}${structureId} Inspection`
             : "New Photo Log",
           state: state || undefined,
           structureId: structureId || undefined,
@@ -94,9 +110,10 @@ export default function Dashboard() {
       },
       {
         onSuccess: async (log) => {
-          if (state === "NC") await seedEntries(log.id, getTemplate("NC"));
-          if (state === "TX") await seedEntries(log.id, getTemplate("TX"));
-          if (state === "TX - NSTM") await seedEntries(log.id, getTemplate("TX - NSTM"));
+          if (templateId && templateId !== "__none__") {
+            const entries = getTemplateEntries(templateId);
+            if (entries.length > 0) await seedEntries(log.id, entries);
+          }
           queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
           setOpen(false);
           setIsCreating(false);
@@ -150,7 +167,7 @@ export default function Dashboard() {
                     </TableCell>
                     <TableCell className="font-medium">{log.title || "Untitled"}</TableCell>
                     <TableCell className="font-mono text-sm">{log.structureId || "-"}</TableCell>
-                    <TableCell>{log.date ? format(new Date(log.date), "MMM d, yyyy") : "-"}</TableCell>
+                    <TableCell>{log.date ? format(new Date(log.date + "T00:00:00"), "MMM d, yyyy") : "-"}</TableCell>
                     <TableCell>{log.team || "-"}</TableCell>
                     <TableCell className="text-right">
                       <button
@@ -199,7 +216,7 @@ export default function Dashboard() {
           <div className="flex flex-col gap-5 py-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="state">State</Label>
-              <Select value={state} onValueChange={setState}>
+              <Select value={state} onValueChange={handleStateChange}>
                 <SelectTrigger id="state" data-testid="select-state">
                   <SelectValue placeholder="Select a state" />
                 </SelectTrigger>
@@ -235,16 +252,25 @@ export default function Dashboard() {
               />
             </div>
 
-            {state === "NC" && (
-              <p className="text-xs text-muted-foreground bg-muted rounded px-3 py-2">
-                NC logs are pre-populated with the standard NCDOT bridge photo template.
-              </p>
-            )}
-            {state === "TX" && (
-              <p className="text-xs text-muted-foreground bg-muted rounded px-3 py-2">
-                TX logs are pre-populated with standard Texas bridge inspection rows: Roadway, Load Posting Signs, Elevation, Superstructure Underside, Under View, Upstream, and Downstream.
-              </p>
-            )}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="template">Inventory Template</Label>
+              <Select value={templateId} onValueChange={setTemplateId}>
+                <SelectTrigger id="template">
+                  <SelectValue placeholder="No template" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">No template</SelectItem>
+                  {templates.map((t) => (
+                    <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {templateId !== "__none__" && (
+                <p className="text-xs text-muted-foreground">
+                  Inventory entries will be pre-populated from this template.
+                </p>
+              )}
+            </div>
           </div>
 
           <DialogFooter>
