@@ -752,7 +752,7 @@ function DropZone({
   };
 
   const hiddenCount = staged.filter((p) => p.hidden).length;
-  const visible = showHidden ? staged : staged.filter((p) => !p.hidden);
+  const visible = (showHidden ? staged : staged.filter((p) => !p.hidden)).filter((p) => !p.assigned);
   const unassigned = staged.filter((p) => !p.assigned && !p.hidden);
   const allAnalyzed = staged.length >= 2 && staged.every((p) => !p.analyzingQuality && (p.quality || p.error));
   const readyToStamp = staged.filter((p) => !p.uploading && !p.error && !p.stamped && !!p.objectPath);
