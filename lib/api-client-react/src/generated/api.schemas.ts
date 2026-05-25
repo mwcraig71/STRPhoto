@@ -105,10 +105,19 @@ export interface PhotoLogUpdate {
   sheetOf?: number;
 }
 
+export type PhotoEntryEntryType =
+  (typeof PhotoEntryEntryType)[keyof typeof PhotoEntryEntryType];
+
+export const PhotoEntryEntryType = {
+  inventory: "inventory",
+  defect: "defect",
+} as const;
+
 export interface PhotoEntry {
   id: number;
   logId: number;
   sortOrder: number;
+  entryType: PhotoEntryEntryType;
   /** @nullable */
   photoNumber?: string | null;
   /** @nullable */
@@ -178,8 +187,17 @@ export interface PhotoLogWithEntries {
   entries: PhotoEntry[];
 }
 
+export type PhotoEntryInputEntryType =
+  (typeof PhotoEntryInputEntryType)[keyof typeof PhotoEntryInputEntryType];
+
+export const PhotoEntryInputEntryType = {
+  inventory: "inventory",
+  defect: "defect",
+} as const;
+
 export interface PhotoEntryInput {
   sortOrder?: number;
+  entryType?: PhotoEntryInputEntryType;
   photoNumber?: string;
   category?: string;
   location?: string;
@@ -190,8 +208,17 @@ export interface PhotoEntryInput {
   photoUrl?: string;
 }
 
+export type PhotoEntryUpdateEntryType =
+  (typeof PhotoEntryUpdateEntryType)[keyof typeof PhotoEntryUpdateEntryType];
+
+export const PhotoEntryUpdateEntryType = {
+  inventory: "inventory",
+  defect: "defect",
+} as const;
+
 export interface PhotoEntryUpdate {
   sortOrder?: number;
+  entryType?: PhotoEntryUpdateEntryType;
   photoNumber?: string;
   category?: string;
   location?: string;

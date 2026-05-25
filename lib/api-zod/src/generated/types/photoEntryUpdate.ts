@@ -5,9 +5,11 @@
  * Photo Log API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { PhotoEntryUpdateEntryType } from "./photoEntryUpdateEntryType";
 
 export interface PhotoEntryUpdate {
   sortOrder?: number;
+  entryType?: PhotoEntryUpdateEntryType;
   photoNumber?: string;
   category?: string;
   location?: string;

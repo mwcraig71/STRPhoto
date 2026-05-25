@@ -499,6 +499,9 @@ export default function PhotoLogEditor() {
   const isNC = log?.state === "NC";
   const isTxNstm = log?.state === "TX - NSTM";
 
+  const [activeTab, setActiveTab] = useState<"inventory" | "defect">("inventory");
+  const filteredEntries = entries?.filter((e) => (e.entryType ?? "inventory") === activeTab);
+
   // PDF import state
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const [pdfParsing, setPdfParsing] = useState(false);
@@ -644,7 +647,7 @@ export default function PhotoLogEditor() {
 
   const handleAddRow = () => {
     const maxSort = entries?.length ? Math.max(...entries.map((e) => e.sortOrder)) : 0;
-    createEntry.mutate({ logId, data: { sortOrder: maxSort + 1 } }, {
+    createEntry.mutate({ logId, data: { sortOrder: maxSort + 1, entryType: activeTab } }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
         queryClient.invalidateQueries({ queryKey: getGetPhotoLogSummaryQueryKey(logId) });
@@ -652,7 +655,7 @@ export default function PhotoLogEditor() {
     });
   };
 
-  const entryIds = entries?.map((e) => e.id) ?? [];
+  const entryIds = filteredEntries?.map((e) => e.id) ?? [];
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -758,11 +761,34 @@ export default function PhotoLogEditor() {
         {/* Photo table */}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <Card className="flex-1 flex flex-col overflow-hidden shadow-xs border-primary/20">
-            <div className="flex items-center justify-between p-2 border-b bg-muted/30">
-              <div className="text-sm font-semibold pl-2">Photo Entries</div>
-              <Button size="sm" variant="ghost" onClick={handleAddRow} className="h-8 gap-1">
-                <Plus className="h-4 w-4" /> Add Row
-              </Button>
+            {/* Tab bar */}
+            <div className="flex items-center border-b bg-muted/20">
+              {(["inventory", "defect"] as const).map((tab) => {
+                const count = entries?.filter((e) => (e.entryType ?? "inventory") === tab).length ?? 0;
+                const isActive = activeTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    onClick={() => setActiveTab(tab)}
+                    className={`flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+                      isActive
+                        ? "border-primary text-primary"
+                        : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+                    }`}
+                  >
+                    {tab === "inventory" ? "Inventory Photos" : "Defect Photos"}
+                    <span className={`text-xs rounded-full px-1.5 py-0.5 min-w-[1.25rem] text-center ${
+                      isActive ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                    }`}>{count}</span>
+                  </button>
+                );
+              })}
+              <div className="ml-auto pr-2">
+                <Button size="sm" variant="ghost" onClick={handleAddRow} className="h-8 gap-1">
+                  <Plus className="h-4 w-4" />
+                  Add {activeTab === "inventory" ? "Inventory" : "Defect"} Row
+                </Button>
+              </div>
             </div>
 
             <div className="flex-1 overflow-auto">
@@ -783,18 +809,28 @@ export default function PhotoLogEditor() {
                 <TableBody>
                   {entriesLoading ? (
                     <TableRow><TableCell colSpan={7} className="text-center py-8">Loading...</TableCell></TableRow>
-                  ) : !entries || entries.length === 0 ? (
-                    <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No photos added yet.</TableCell></TableRow>
+                  ) : !filteredEntries || filteredEntries.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
+                        <div className="flex flex-col items-center gap-2">
+                          <p className="text-sm italic">
+                            {activeTab === "inventory"
+                              ? "No inventory photos yet. Add rows or create from a template."
+                              : "No defect photos recorded yet. Use \"Add Defect Row\" to document findings."}
+                          </p>
+                        </div>
+                      </TableCell>
+                    </TableRow>
                   ) : (
                     <SortableContext items={entryIds} strategy={verticalListSortingStrategy}>
-                      {isNC ? (
+                      {isNC && activeTab === "inventory" ? (
                         <NcGroupedRows
-                          entries={entries}
+                          entries={filteredEntries}
                           logId={logId}
                           onAutoFillPhotoNum={handleAutoFillPhotoNum}
                         />
                       ) : (
-                        entries.map((entry) => (
+                        filteredEntries.map((entry) => (
                           <SortableRow
                             key={entry.id}
                             entry={entry}

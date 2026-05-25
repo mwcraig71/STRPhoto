@@ -8,8 +8,11 @@
 
 export * from "./healthStatus";
 export * from "./photoEntry";
+export * from "./photoEntryEntryType";
 export * from "./photoEntryInput";
+export * from "./photoEntryInputEntryType";
 export * from "./photoEntryUpdate";
+export * from "./photoEntryUpdateEntryType";
 export * from "./photoLog";
 export * from "./photoLogInput";
 export * from "./photoLogSummary";

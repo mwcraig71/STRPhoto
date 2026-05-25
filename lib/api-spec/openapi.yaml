@@ -517,7 +517,7 @@ components:
 
     PhotoEntry:
       type: object
-      required: [id, logId, sortOrder, createdAt, updatedAt]
+      required: [id, logId, sortOrder, entryType, createdAt, updatedAt]
       properties:
         id:
           type: integer
@@ -525,6 +525,9 @@ components:
           type: integer
         sortOrder:
           type: integer
+        entryType:
+          type: string
+          enum: [inventory, defect]
         photoNumber:
           type: ["string", "null"]
         category:
@@ -551,6 +554,9 @@ components:
       properties:
         sortOrder:
           type: integer
+        entryType:
+          type: string
+          enum: [inventory, defect]
         photoNumber:
           type: string
         category:
@@ -573,6 +579,9 @@ components:
       properties:
         sortOrder:
           type: integer
+        entryType:
+          type: string
+          enum: [inventory, defect]
         photoNumber:
           type: string
         category:

@@ -153,6 +153,7 @@ export const GetPhotoLogResponse = zod.object({
       id: zod.number(),
       logId: zod.number(),
       sortOrder: zod.number(),
+      entryType: zod.enum(["inventory", "defect"]),
       photoNumber: zod.string().nullish(),
       category: zod.string().nullish(),
       location: zod.string().nullish(),
@@ -243,6 +244,7 @@ export const ListPhotoEntriesResponseItem = zod.object({
   id: zod.number(),
   logId: zod.number(),
   sortOrder: zod.number(),
+  entryType: zod.enum(["inventory", "defect"]),
   photoNumber: zod.string().nullish(),
   category: zod.string().nullish(),
   location: zod.string().nullish(),
@@ -265,6 +267,7 @@ export const CreatePhotoEntryParams = zod.object({
 
 export const CreatePhotoEntryBody = zod.object({
   sortOrder: zod.number().optional(),
+  entryType: zod.enum(["inventory", "defect"]).optional(),
   photoNumber: zod.string().optional(),
   category: zod.string().optional(),
   location: zod.string().optional(),
@@ -285,6 +288,7 @@ export const UpdatePhotoEntryParams = zod.object({
 
 export const UpdatePhotoEntryBody = zod.object({
   sortOrder: zod.number().optional(),
+  entryType: zod.enum(["inventory", "defect"]).optional(),
   photoNumber: zod.string().optional(),
   category: zod.string().optional(),
   location: zod.string().optional(),
@@ -299,6 +303,7 @@ export const UpdatePhotoEntryResponse = zod.object({
   id: zod.number(),
   logId: zod.number(),
   sortOrder: zod.number(),
+  entryType: zod.enum(["inventory", "defect"]),
   photoNumber: zod.string().nullish(),
   category: zod.string().nullish(),
   location: zod.string().nullish(),
@@ -339,6 +344,7 @@ export const ReorderPhotoEntriesResponseItem = zod.object({
   id: zod.number(),
   logId: zod.number(),
   sortOrder: zod.number(),
+  entryType: zod.enum(["inventory", "defect"]),
   photoNumber: zod.string().nullish(),
   category: zod.string().nullish(),
   location: zod.string().nullish(),
