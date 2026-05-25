@@ -280,16 +280,8 @@ function SortableRow({
           onAutoFill={onAutoFillPhotoNum ? () => onAutoFillPhotoNum(entry.id) : undefined}
         />
       </TableCell>
-      <TableCell className="p-1 w-16">
-        <Input
-          type="number"
-          min={1}
-          value={entry.sortOrder > 0 ? entry.sortOrder : ""}
-          onChange={(e) => handleUpdate("sortOrder", e.target.value === "" ? 0 : (parseInt(e.target.value, 10) || 0))}
-          className="h-7 text-xs text-center font-mono w-14"
-          placeholder="—"
-          title="Default Sort Order"
-        />
+      <TableCell className="p-1 w-16 text-center font-mono text-xs text-muted-foreground" title="Default Sort Order — set in Settings templates">
+        {entry.dso != null ? entry.dso : <span className="opacity-30">—</span>}
       </TableCell>
       {!isNC && (
         <TableCell className="p-1 w-40">

@@ -117,6 +117,8 @@ export interface PhotoEntry {
   id: number;
   logId: number;
   sortOrder: number;
+  /** @nullable */
+  dso?: number | null;
   entryType: PhotoEntryEntryType;
   /** @nullable */
   photoNumber?: string | null;
@@ -197,6 +199,7 @@ export const PhotoEntryInputEntryType = {
 
 export interface PhotoEntryInput {
   sortOrder?: number;
+  dso?: number;
   entryType?: PhotoEntryInputEntryType;
   photoNumber?: string;
   category?: string;
@@ -218,6 +221,7 @@ export const PhotoEntryUpdateEntryType = {
 
 export interface PhotoEntryUpdate {
   sortOrder?: number;
+  dso?: number;
   entryType?: PhotoEntryUpdateEntryType;
   photoNumber?: string;
   category?: string;

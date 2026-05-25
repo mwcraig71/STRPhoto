@@ -11,6 +11,8 @@ export interface PhotoEntry {
   id: number;
   logId: number;
   sortOrder: number;
+  /** @nullable */
+  dso?: number | null;
   entryType: PhotoEntryEntryType;
   /** @nullable */
   photoNumber?: string | null;

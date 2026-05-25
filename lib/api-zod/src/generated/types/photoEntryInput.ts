@@ -9,6 +9,7 @@ import type { PhotoEntryInputEntryType } from "./photoEntryInputEntryType";
 
 export interface PhotoEntryInput {
   sortOrder?: number;
+  dso?: number;
   entryType?: PhotoEntryInputEntryType;
   photoNumber?: string;
   category?: string;

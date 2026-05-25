@@ -1901,7 +1901,7 @@ function FlatEntriesTable({
                       </div>
                     </TableCell>
                     <TableCell className="p-2 text-center font-mono text-sm text-muted-foreground">
-                      {entry.sortOrder > 0 ? entry.sortOrder : <span className="text-muted-foreground/30">—</span>}
+                      {entry.dso != null ? entry.dso : <span className="text-muted-foreground/30">—</span>}
                     </TableCell>
                     <TableCell className="p-2 text-sm font-medium">{entry.category || ""}</TableCell>
                     <TableCell className="p-2">

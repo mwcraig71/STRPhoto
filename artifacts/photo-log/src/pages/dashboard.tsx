@@ -11,14 +11,11 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
-import { getTemplateList, getTemplateEntries } from "@/lib/template-store";
+import { getTemplateEntries } from "@/lib/template-store";
 import { Trash2 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 
 const STATES = ["Generic", "OK", "TX", "TX - NSTM", "NC", "SC", "OH"];
-
-// Built-in template IDs that auto-match a state name
-const BUILTIN_STATE_TEMPLATES = new Set(["NC", "TX", "TX - NSTM"]);
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
@@ -32,9 +29,7 @@ export default function Dashboard() {
   const [open, setOpen] = useState(false);
   const [structureId, setStructureId] = useState("");
   const [team, setTeam] = useState("");
-  const [state, setState] = useState("");
-  const [templateId, setTemplateId] = useState("__none__");
-  const [templates] = useState(() => getTemplateList());
+  const [state, setState] = useState("Generic");
   const [isCreating, setIsCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; title: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -59,21 +54,10 @@ export default function Dashboard() {
     setStructureId("");
     setTeam("");
     setState("Generic");
-    setTemplateId("__none__");
     setOpen(true);
   };
 
-  const handleStateChange = (s: string) => {
-    setState(s);
-    // Auto-select matching built-in template if one exists
-    if (BUILTIN_STATE_TEMPLATES.has(s)) {
-      setTemplateId(s);
-    } else {
-      setTemplateId("__none__");
-    }
-  };
-
-  const seedEntries = async (logId: number, entries: { category?: string | null; description?: string | null; looking?: string | null; location?: string | null }[]) => {
+  const seedEntries = async (logId: number, entries: { category?: string | null; description?: string | null; looking?: string | null; location?: string | null; sortOrder?: number }[]) => {
     for (let i = 0; i < entries.length; i++) {
       const t = entries[i];
       await new Promise<void>((resolve, reject) => {
@@ -82,6 +66,7 @@ export default function Dashboard() {
             logId,
             data: {
               sortOrder: i + 1,
+              dso: t.sortOrder ?? (i + 1),
               category: t.category ?? undefined,
               description: t.description ?? undefined,
               looking: t.looking ?? undefined,
@@ -110,10 +95,9 @@ export default function Dashboard() {
       },
       {
         onSuccess: async (log) => {
-          if (templateId && templateId !== "__none__") {
-            const entries = getTemplateEntries(templateId);
-            if (entries.length > 0) await seedEntries(log.id, entries);
-          }
+          // Auto-seed from any template whose ID matches the selected state
+          const entries = getTemplateEntries(state);
+          if (entries.length > 0) await seedEntries(log.id, entries);
           queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
           setOpen(false);
           setIsCreating(false);
@@ -216,7 +200,7 @@ export default function Dashboard() {
           <div className="flex flex-col gap-5 py-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="state">State</Label>
-              <Select value={state} onValueChange={handleStateChange}>
+              <Select value={state} onValueChange={setState}>
                 <SelectTrigger id="state" data-testid="select-state">
                   <SelectValue placeholder="Select a state" />
                 </SelectTrigger>
@@ -228,6 +212,11 @@ export default function Dashboard() {
                   ))}
                 </SelectContent>
               </Select>
+              {(state === "NC" || state === "TX" || state === "TX - NSTM") && (
+                <p className="text-xs text-muted-foreground">
+                  Inventory entries will be pre-populated from the {state} template.
+                </p>
+              )}
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -252,25 +241,6 @@ export default function Dashboard() {
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="template">Inventory Template</Label>
-              <Select value={templateId} onValueChange={setTemplateId}>
-                <SelectTrigger id="template">
-                  <SelectValue placeholder="No template" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">No template</SelectItem>
-                  {templates.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {templateId !== "__none__" && (
-                <p className="text-xs text-muted-foreground">
-                  Inventory entries will be pre-populated from this template.
-                </p>
-              )}
-            </div>
           </div>
 
           <DialogFooter>

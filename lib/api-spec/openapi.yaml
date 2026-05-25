@@ -525,6 +525,8 @@ components:
           type: integer
         sortOrder:
           type: integer
+        dso:
+          type: ["integer", "null"]
         entryType:
           type: string
           enum: [inventory, defect]
@@ -554,6 +556,8 @@ components:
       properties:
         sortOrder:
           type: integer
+        dso:
+          type: integer
         entryType:
           type: string
           enum: [inventory, defect]
@@ -578,6 +582,8 @@ components:
       type: object
       properties:
         sortOrder:
+          type: integer
+        dso:
           type: integer
         entryType:
           type: string
