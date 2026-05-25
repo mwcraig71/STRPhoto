@@ -22,6 +22,7 @@ import {
   X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2,
   ChevronRight,
 } from "lucide-react";
+import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1440,17 +1441,12 @@ export default function PhotosWorking() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <header className="border-b bg-card px-6 py-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
-        <div className="flex items-center gap-4">
-          <Link href="/" className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors">← Dashboard</Link>
-          <div className="h-4 w-px bg-border" />
-          <h1 className="text-lg font-bold">Photos Working View</h1>
-        </div>
+      <AppNav actions={
         <Button variant="outline" size="sm" className="gap-2"
           onClick={() => { setNewStructureInput(selectedStructureId); setNewFolderOpen(true); }}>
           <FolderPlus className="h-4 w-4" /> New Working Folder
         </Button>
-      </header>
+      } />
 
       <main className="flex-1 p-6 flex flex-col gap-4 max-w-[1400px] mx-auto w-full">
         {/* Log selection grid */}

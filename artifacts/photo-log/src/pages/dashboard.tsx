@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
+import { Link } from "wouter";
 import { useListPhotoLogs, useCreatePhotoLog, useCreatePhotoEntry, useDeletePhotoLog, getListPhotoLogsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -10,8 +11,9 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
-import { NC_TEMPLATE, TX_TEMPLATE, TX_NSTM_TEMPLATE } from "@/lib/nc-template";
-import { Images, Trash2 } from "lucide-react";
+import { getTemplate } from "@/lib/template-store";
+import { Trash2 } from "lucide-react";
+import AppNav from "@/components/app-nav";
 
 const STATES = ["Generic", "OK", "TX", "TX - NSTM", "NC", "SC", "OH"];
 
@@ -92,9 +94,9 @@ export default function Dashboard() {
       },
       {
         onSuccess: async (log) => {
-          if (state === "NC") await seedEntries(log.id, NC_TEMPLATE);
-          if (state === "TX") await seedEntries(log.id, TX_TEMPLATE);
-          if (state === "TX - NSTM") await seedEntries(log.id, TX_NSTM_TEMPLATE);
+          if (state === "NC") await seedEntries(log.id, getTemplate("NC"));
+          if (state === "TX") await seedEntries(log.id, getTemplate("TX"));
+          if (state === "TX - NSTM") await seedEntries(log.id, getTemplate("TX - NSTM"));
           queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
           setOpen(false);
           setIsCreating(false);
@@ -106,25 +108,14 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="container mx-auto max-w-5xl py-8">
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Photo Logs</h1>
-          <p className="text-muted-foreground mt-1">Field inspection tracking</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Link href="/photos">
-            <Button variant="outline" className="gap-2">
-              <Images className="h-4 w-4" />
-              Photos Working View
-            </Button>
-          </Link>
-          <Button onClick={handleOpenModal} data-testid="button-create-log">
-            Create New Log
-          </Button>
-        </div>
-      </div>
+    <div className="min-h-screen bg-background flex flex-col">
+      <AppNav actions={
+        <Button onClick={handleOpenModal} data-testid="button-create-log">
+          Create New Log
+        </Button>
+      } />
 
+      <main className="flex-1 p-6 max-w-5xl mx-auto w-full">
       <Card>
         <CardContent className="p-0">
           <Table>
@@ -266,6 +257,7 @@ export default function Dashboard() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </main>
     </div>
   );
 }
