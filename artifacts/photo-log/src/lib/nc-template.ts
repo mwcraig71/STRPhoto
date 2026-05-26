@@ -6,6 +6,7 @@ export interface NcTemplateEntry {
   sortOrder?: number;
   entryType?: "inventory" | "defect";
   fua?: boolean;
+  isRequired?: boolean;
 }
 
 export const NC_TEMPLATE: NcTemplateEntry[] = [

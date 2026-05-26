@@ -339,11 +339,6 @@ function SortableRow({
       <TableCell className="p-1">
         <InlineEdit value={entry.description || ""} onSave={(v) => handleUpdate("description", v)} />
       </TableCell>
-      {!isNC && !isDefect && (
-        <TableCell className="p-1 w-14 text-center">
-          <Checkbox checked={!!entry.isRequired} onCheckedChange={(c) => handleUpdate("isRequired", !!c)} />
-        </TableCell>
-      )}
       {!isNC && (
         <TableCell className="p-1 w-40">
           <InlineEdit value={entry.looking || ""} onSave={(v) => handleUpdate("looking", v)} />
@@ -971,7 +966,6 @@ export default function PhotoLogEditor() {
                     {activeTab === "defect" && <TableHead className="w-44">Category</TableHead>}
                     {!isNC && <TableHead className="w-40">Location</TableHead>}
                     <TableHead>Description</TableHead>
-                    {!isNC && activeTab !== "defect" && <TableHead className="w-14 text-center">{isTxNstm ? "FPD" : "Req"}</TableHead>}
                     {!isNC && <TableHead className="w-40">Looking</TableHead>}
                     {isNC && <TableHead className="w-48">Looking</TableHead>}
                     <TableHead className="w-10" />

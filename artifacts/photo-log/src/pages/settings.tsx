@@ -131,6 +131,15 @@ function SortableTemplateRow({
       <TableCell className="p-1">
         <Input value={row.location ?? ""} onChange={(e) => onUpdate(row._id, "location", e.target.value)} className="h-7 text-sm" placeholder="Location…" />
       </TableCell>
+      <TableCell className="p-1 w-12 text-center">
+        <input
+          type="checkbox"
+          checked={!!row.isRequired}
+          onChange={(e) => onUpdate(row._id, "isRequired", e.target.checked)}
+          className="h-4 w-4 rounded accent-primary cursor-pointer"
+          title="Required — this photo must be taken"
+        />
+      </TableCell>
       {deleteCell}
     </TableRow>
   );
@@ -573,6 +582,7 @@ export default function Settings() {
                           <TableHead>Description</TableHead>
                           <TableHead className="w-40">Looking</TableHead>
                           <TableHead className="w-40">Location</TableHead>
+                          <TableHead className="w-12 text-center text-xs">Req</TableHead>
                         </>
                       )}
                       <TableHead className="w-10" />
