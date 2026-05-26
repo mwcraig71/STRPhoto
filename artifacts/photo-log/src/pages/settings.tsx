@@ -471,6 +471,17 @@ export default function Settings() {
                 <span className="text-sm text-muted-foreground font-medium">{selectedTemplate?.name}</span>
                 <span className="text-muted-foreground/50 text-xs">·</span>
                 <span className="text-sm text-muted-foreground">{rows.length} rows</span>
+                {selectedTemplate && !BUILTIN_IDS.has(selectedTemplate.id) && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="gap-1 text-destructive hover:text-destructive hover:bg-destructive/10 h-7 px-2"
+                    onClick={() => handleDelete(selectedTemplate.id)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete template
+                  </Button>
+                )}
               </div>
               <Button
                 size="sm"
