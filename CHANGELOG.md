@@ -8,6 +8,17 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-26 (patch 3)
+
+### Added
+- **Inventory quick-add row** — the Inventory Photos tab now has an inline quick-add row at the top (Photo #, auto DSO, Location, Description, Looking, "+ Add Row" button); pressing Enter in the Description field also submits. The old "Add Inventory Row" tab-bar button has been removed.
+- **Copy row button** — every row on both Inventory and Defect tabs now has a small copy-icon button (to the left of the delete button). Clicking it duplicates the row with all fields copied except Photo #, appending it at the end of the list.
+
+### Fixed
+- **colSpan off-by-one on non-NC inventory group headers** — after the earlier Req column removal the non-NC inventory colSpan was left at 8; corrected to 7.
+
+---
+
 ## 2026-05-26 (patch 2)
 
 ### Fixed

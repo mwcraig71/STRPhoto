@@ -24,7 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { exportPhotoLogToPDF } from "@/lib/pdf-export";
 import { parsePdfPhotoLog, normalizeDesc, type ParsedPhotoRow } from "@/lib/pdf-import";
-import { GripVertical, Trash2, FileEdit, Download, Plus, Upload, Loader2, ChevronDown, ChevronRight, EyeOff } from "lucide-react";
+import { GripVertical, Trash2, Copy, FileEdit, Download, Plus, Upload, Loader2, ChevronDown, ChevronRight, EyeOff } from "lucide-react";
 import {
   DndContext,
   closestCenter,
@@ -237,7 +237,7 @@ function PhotoCounter({
 
 // ── Sortable table row ───────────────────────────────────────────────────────
 function SortableRow({
-  entry, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, onAutoFillPhotoNum,
+  entry, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, onAutoFillPhotoNum, onCopyRow,
 }: {
   entry: any;
   logId: number;
@@ -246,6 +246,7 @@ function SortableRow({
   defectCategoryOptions?: Map<string, number>;
   fuaLabel?: string;
   onAutoFillPhotoNum?: (entryId: number) => void;
+  onCopyRow?: () => void;
 }) {
   const queryClient = useQueryClient();
   const updateEntry = useUpdatePhotoEntry();
@@ -349,10 +350,17 @@ function SortableRow({
           {entry.looking || ""}
         </TableCell>
       )}
-      <TableCell className="p-1 w-10 text-right">
-        <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={handleDelete}>
-          <Trash2 className="h-4 w-4" />
-        </Button>
+      <TableCell className="p-1 w-20 text-right">
+        <div className="flex items-center justify-end gap-0.5">
+          {onCopyRow && (
+            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={onCopyRow} title="Copy row (blank photo #)">
+              <Copy className="h-3.5 w-3.5" />
+            </Button>
+          )}
+          <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={handleDelete}>
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
       </TableCell>
     </TableRow>
   );
@@ -360,7 +368,7 @@ function SortableRow({
 
 // ── Grouped rows (all states) ─────────────────────────────────────────────────
 function GroupedRows({
-  entries, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, onAutoFillPhotoNum, onAddToGroup,
+  entries, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, onAutoFillPhotoNum, onAddToGroup, onCopyRow,
 }: {
   entries: any[];
   logId: number;
@@ -370,6 +378,7 @@ function GroupedRows({
   fuaLabel?: string;
   onAutoFillPhotoNum?: (entryId: number) => void;
   onAddToGroup: (category: string) => void;
+  onCopyRow: (entry: any) => void;
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -392,9 +401,9 @@ function GroupedRows({
       return next;
     });
 
-  // inventory: NC=6, non-NC=8
-  // defect: FUA? moves left, Looking moves after Description, no Req → NC=8, non-NC=9
-  const colSpan = isNC ? (isDefect ? 8 : 6) : (isDefect ? 9 : 8);
+  // inventory: NC=6, non-NC=7 (action cell widened but same count)
+  // defect: NC=8, non-NC=9
+  const colSpan = isNC ? (isDefect ? 8 : 6) : (isDefect ? 9 : 7);
 
   return (
     <>
@@ -447,6 +456,7 @@ function GroupedRows({
                 defectCategoryOptions={defectCategoryOptions}
                 fuaLabel={fuaLabel}
                 onAutoFillPhotoNum={onAutoFillPhotoNum}
+                onCopyRow={() => onCopyRow(entry)}
               />
             ))}
           </React.Fragment>
@@ -653,6 +663,59 @@ export default function PhotoLogEditor() {
     if (!state) return "FUA?";
     return getTemplateList().find((t) => t.id === state)?.fuaLabel ?? "FUA?";
   }, [log?.state]);
+
+  // Inventory quick-add row state
+  const [newInventory, setNewInventory] = useState({ photoNumber: "", category: "", location: "", description: "", looking: "" });
+  const [isAddingInventory, setIsAddingInventory] = useState(false);
+
+  const handleAddInventoryRow = () => {
+    const maxSort = entries?.length ? Math.max(...entries.map((e) => e.sortOrder)) : 0;
+    setIsAddingInventory(true);
+    createEntry.mutate({
+      logId,
+      data: {
+        sortOrder: maxSort + 1,
+        entryType: "inventory",
+        ...(newInventory.category ? { category: newInventory.category } : {}),
+        ...(newInventory.photoNumber ? { photoNumber: newInventory.photoNumber } : {}),
+        ...(newInventory.location ? { location: newInventory.location } : {}),
+        ...(newInventory.description ? { description: newInventory.description } : {}),
+        ...(newInventory.looking ? { looking: newInventory.looking } : {}),
+      },
+    }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
+        queryClient.invalidateQueries({ queryKey: getGetPhotoLogSummaryQueryKey(logId) });
+        setNewInventory({ photoNumber: "", category: "", location: "", description: "", looking: "" });
+        setIsAddingInventory(false);
+      },
+      onError: () => setIsAddingInventory(false),
+    });
+  };
+
+  // Copy a row (all fields except photo number)
+  const handleCopyRow = (entry: any) => {
+    const maxSort = entries?.length ? Math.max(...entries.map((e) => e.sortOrder)) : 0;
+    createEntry.mutate({
+      logId,
+      data: {
+        sortOrder: maxSort + 1,
+        entryType: entry.entryType ?? "inventory",
+        ...(entry.category ? { category: entry.category } : {}),
+        ...(entry.location ? { location: entry.location } : {}),
+        ...(entry.description ? { description: entry.description } : {}),
+        ...(entry.looking ? { looking: entry.looking } : {}),
+        ...(entry.dso != null ? { dso: entry.dso } : {}),
+        ...(entry.fua ? { fua: entry.fua } : {}),
+        ...(entry.isRequired ? { isRequired: entry.isRequired } : {}),
+      },
+    }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
+        queryClient.invalidateQueries({ queryKey: getGetPhotoLogSummaryQueryKey(logId) });
+      },
+    });
+  };
 
   // PDF import state
   const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -945,14 +1008,7 @@ export default function PhotoLogEditor() {
                   </button>
                 );
               })}
-              <div className="ml-auto pr-2">
-                {activeTab === "inventory" && (
-                  <Button size="sm" variant="ghost" onClick={handleAddRow} className="h-8 gap-1">
-                    <Plus className="h-4 w-4" />
-                    Add Inventory Row
-                  </Button>
-                )}
-              </div>
+              <div className="ml-auto pr-2" />
             </div>
 
             <div className="flex-1 overflow-auto">
@@ -968,10 +1024,74 @@ export default function PhotoLogEditor() {
                     <TableHead>Description</TableHead>
                     {!isNC && <TableHead className="w-40">Looking</TableHead>}
                     {isNC && <TableHead className="w-48">Looking</TableHead>}
-                    <TableHead className="w-10" />
+                    <TableHead className="w-20" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
+                  {/* Quick-add row — inventory tab */}
+                  {activeTab === "inventory" && (
+                    <TableRow className="bg-muted/20 border-b-2 border-dashed border-border/70">
+                      <TableCell className="w-8 p-1" />
+                      <TableCell className="p-1 w-24">
+                        <input
+                          value={newInventory.photoNumber}
+                          onChange={(e) => setNewInventory((p) => ({ ...p, photoNumber: e.target.value }))}
+                          placeholder="Photo #"
+                          className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        />
+                      </TableCell>
+                      <TableCell className="p-1 w-16 text-center text-xs text-muted-foreground/50">auto</TableCell>
+                      {!isNC && (
+                        <TableCell className="p-1 w-40">
+                          <input
+                            value={newInventory.location}
+                            onChange={(e) => setNewInventory((p) => ({ ...p, location: e.target.value }))}
+                            placeholder="Location"
+                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                          />
+                        </TableCell>
+                      )}
+                      <TableCell className="p-1">
+                        <input
+                          value={newInventory.description}
+                          onChange={(e) => setNewInventory((p) => ({ ...p, description: e.target.value }))}
+                          onKeyDown={(e) => { if (e.key === "Enter") handleAddInventoryRow(); }}
+                          placeholder="Description"
+                          className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        />
+                      </TableCell>
+                      {!isNC && (
+                        <TableCell className="p-1 w-40">
+                          <input
+                            value={newInventory.looking}
+                            onChange={(e) => setNewInventory((p) => ({ ...p, looking: e.target.value }))}
+                            placeholder="Looking"
+                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                          />
+                        </TableCell>
+                      )}
+                      {isNC && (
+                        <TableCell className="p-1 w-48">
+                          <input
+                            value={newInventory.looking}
+                            onChange={(e) => setNewInventory((p) => ({ ...p, looking: e.target.value }))}
+                            placeholder="Looking"
+                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                          />
+                        </TableCell>
+                      )}
+                      <TableCell className="p-1 w-20 text-right">
+                        <button
+                          onClick={handleAddInventoryRow}
+                          disabled={isAddingInventory}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-primary/80 disabled:opacity-50 whitespace-nowrap px-1 py-1"
+                        >
+                          <Plus className="h-3.5 w-3.5 shrink-0" />
+                          Add Row
+                        </button>
+                      </TableCell>
+                    </TableRow>
+                  )}
                   {/* Quick-add row — defect tab only */}
                   {activeTab === "defect" && (
                     <TableRow className="bg-muted/20 border-b-2 border-dashed border-border/70">
@@ -1082,6 +1202,7 @@ export default function PhotoLogEditor() {
                         fuaLabel={fuaLabel}
                         onAutoFillPhotoNum={handleAutoFillPhotoNum}
                         onAddToGroup={handleAddToGroup}
+                        onCopyRow={handleCopyRow}
                       />
                     </SortableContext>
                   )}
