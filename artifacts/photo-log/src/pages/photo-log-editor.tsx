@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useRoute, Link } from "wouter";
 import {
   useGetPhotoLog,
@@ -43,6 +43,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { DIRECTION_OPTIONS } from "@/lib/nc-template";
+import { getTemplateEntries } from "@/lib/template-store";
 import React from "react";
 
 // ── Inline text edit ────────────────────────────────────────────────────────
@@ -236,16 +237,21 @@ function PhotoCounter({
 
 // ── Sortable table row ───────────────────────────────────────────────────────
 function SortableRow({
-  entry, logId, isNC, onAutoFillPhotoNum,
+  entry, logId, isNC, isDefect, defectCategoryOptions, onAutoFillPhotoNum,
 }: {
   entry: any;
   logId: number;
   isNC: boolean;
+  isDefect?: boolean;
+  defectCategoryOptions?: Map<string, number>;
   onAutoFillPhotoNum?: (entryId: number) => void;
 }) {
   const queryClient = useQueryClient();
   const updateEntry = useUpdatePhotoEntry();
   const deleteEntry = useDeletePhotoEntry();
+
+  const [catVal, setCatVal] = useState(entry.category || "");
+  useEffect(() => { setCatVal(entry.category || ""); }, [entry.category]);
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: entry.id });
   const style = { transform: CSS.Transform.toString(transform), transition, zIndex: isDragging ? 10 : 0, opacity: isDragging ? 0.8 : 1 };
@@ -266,6 +272,17 @@ function SortableRow({
     });
   };
 
+  const commitCategory = () => {
+    const trimmed = catVal.trim();
+    if (trimmed !== (entry.category || "")) {
+      handleUpdate("category", trimmed);
+      if (trimmed && defectCategoryOptions) {
+        const dso = defectCategoryOptions.get(trimmed);
+        if (dso != null) handleUpdate("dso", dso);
+      }
+    }
+  };
+
   return (
     <TableRow ref={setNodeRef} style={style} className={`bg-card ${isDragging ? "shadow-md border-primary/50" : ""}`}>
       <TableCell className="w-8 text-center p-1">
@@ -283,6 +300,27 @@ function SortableRow({
       <TableCell className="p-1 w-16 text-center font-mono text-xs text-muted-foreground" title="Default Sort Order — set in Settings templates">
         {entry.dso != null ? entry.dso : <span className="opacity-30">—</span>}
       </TableCell>
+      {isDefect && (
+        <TableCell className="p-1 w-40">
+          <input
+            list={`defcat-${entry.id}`}
+            value={catVal}
+            onChange={(e) => setCatVal(e.target.value)}
+            onBlur={commitCategory}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+              else if (e.key === "Escape") { setCatVal(entry.category || ""); (e.target as HTMLInputElement).blur(); }
+            }}
+            placeholder="Category…"
+            className="w-full h-7 py-1 px-2 text-sm bg-transparent border border-transparent hover:border-border focus:border-border focus:outline-none rounded"
+          />
+          <datalist id={`defcat-${entry.id}`}>
+            {defectCategoryOptions && Array.from(defectCategoryOptions.keys()).map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+        </TableCell>
+      )}
       {!isNC && (
         <TableCell className="p-1 w-40">
           <InlineEdit value={entry.location || ""} onSave={(v) => handleUpdate("location", v)} />
@@ -317,11 +355,13 @@ function SortableRow({
 
 // ── Grouped rows (all states) ─────────────────────────────────────────────────
 function GroupedRows({
-  entries, logId, isNC, onAutoFillPhotoNum, onAddToGroup,
+  entries, logId, isNC, isDefect, defectCategoryOptions, onAutoFillPhotoNum, onAddToGroup,
 }: {
   entries: any[];
   logId: number;
   isNC: boolean;
+  isDefect?: boolean;
+  defectCategoryOptions?: Map<string, number>;
   onAutoFillPhotoNum?: (entryId: number) => void;
   onAddToGroup: (category: string) => void;
 }) {
@@ -346,7 +386,9 @@ function GroupedRows({
       return next;
     });
 
-  const colSpan = isNC ? 6 : 8;
+  // NC: grip+photo+dso+desc+looking+delete=6; non-NC: +location+looking+req=3 more=9
+  // defect adds a Category column for both NC and non-NC
+  const colSpan = isNC ? (isDefect ? 7 : 6) : (isDefect ? 9 : 8);
 
   return (
     <>
@@ -395,6 +437,8 @@ function GroupedRows({
                 entry={entry}
                 logId={logId}
                 isNC={isNC}
+                isDefect={isDefect}
+                defectCategoryOptions={defectCategoryOptions}
                 onAutoFillPhotoNum={onAutoFillPhotoNum}
               />
             ))}
@@ -539,6 +583,19 @@ export default function PhotoLogEditor() {
 
   const [activeTab, setActiveTab] = useState<"inventory" | "defect">("inventory");
   const filteredEntries = entries?.filter((e) => (e.entryType ?? "inventory") === activeTab);
+
+  // Category options for defect tab — pulled from the log's template definition
+  const defectCategoryOptions = useMemo(() => {
+    const state = log?.state;
+    if (!state) return new Map<string, number>();
+    const map = new Map<string, number>();
+    for (const e of getTemplateEntries(state)) {
+      if ((e.entryType ?? "inventory") === "defect" && e.category && e.sortOrder != null) {
+        if (!map.has(e.category)) map.set(e.category, e.sortOrder);
+      }
+    }
+    return map;
+  }, [log?.state]);
 
   // PDF import state
   const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -846,6 +903,7 @@ export default function PhotoLogEditor() {
                     <TableHead className="w-8" />
                     <TableHead className="w-24">Photo #</TableHead>
                     <TableHead className="w-16 text-center" title="Default Sort Order — controls photo ordering in the Photos Working page">DSO</TableHead>
+                    {activeTab === "defect" && <TableHead className="w-40">Category</TableHead>}
                     {!isNC && <TableHead className="w-40">Location</TableHead>}
                     {!isNC && <TableHead className="w-40">Looking</TableHead>}
                     <TableHead>Description</TableHead>
@@ -875,6 +933,8 @@ export default function PhotoLogEditor() {
                         entries={filteredEntries}
                         logId={logId}
                         isNC={isNC}
+                        isDefect={activeTab === "defect"}
+                        defectCategoryOptions={defectCategoryOptions}
                         onAutoFillPhotoNum={handleAutoFillPhotoNum}
                         onAddToGroup={handleAddToGroup}
                       />

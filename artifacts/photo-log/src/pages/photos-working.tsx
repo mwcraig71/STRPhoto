@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
-import { getTemplateList } from "@/lib/template-store";
+import { getTemplateList, getTemplateEntries } from "@/lib/template-store";
 import { Link, useRoute } from "wouter";
 import {
   useListPhotoLogs,
@@ -1757,14 +1757,16 @@ function FlatEntriesTable({
   const defectCategoryDefaults = useMemo(() => {
     const map = new Map<string, number>();
     for (const log of activeLogs) {
-      for (const e of entriesByLog[log.id] ?? []) {
-        if ((e.entryType ?? "inventory") === "defect" && e.category && e.dso != null) {
-          if (!map.has(e.category)) map.set(e.category, e.dso);
+      const state = log.state;
+      if (!state) continue;
+      for (const e of getTemplateEntries(state)) {
+        if ((e.entryType ?? "inventory") === "defect" && e.category && e.sortOrder != null) {
+          if (!map.has(e.category)) map.set(e.category, e.sortOrder);
         }
       }
     }
     return map;
-  }, [activeLogs, entriesByLog]);
+  }, [activeLogs]);
 
   const fuaLabel = useMemo(() => {
     if (activeLogs.length === 0) return "FUA?";

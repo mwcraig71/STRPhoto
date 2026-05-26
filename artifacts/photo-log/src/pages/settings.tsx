@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -32,14 +32,13 @@ import { CSS } from "@dnd-kit/utilities";
 
 // ── Sortable row ──────────────────────────────────────────────────────────────
 function SortableTemplateRow({
-  row, index, onUpdate, onDelete, activeTab, defectCategoryOptions,
+  row, index, onUpdate, onDelete, activeTab,
 }: {
   row: NcTemplateEntry & { _id: string };
   index: number;
   onUpdate: (id: string, field: keyof NcTemplateEntry, value: any) => void;
   onDelete: (id: string) => void;
   activeTab: "inventory" | "defect";
-  defectCategoryOptions: Array<{ name: string; defaultDso?: number }>;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: row._id });
   const style = {
@@ -102,21 +101,7 @@ function SortableTemplateRow({
         </TableCell>
         {dsoCell}
         <TableCell className="p-1">
-          <input
-            list={`cat-list-${row._id}`}
-            value={row.category}
-            onChange={(e) => {
-              const val = e.target.value;
-              onUpdate(row._id, "category", val);
-              const opt = defectCategoryOptions.find(o => o.name === val);
-              if (opt?.defaultDso != null) onUpdate(row._id, "sortOrder", opt.defaultDso);
-            }}
-            className="h-7 w-full rounded-md border border-input bg-background px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-            placeholder="Category"
-          />
-          <datalist id={`cat-list-${row._id}`}>
-            {defectCategoryOptions.map(opt => <option key={opt.name} value={opt.name} />)}
-          </datalist>
+          <CategoryInput value={row.category} onCommit={(v) => onUpdate(row._id, "category", v)} />
         </TableCell>
         <TableCell className="p-1">
           <Input value={row.location ?? ""} onChange={(e) => onUpdate(row._id, "location", e.target.value)} className="h-7 text-sm" placeholder="Location…" />
@@ -171,7 +156,7 @@ const tagRows = (rows: NcTemplateEntry[]): TaggedRow[] =>
   rows.map((r) => ({ ...r, _id: `row-${_idCounter++}` }));
 
 // Built-in template IDs that cannot be deleted
-const BUILTIN_IDS = new Set(["NC", "TX", "TX - NSTM", "SC"]);
+const BUILTIN_IDS = new Set(["NC", "TX", "TX - NSTM"]);
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function Settings() {
@@ -232,16 +217,6 @@ export default function Settings() {
     setDirty(true);
     setSaved(false);
   }, []);
-
-  const defectCategoryOptions = useMemo(() => {
-    const seen = new Map<string, number | undefined>();
-    for (const row of rows) {
-      if ((row.entryType ?? "inventory") === "defect" && row.category) {
-        if (!seen.has(row.category)) seen.set(row.category, row.sortOrder);
-      }
-    }
-    return Array.from(seen.entries()).map(([name, defaultDso]) => ({ name, defaultDso }));
-  }, [rows]);
 
   const fuaLabel = templates.find((t) => t.id === selectedId)?.fuaLabel ?? "FUA?";
 
@@ -683,7 +658,6 @@ export default function Settings() {
                                       onUpdate={updateRow}
                                       onDelete={deleteRow}
                                       activeTab={activeTab}
-                                      defectCategoryOptions={defectCategoryOptions}
                                     />
                                   );
                                 })}
