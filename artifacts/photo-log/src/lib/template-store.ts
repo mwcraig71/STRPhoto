@@ -12,6 +12,7 @@ export interface TemplateConfig {
 
 // ── Storage keys ───────────────────────────────────────────────────────────────
 const LIST_KEY = "photo-log-templates-v2:list";
+const DISMISSED_KEY = "photo-log-templates-v2:dismissed";
 const entriesKey = (id: string) =>
   `photo-log-templates-v2:entries:${encodeURIComponent(id)}`;
 
@@ -30,14 +31,30 @@ const INITIAL_LIST: TemplateConfig[] = [
   { id: "SC", name: "SC — SCDOT" },
 ];
 
-// Categories that belong to SC defect rows — used to migrate old user templates
+// ── Dismissed builtins ────────────────────────────────────────────────────────
+// Builtins the user has explicitly deleted — _withUpgrades will not re-add them.
+function _getDismissed(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DISMISSED_KEY);
+    if (raw) return new Set(JSON.parse(raw) as string[]);
+  } catch {}
+  return new Set();
+}
+
+function _addDismissed(id: string): void {
+  const set = _getDismissed();
+  set.add(id);
+  localStorage.setItem(DISMISSED_KEY, JSON.stringify([...set]));
+}
+
+// ── Categories that belong to SC defect rows — used to migrate old templates ──
 const _SC_DEFECT_CATEGORIES = new Set(
   (BUILTIN_DEFAULTS["SC"] ?? []).map((e) => e.category).filter(Boolean)
 );
 
-// Ensure any missing builtins are appended to an existing user list.
-// Also migrates user-created templates whose entries all lack entryType and
-// whose category set matches SC defect categories (legacy manual SC templates).
+// ── Upgrade / migration pass ──────────────────────────────────────────────────
+// Appends any missing builtins (that haven't been dismissed) and migrates
+// legacy SC-like user templates to entryType: "defect".
 function _withUpgrades(list: TemplateConfig[]): TemplateConfig[] {
   // Migrate entries for non-builtin templates that match the SC defect category set
   for (const tpl of list) {
@@ -54,8 +71,9 @@ function _withUpgrades(list: TemplateConfig[]): TemplateConfig[] {
     } catch {}
   }
 
+  const dismissed = _getDismissed();
   const existingIds = new Set(list.map((t) => t.id));
-  const additions = INITIAL_LIST.filter((t) => !existingIds.has(t.id));
+  const additions = INITIAL_LIST.filter((t) => !existingIds.has(t.id) && !dismissed.has(t.id));
   if (additions.length === 0) return list;
   const upgraded = [...list, ...additions];
   _saveTemplateList(upgraded);
@@ -117,8 +135,17 @@ export function renameTemplate(id: string, name: string): void {
 }
 
 export function deleteTemplate(id: string): void {
-  const list = getTemplateList();
-  _saveTemplateList(list.filter((t) => t.id !== id));
+  // If this is a known builtin, mark it dismissed so _withUpgrades never re-adds it
+  if (BUILTIN_DEFAULTS[id] || INITIAL_LIST.some((t) => t.id === id)) {
+    _addDismissed(id);
+  }
+  // Read list directly from storage (bypassing _withUpgrades) to avoid re-adding
+  // the template we just marked as dismissed before the filter runs.
+  try {
+    const raw = localStorage.getItem(LIST_KEY);
+    const list: TemplateConfig[] = raw ? JSON.parse(raw) : [];
+    _saveTemplateList(list.filter((t) => t.id !== id));
+  } catch {}
   try { localStorage.removeItem(entriesKey(id)); } catch {}
 }
 

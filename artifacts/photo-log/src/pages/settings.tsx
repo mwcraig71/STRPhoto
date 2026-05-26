@@ -156,7 +156,7 @@ const tagRows = (rows: NcTemplateEntry[]): TaggedRow[] =>
   rows.map((r) => ({ ...r, _id: `row-${_idCounter++}` }));
 
 // Built-in template IDs that cannot be deleted
-const BUILTIN_IDS = new Set(["NC", "TX", "TX - NSTM"]);
+const BUILTIN_IDS = new Set<string>(); // all templates are deletable
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function Settings() {
