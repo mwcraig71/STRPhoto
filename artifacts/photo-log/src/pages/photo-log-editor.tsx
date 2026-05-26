@@ -609,6 +609,50 @@ export default function PhotoLogEditor() {
     return map;
   }, [log?.state]);
 
+  // All available defect categories: template-defined + any custom ones already in existing rows
+  const allDefectCategories = useMemo(() => {
+    const all = new Map(defectCategoryOptions);
+    for (const e of (entries || [])) {
+      if ((e.entryType ?? "inventory") === "defect" && e.category && !all.has(e.category)) {
+        all.set(e.category, e.dso ?? 9999);
+      }
+    }
+    return all;
+  }, [defectCategoryOptions, entries]);
+
+  // Quick-add row state for the defect tab
+  const [newDefect, setNewDefect] = useState({ fua: false, photoNumber: "", category: "", location: "", description: "", looking: "" });
+  const [isAddingDefect, setIsAddingDefect] = useState(false);
+
+  const handleAddDefectRow = () => {
+    const cat = newDefect.category.trim();
+    const maxSort = entries?.length ? Math.max(...entries.map((e) => e.sortOrder)) : 0;
+    const dso = cat ? allDefectCategories.get(cat) : undefined;
+    setIsAddingDefect(true);
+    createEntry.mutate({
+      logId,
+      data: {
+        sortOrder: maxSort + 1,
+        entryType: "defect",
+        ...(cat ? { category: cat } : {}),
+        ...(newDefect.fua ? { fua: true } : {}),
+        ...(newDefect.photoNumber ? { photoNumber: newDefect.photoNumber } : {}),
+        ...(newDefect.location ? { location: newDefect.location } : {}),
+        ...(newDefect.description ? { description: newDefect.description } : {}),
+        ...(newDefect.looking ? { looking: newDefect.looking } : {}),
+        ...(dso != null ? { dso } : {}),
+      },
+    }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
+        queryClient.invalidateQueries({ queryKey: getGetPhotoLogSummaryQueryKey(logId) });
+        setNewDefect({ fua: false, photoNumber: "", category: "", location: "", description: "", looking: "" });
+        setIsAddingDefect(false);
+      },
+      onError: () => setIsAddingDefect(false),
+    });
+  };
+
   const fuaLabel = useMemo(() => {
     const state = log?.state;
     if (!state) return "FUA?";
@@ -907,10 +951,12 @@ export default function PhotoLogEditor() {
                 );
               })}
               <div className="ml-auto pr-2">
-                <Button size="sm" variant="ghost" onClick={handleAddRow} className="h-8 gap-1">
-                  <Plus className="h-4 w-4" />
-                  Add {activeTab === "inventory" ? "Inventory" : "Defect"} Row
-                </Button>
+                {activeTab === "inventory" && (
+                  <Button size="sm" variant="ghost" onClick={handleAddRow} className="h-8 gap-1">
+                    <Plus className="h-4 w-4" />
+                    Add Inventory Row
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -932,6 +978,92 @@ export default function PhotoLogEditor() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
+                  {/* Quick-add row — defect tab only */}
+                  {activeTab === "defect" && (
+                    <TableRow className="bg-muted/20 border-b-2 border-dashed border-border/70">
+                      <TableCell className="w-8 p-1" />
+                      <TableCell className="p-1 w-24">
+                        <input
+                          value={newDefect.photoNumber}
+                          onChange={(e) => setNewDefect((p) => ({ ...p, photoNumber: e.target.value }))}
+                          placeholder="Photo #"
+                          className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        />
+                      </TableCell>
+                      <TableCell className="p-1 w-16 text-center text-xs text-muted-foreground/50">auto</TableCell>
+                      <TableCell className="p-1 w-44">
+                        <input
+                          list="new-defect-cat-list"
+                          value={newDefect.category}
+                          onChange={(e) => setNewDefect((p) => ({ ...p, category: e.target.value }))}
+                          placeholder="Category…"
+                          className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        />
+                        <datalist id="new-defect-cat-list">
+                          {Array.from(allDefectCategories.keys()).map((name) => (
+                            <option key={name} value={name} />
+                          ))}
+                        </datalist>
+                      </TableCell>
+                      <TableCell className="p-1 w-14 text-center" title={fuaLabel}>
+                        <Checkbox
+                          checked={newDefect.fua}
+                          onCheckedChange={(c) => setNewDefect((p) => ({ ...p, fua: !!c }))}
+                          className="mx-auto"
+                        />
+                      </TableCell>
+                      {!isNC && (
+                        <TableCell className="p-1 w-40">
+                          <input
+                            value={newDefect.location}
+                            onChange={(e) => setNewDefect((p) => ({ ...p, location: e.target.value }))}
+                            placeholder="Location"
+                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                          />
+                        </TableCell>
+                      )}
+                      {!isNC && (
+                        <TableCell className="p-1 w-40">
+                          <input
+                            value={newDefect.looking}
+                            onChange={(e) => setNewDefect((p) => ({ ...p, looking: e.target.value }))}
+                            placeholder="Looking"
+                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                          />
+                        </TableCell>
+                      )}
+                      <TableCell className="p-1">
+                        <input
+                          value={newDefect.description}
+                          onChange={(e) => setNewDefect((p) => ({ ...p, description: e.target.value }))}
+                          onKeyDown={(e) => { if (e.key === "Enter") handleAddDefectRow(); }}
+                          placeholder="Description"
+                          className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        />
+                      </TableCell>
+                      {isNC && (
+                        <TableCell className="p-1 w-48">
+                          <input
+                            value={newDefect.looking}
+                            onChange={(e) => setNewDefect((p) => ({ ...p, looking: e.target.value }))}
+                            placeholder="Looking"
+                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                          />
+                        </TableCell>
+                      )}
+                      {!isNC && <TableCell className="p-1 w-14" />}
+                      <TableCell className="p-1 w-10 text-right">
+                        <button
+                          onClick={handleAddDefectRow}
+                          disabled={isAddingDefect}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-primary/80 disabled:opacity-50 whitespace-nowrap px-1 py-1"
+                        >
+                          <Plus className="h-3.5 w-3.5 shrink-0" />
+                          Add Defect Row
+                        </button>
+                      </TableCell>
+                    </TableRow>
+                  )}
                   {entriesLoading ? (
                     <TableRow><TableCell colSpan={7} className="text-center py-8">Loading...</TableCell></TableRow>
                   ) : !filteredEntries || filteredEntries.length === 0 ? (
@@ -941,7 +1073,7 @@ export default function PhotoLogEditor() {
                           <p className="text-sm italic">
                             {activeTab === "inventory"
                               ? "No inventory photos yet. Add rows or create from a template."
-                              : "No defect photos recorded yet. Use \"Add Defect Row\" to document findings."}
+                              : "No defect photos recorded yet. Fill in the row above and click \"Add Defect Row\"."}
                           </p>
                         </div>
                       </TableCell>
@@ -953,7 +1085,7 @@ export default function PhotoLogEditor() {
                         logId={logId}
                         isNC={isNC}
                         isDefect={activeTab === "defect"}
-                        defectCategoryOptions={defectCategoryOptions}
+                        defectCategoryOptions={allDefectCategories}
                         fuaLabel={fuaLabel}
                         onAutoFillPhotoNum={handleAutoFillPhotoNum}
                         onAddToGroup={handleAddToGroup}
