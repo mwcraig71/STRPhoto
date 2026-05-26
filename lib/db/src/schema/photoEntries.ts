@@ -14,6 +14,7 @@ export const photoEntriesTable = pgTable("photo_entries", {
   location: text("location"),
   looking: text("looking_direction"),
   description: text("description"),
+  fua: boolean("fua"),
   isRequired: boolean("is_required"),
   photoPrefix: text("file_name_prefix"),
   photoUrl: text("photo_url"),

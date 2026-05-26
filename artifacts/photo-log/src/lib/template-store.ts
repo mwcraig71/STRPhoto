@@ -1,4 +1,4 @@
-import { NC_TEMPLATE, TX_TEMPLATE, TX_NSTM_TEMPLATE } from "./nc-template";
+import { NC_TEMPLATE, TX_TEMPLATE, TX_NSTM_TEMPLATE, SC_SCDOT_TEMPLATE } from "./nc-template";
 import type { NcTemplateEntry } from "./nc-template";
 
 export type { NcTemplateEntry };
@@ -7,6 +7,7 @@ export type { NcTemplateEntry };
 export interface TemplateConfig {
   id: string;
   name: string;
+  fuaLabel?: string;
 }
 
 // ── Storage keys ───────────────────────────────────────────────────────────────
@@ -19,19 +20,31 @@ const BUILTIN_DEFAULTS: Record<string, NcTemplateEntry[]> = {
   NC: NC_TEMPLATE,
   TX: TX_TEMPLATE,
   "TX - NSTM": TX_NSTM_TEMPLATE,
+  SC: SC_SCDOT_TEMPLATE,
 };
 
 const INITIAL_LIST: TemplateConfig[] = [
   { id: "NC", name: "NC — NCDOT Standard" },
   { id: "TX", name: "TX — Routine" },
   { id: "TX - NSTM", name: "TX-NSTM — Fracture Critical" },
+  { id: "SC", name: "SC — SCDOT" },
 ];
+
+// Ensure any missing builtins are appended to an existing user list
+function _withUpgrades(list: TemplateConfig[]): TemplateConfig[] {
+  const existingIds = new Set(list.map((t) => t.id));
+  const additions = INITIAL_LIST.filter((t) => !existingIds.has(t.id));
+  if (additions.length === 0) return list;
+  const upgraded = [...list, ...additions];
+  _saveTemplateList(upgraded);
+  return upgraded;
+}
 
 // ── Core list operations ───────────────────────────────────────────────────────
 export function getTemplateList(): TemplateConfig[] {
   try {
     const raw = localStorage.getItem(LIST_KEY);
-    if (raw) return JSON.parse(raw) as TemplateConfig[];
+    if (raw) return _withUpgrades(JSON.parse(raw) as TemplateConfig[]);
   } catch {}
   // First run: initialize with built-ins and migrate any v1 data
   _saveTemplateList(INITIAL_LIST);

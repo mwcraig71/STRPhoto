@@ -78,7 +78,7 @@ export default function Dashboard() {
     }
   };
 
-  const seedEntries = async (logId: number, entries: { category?: string | null; description?: string | null; looking?: string | null; location?: string | null; sortOrder?: number }[]) => {
+  const seedEntries = async (logId: number, entries: { category?: string | null; description?: string | null; looking?: string | null; location?: string | null; sortOrder?: number; entryType?: "inventory" | "defect"; fua?: boolean }[]) => {
     for (let i = 0; i < entries.length; i++) {
       const t = entries[i];
       await new Promise<void>((resolve, reject) => {
@@ -88,10 +88,12 @@ export default function Dashboard() {
             data: {
               sortOrder: i + 1,
               dso: t.sortOrder ?? (i + 1),
+              entryType: t.entryType ?? "inventory",
               category: t.category ?? undefined,
               description: t.description ?? undefined,
               looking: t.looking ?? undefined,
               location: t.location ?? undefined,
+              fua: t.fua ?? undefined,
             },
           },
           { onSuccess: () => resolve(), onError: reject }

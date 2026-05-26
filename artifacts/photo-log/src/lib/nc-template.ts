@@ -5,6 +5,7 @@ export interface NcTemplateEntry {
   location?: string;
   sortOrder?: number;
   entryType?: "inventory" | "defect";
+  fua?: boolean;
 }
 
 export const NC_TEMPLATE: NcTemplateEntry[] = [
@@ -127,6 +128,16 @@ export const TX_NSTM_TEMPLATE: NcTemplateEntry[] = [
   { category: "", description: "", sortOrder: 18 },
   { category: "", description: "", sortOrder: 19 },
   { category: "", description: "", sortOrder: 20 },
+];
+
+export const SC_SCDOT_TEMPLATE: NcTemplateEntry[] = [
+  { category: "Deck",          description: "", entryType: "defect", sortOrder: 10 },
+  { category: "Beams",         description: "", entryType: "defect", sortOrder: 15 },
+  { category: "Piles/Columns", description: "", entryType: "defect", sortOrder: 20 },
+  { category: "Pier Caps",     description: "", entryType: "defect", sortOrder: 23 },
+  { category: "Bearings",      description: "", entryType: "defect", sortOrder: 30 },
+  { category: "Joints",        description: "", entryType: "defect", sortOrder: 31 },
+  { category: "Railings",      description: "", entryType: "defect", sortOrder: 33 },
 ];
 
 export const DIRECTION_OPTIONS = [

@@ -540,6 +540,8 @@ components:
           type: ["string", "null"]
         description:
           type: ["string", "null"]
+        fua:
+          type: ["boolean", "null"]
         isRequired:
           type: ["boolean", "null"]
         photoPrefix:
@@ -571,6 +573,8 @@ components:
           type: string
         description:
           type: string
+        fua:
+          type: boolean
         isRequired:
           type: boolean
         photoPrefix:
@@ -598,6 +602,8 @@ components:
           type: string
         description:
           type: string
+        fua:
+          type: boolean
         isRequired:
           type: boolean
         photoPrefix:

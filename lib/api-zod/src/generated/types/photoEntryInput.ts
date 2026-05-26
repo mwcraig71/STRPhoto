@@ -16,6 +16,7 @@ export interface PhotoEntryInput {
   location?: string;
   looking?: string;
   description?: string;
+  fua?: boolean;
   isRequired?: boolean;
   photoPrefix?: string;
   photoUrl?: string;

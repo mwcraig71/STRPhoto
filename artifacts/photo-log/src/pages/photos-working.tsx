@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import { getTemplateList } from "@/lib/template-store";
 import { Link, useRoute } from "wouter";
 import {
   useListPhotoLogs,
@@ -1569,6 +1570,57 @@ function EditablePhotoNumber({ value, onSave }: { value: string | null | undefin
 
 type SortCol = "dso" | "category";
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Inline editable category cell — defect entries only, with combobox + DSO auto-fill
+// ─────────────────────────────────────────────────────────────────────────────
+function InlineCategoryCell({
+  value,
+  defectCategoryDefaults,
+  onSave,
+}: {
+  value: string | null;
+  defectCategoryDefaults: Map<string, number>;
+  onSave: (category: string, defaultDso: number | undefined) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value ?? "");
+
+  useEffect(() => { setDraft(value ?? ""); }, [value]);
+
+  if (!editing) {
+    return (
+      <button
+        onClick={(e) => { e.stopPropagation(); setEditing(true); }}
+        className="text-left w-full text-sm font-medium px-1 py-0.5 rounded hover:bg-muted/40 transition-colors min-h-[1.5rem]"
+        title="Click to change category"
+      >
+        {value || <span className="text-muted-foreground/30 font-normal">—</span>}
+      </button>
+    );
+  }
+
+  const commit = () => {
+    onSave(draft, defectCategoryDefaults.get(draft));
+    setEditing(false);
+  };
+
+  return (
+    <input
+      list="pw-defect-cats"
+      value={draft}
+      autoFocus
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") { e.preventDefault(); commit(); }
+        if (e.key === "Escape") { setDraft(value ?? ""); setEditing(false); }
+      }}
+      onClick={(e) => e.stopPropagation()}
+      className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+    />
+  );
+}
+
 function FlatEntriesTable({
   activeLogs,
   pendingAssign,
@@ -1701,6 +1753,25 @@ function FlatEntriesTable({
       { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) }); } }
     );
   }, [updateEntry, queryClient]);
+
+  const defectCategoryDefaults = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const log of activeLogs) {
+      for (const e of entriesByLog[log.id] ?? []) {
+        if ((e.entryType ?? "inventory") === "defect" && e.category && e.dso != null) {
+          if (!map.has(e.category)) map.set(e.category, e.dso);
+        }
+      }
+    }
+    return map;
+  }, [activeLogs, entriesByLog]);
+
+  const fuaLabel = useMemo(() => {
+    if (activeLogs.length === 0) return "FUA?";
+    const state = activeLogs[0].state;
+    if (!state) return "FUA?";
+    return getTemplateList().find((t) => t.id === state)?.fuaLabel ?? "FUA?";
+  }, [activeLogs]);
 
   const handleDeleteSelected = useCallback(async () => {
     if (selectedKeys.size === 0) return;
@@ -1899,6 +1970,13 @@ function FlatEntriesTable({
 
       {/* Table */}
       <div className="flex-1 overflow-auto">
+        {entryTypeFilter === "defect" && (
+          <datalist id="pw-defect-cats">
+            {Array.from(defectCategoryDefaults.keys()).map((cat) => (
+              <option key={cat} value={cat} />
+            ))}
+          </datalist>
+        )}
         <Table>
           <TableHeader className="bg-card sticky top-0 z-10 shadow-sm">
             <TableRow>
@@ -1918,6 +1996,9 @@ function FlatEntriesTable({
                 />
               </TableHead>
               <TableHead className="w-10 text-center">#</TableHead>
+              {entryTypeFilter === "defect" && (
+                <TableHead className="w-14 text-center text-xs">{fuaLabel}</TableHead>
+              )}
               <TableHead className="w-36">Photo / #</TableHead>
               <TableHead
                 className="w-16 text-center cursor-pointer select-none hover:text-foreground"
@@ -1939,13 +2020,13 @@ function FlatEntriesTable({
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={entryTypeFilter === "defect" ? 8 : 7} className="text-center py-8 text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin inline mr-2" />Loading entries…
                 </TableCell>
               </TableRow>
             ) : allEntries.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-center py-8 text-muted-foreground italic text-sm">
+                <TableCell colSpan={entryTypeFilter === "defect" ? 8 : 7} className="text-center py-8 text-muted-foreground italic text-sm">
                   {filterCategory ? `No entries matching "${filterCategory}"` : "No entries found for this structure."}
                 </TableCell>
               </TableRow>
@@ -1975,6 +2056,21 @@ function FlatEntriesTable({
                       />
                     </TableCell>
                     <TableCell className="p-2 text-center font-mono text-xs text-muted-foreground/60 w-10">{idx + 1}</TableCell>
+                    {entryTypeFilter === "defect" && (
+                      <TableCell className="p-2 w-14 text-center" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={!!entry.fua}
+                          onChange={(e) => {
+                            updateEntry.mutate(
+                              { logId: entry._log.id, id: entry.id, data: { fua: e.target.checked } },
+                              { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) }) }
+                            );
+                          }}
+                          className="h-4 w-4 rounded accent-primary cursor-pointer"
+                        />
+                      </TableCell>
+                    )}
                     <TableCell className="p-2 w-36">
                       <div className="flex items-center gap-2">
                         <PhotoCell entry={entry} logId={entry._log.id} />
@@ -1987,7 +2083,24 @@ function FlatEntriesTable({
                     <TableCell className="p-2 text-center font-mono text-sm text-muted-foreground">
                       {entry.dso != null ? entry.dso : <span className="text-muted-foreground/30">—</span>}
                     </TableCell>
-                    <TableCell className="p-2 text-sm font-medium">{entry.category || ""}</TableCell>
+                    <TableCell className="p-2 text-sm font-medium">
+                      {entryTypeFilter === "defect" ? (
+                        <InlineCategoryCell
+                          value={entry.category}
+                          defectCategoryDefaults={defectCategoryDefaults}
+                          onSave={(cat, dso) => {
+                            const data: any = { category: cat || undefined };
+                            if (dso != null) data.dso = dso;
+                            updateEntry.mutate(
+                              { logId: entry._log.id, id: entry.id, data },
+                              { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) }) }
+                            );
+                          }}
+                        />
+                      ) : (
+                        entry.category || ""
+                      )}
+                    </TableCell>
                     <TableCell className="p-2">
                       <EditableDescription
                         entry={entry}

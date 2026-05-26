@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -32,15 +32,14 @@ import { CSS } from "@dnd-kit/utilities";
 
 // ── Sortable row ──────────────────────────────────────────────────────────────
 function SortableTemplateRow({
-  row,
-  index,
-  onUpdate,
-  onDelete,
+  row, index, onUpdate, onDelete, activeTab, defectCategoryOptions,
 }: {
   row: NcTemplateEntry & { _id: string };
   index: number;
   onUpdate: (id: string, field: keyof NcTemplateEntry, value: any) => void;
   onDelete: (id: string) => void;
+  activeTab: "inventory" | "defect";
+  defectCategoryOptions: Array<{ name: string; defaultDso?: number }>;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: row._id });
   const style = {
@@ -50,70 +49,104 @@ function SortableTemplateRow({
     zIndex: isDragging ? 10 : undefined,
   };
 
+  const dragCell = (
+    <TableCell className="w-8 p-0 pl-1">
+      <button {...attributes} {...listeners}
+        className="cursor-grab active:cursor-grabbing text-muted-foreground/40 hover:text-muted-foreground p-1.5 touch-none"
+        tabIndex={-1}
+      >
+        <GripVertical className="h-4 w-4" />
+      </button>
+    </TableCell>
+  );
+
+  const numCell = (
+    <TableCell className="pl-1 text-center text-xs text-muted-foreground w-8">{index + 1}</TableCell>
+  );
+
+  const dsoCell = (
+    <TableCell className="p-1 w-20">
+      <Input
+        type="number" min={1}
+        value={row.sortOrder ?? ""}
+        onChange={(e) => onUpdate(row._id, "sortOrder", e.target.value === "" ? undefined : (parseInt(e.target.value, 10) || undefined))}
+        className="h-7 text-sm text-center font-mono w-full"
+        placeholder="—"
+      />
+    </TableCell>
+  );
+
+  const deleteCell = (
+    <TableCell className="pr-3 w-10">
+      <button onClick={() => onDelete(row._id)}
+        className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1 rounded"
+        title="Delete row"
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </button>
+    </TableCell>
+  );
+
+  if (activeTab === "defect") {
+    return (
+      <TableRow ref={setNodeRef} style={style} className="group">
+        {dragCell}
+        {numCell}
+        <TableCell className="p-1 w-12 text-center">
+          <input
+            type="checkbox"
+            checked={!!row.fua}
+            onChange={(e) => onUpdate(row._id, "fua", e.target.checked)}
+            className="h-4 w-4 rounded accent-primary cursor-pointer"
+          />
+        </TableCell>
+        {dsoCell}
+        <TableCell className="p-1">
+          <input
+            list={`cat-list-${row._id}`}
+            value={row.category}
+            onChange={(e) => {
+              const val = e.target.value;
+              onUpdate(row._id, "category", val);
+              const opt = defectCategoryOptions.find(o => o.name === val);
+              if (opt?.defaultDso != null) onUpdate(row._id, "sortOrder", opt.defaultDso);
+            }}
+            className="h-7 w-full rounded-md border border-input bg-background px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+            placeholder="Category"
+          />
+          <datalist id={`cat-list-${row._id}`}>
+            {defectCategoryOptions.map(opt => <option key={opt.name} value={opt.name} />)}
+          </datalist>
+        </TableCell>
+        <TableCell className="p-1">
+          <Input value={row.location ?? ""} onChange={(e) => onUpdate(row._id, "location", e.target.value)} className="h-7 text-sm" placeholder="Location…" />
+        </TableCell>
+        <TableCell className="p-1">
+          <Input value={row.description} onChange={(e) => onUpdate(row._id, "description", e.target.value)} className="h-7 text-sm" placeholder="Description" />
+        </TableCell>
+        {deleteCell}
+      </TableRow>
+    );
+  }
+
   return (
     <TableRow ref={setNodeRef} style={style} className="group">
-      <TableCell className="w-8 p-0 pl-1">
-        <button
-          {...attributes}
-          {...listeners}
-          className="cursor-grab active:cursor-grabbing text-muted-foreground/40 hover:text-muted-foreground p-1.5 touch-none"
-          tabIndex={-1}
-        >
-          <GripVertical className="h-4 w-4" />
-        </button>
-      </TableCell>
-      <TableCell className="pl-1 text-center text-xs text-muted-foreground w-8">
-        {index + 1}
-      </TableCell>
-      <TableCell className="p-1 w-16">
-        <Input
-          type="number"
-          min={1}
-          value={row.sortOrder ?? ""}
-          onChange={(e) => onUpdate(row._id, "sortOrder", e.target.value === "" ? undefined : (parseInt(e.target.value, 10) || undefined))}
-          className="h-7 text-sm text-center font-mono"
-          placeholder="—"
-        />
+      {dragCell}
+      {numCell}
+      {dsoCell}
+      <TableCell className="p-1">
+        <CategoryInput value={row.category} onCommit={(v) => onUpdate(row._id, "category", v)} />
       </TableCell>
       <TableCell className="p-1">
-        <CategoryInput
-          value={row.category}
-          onCommit={(v) => onUpdate(row._id, "category", v)}
-        />
+        <Input value={row.description} onChange={(e) => onUpdate(row._id, "description", e.target.value)} className="h-7 text-sm" placeholder="Description" />
       </TableCell>
       <TableCell className="p-1">
-        <Input
-          value={row.description}
-          onChange={(e) => onUpdate(row._id, "description", e.target.value)}
-          className="h-7 text-sm"
-          placeholder="Description"
-        />
+        <Input value={row.looking ?? ""} onChange={(e) => onUpdate(row._id, "looking", e.target.value)} className="h-7 text-sm" placeholder="Looking…" />
       </TableCell>
       <TableCell className="p-1">
-        <Input
-          value={row.looking ?? ""}
-          onChange={(e) => onUpdate(row._id, "looking", e.target.value)}
-          className="h-7 text-sm"
-          placeholder="Looking…"
-        />
+        <Input value={row.location ?? ""} onChange={(e) => onUpdate(row._id, "location", e.target.value)} className="h-7 text-sm" placeholder="Location…" />
       </TableCell>
-      <TableCell className="p-1">
-        <Input
-          value={row.location ?? ""}
-          onChange={(e) => onUpdate(row._id, "location", e.target.value)}
-          className="h-7 text-sm"
-          placeholder="Location…"
-        />
-      </TableCell>
-      <TableCell className="pr-3 w-10">
-        <button
-          onClick={() => onDelete(row._id)}
-          className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1 rounded"
-          title="Delete row"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
-      </TableCell>
+      {deleteCell}
     </TableRow>
   );
 }
@@ -138,7 +171,7 @@ const tagRows = (rows: NcTemplateEntry[]): TaggedRow[] =>
   rows.map((r) => ({ ...r, _id: `row-${_idCounter++}` }));
 
 // Built-in template IDs that cannot be deleted
-const BUILTIN_IDS = new Set(["NC", "TX", "TX - NSTM"]);
+const BUILTIN_IDS = new Set(["NC", "TX", "TX - NSTM", "SC"]);
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function Settings() {
@@ -149,6 +182,10 @@ export default function Settings() {
   const [saved, setSaved] = useState(false);
   const [activeTab, setActiveTab] = useState<"inventory" | "defect">("inventory");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+
+  // FUA label editing state
+  const [fuaLabelEditing, setFuaLabelEditing] = useState(false);
+  const [fuaLabelDraft, setFuaLabelDraft] = useState("");
 
   // Rename state
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -195,6 +232,26 @@ export default function Settings() {
     setDirty(true);
     setSaved(false);
   }, []);
+
+  const defectCategoryOptions = useMemo(() => {
+    const seen = new Map<string, number | undefined>();
+    for (const row of rows) {
+      if ((row.entryType ?? "inventory") === "defect" && row.category) {
+        if (!seen.has(row.category)) seen.set(row.category, row.sortOrder);
+      }
+    }
+    return Array.from(seen.entries()).map(([name, defaultDso]) => ({ name, defaultDso }));
+  }, [rows]);
+
+  const fuaLabel = templates.find((t) => t.id === selectedId)?.fuaLabel ?? "FUA?";
+
+  const commitFuaLabel = () => {
+    const label = fuaLabelDraft.trim() || "FUA?";
+    const updated = templates.map((t) => t.id === selectedId ? { ...t, fuaLabel: label } : t);
+    setTemplates(updated);
+    saveTemplateList(updated);
+    setFuaLabelEditing(false);
+  };
 
   const deleteRow = useCallback((id: string) => {
     setRows((prev) => prev.filter((r) => r._id !== id));
@@ -492,11 +549,46 @@ export default function Settings() {
                     <TableRow>
                       <TableHead className="w-8" />
                       <TableHead className="w-8 text-center text-xs">#</TableHead>
-                      <TableHead className="w-16 text-center">DSO</TableHead>
-                      <TableHead className="w-44">Category</TableHead>
-                      <TableHead>Description</TableHead>
-                      <TableHead className="w-40">Looking</TableHead>
-                      <TableHead className="w-40">Location</TableHead>
+                      {activeTab === "defect" ? (
+                        <>
+                          <TableHead className="w-12 text-center text-xs group/fua">
+                            {fuaLabelEditing ? (
+                              <input
+                                value={fuaLabelDraft}
+                                autoFocus
+                                onChange={(e) => setFuaLabelDraft(e.target.value)}
+                                onBlur={commitFuaLabel}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") commitFuaLabel();
+                                  if (e.key === "Escape") setFuaLabelEditing(false);
+                                }}
+                                className="w-full text-xs text-center bg-transparent border-b border-primary outline-none font-medium"
+                              />
+                            ) : (
+                              <button
+                                onClick={() => { setFuaLabelEditing(true); setFuaLabelDraft(fuaLabel); }}
+                                className="flex items-center gap-1 mx-auto text-xs font-medium hover:text-foreground transition-colors"
+                                title="Click to rename this column"
+                              >
+                                {fuaLabel}
+                                <Pencil className="h-2.5 w-2.5 opacity-0 group-hover/fua:opacity-60" />
+                              </button>
+                            )}
+                          </TableHead>
+                          <TableHead className="w-20 text-center">DSO</TableHead>
+                          <TableHead>Category</TableHead>
+                          <TableHead className="w-40">Location</TableHead>
+                          <TableHead>Description</TableHead>
+                        </>
+                      ) : (
+                        <>
+                          <TableHead className="w-20 text-center">DSO</TableHead>
+                          <TableHead className="w-44">Category</TableHead>
+                          <TableHead>Description</TableHead>
+                          <TableHead className="w-40">Looking</TableHead>
+                          <TableHead className="w-40">Location</TableHead>
+                        </>
+                      )}
                       <TableHead className="w-10" />
                     </TableRow>
                   </TableHeader>
@@ -590,6 +682,8 @@ export default function Settings() {
                                       index={idx}
                                       onUpdate={updateRow}
                                       onDelete={deleteRow}
+                                      activeTab={activeTab}
+                                      defectCategoryOptions={defectCategoryOptions}
                                     />
                                   );
                                 })}

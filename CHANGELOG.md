@@ -8,6 +8,25 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-26
+
+### Added
+- **SC — SCDOT builtin template** — new built-in template with 7 defect rows (Deck/10, Beams/15, Piles·Columns/20, Pier Caps/23, Bearings/30, Joints/31, Railings/33). Automatically added to existing users' template lists on next app load via `_withUpgrades` migration in `template-store.ts`.
+- **`fua` boolean column** — added to `photo_entries` DB table, Drizzle schema, and OpenAPI spec (`PhotoEntry`, `PhotoEntryInput`, `PhotoEntryUpdate`).
+- **FUA? checkbox — Settings page (Defect Photos tab)** — each defect template row now has a FUA? checkbox. The column label is click-to-rename (stored as `fuaLabel` in `TemplateConfig`) with an inline edit and pencil hint on hover.
+- **FUA? checkbox — Photos Working page (Defects tab)** — when the Defects filter is active a FUA? column appears with an inline checkbox that saves immediately to the DB. Column header shows the template-configured label.
+- **Category combobox — Settings page defect rows** — the Category field on defect rows uses a native `<datalist>` combobox; selecting a known category auto-fills the DSO field.
+- **Inline category combobox — Photos Working Defects tab** — clicking a category cell in defect-filtered view opens a combobox; selecting a known category auto-saves the DSO along with the category.
+- **Defect column order** — Settings defect tab now shows: `# | FUA? | DSO | Category | Location | Description`. Photos Working table when in Defects tab follows the same left-to-right order.
+- **Wider DSO input** — DSO input in the Settings template editor widened from `w-16` (64 px) to `w-20` (80 px) to comfortably fit 3-digit values.
+
+### Changed
+- `seedEntries` in `dashboard.tsx` now forwards `entryType` and `fua` from template entries to the API, so newly-created logs correctly mark rows as "inventory" vs "defect".
+- `TemplateConfig` interface now includes optional `fuaLabel?: string` field.
+- `NcTemplateEntry` interface now includes optional `fua?: boolean` field.
+
+---
+
 ## 2026-05-25 (continued, 2)
 
 ### Fixed

@@ -25,6 +25,8 @@ export interface PhotoEntry {
   /** @nullable */
   description?: string | null;
   /** @nullable */
+  fua?: boolean | null;
+  /** @nullable */
   isRequired?: boolean | null;
   /** @nullable */
   photoPrefix?: string | null;
