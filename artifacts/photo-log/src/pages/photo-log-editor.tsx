@@ -286,6 +286,15 @@ function SortableRow({
 
   return (
     <TableRow ref={setNodeRef} style={style} className={`bg-card ${isDragging ? "shadow-md border-primary/50" : ""}`}>
+      {isDefect && (
+        <TableCell className="p-1 w-14 text-center" title={fuaLabel ?? "FUA?"}>
+          <Checkbox
+            checked={!!entry.fua}
+            onCheckedChange={(c) => handleUpdate("fua", !!c)}
+            className="mx-auto"
+          />
+        </TableCell>
+      )}
       <TableCell className="w-8 text-center p-1">
         <button {...attributes} {...listeners} className="text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing p-1">
           <GripVertical className="h-4 w-4" />
@@ -322,18 +331,17 @@ function SortableRow({
           </datalist>
         </TableCell>
       )}
-      {isDefect && (
-        <TableCell className="p-1 w-14 text-center" title={fuaLabel ?? "FUA?"}>
-          <Checkbox
-            checked={!!entry.fua}
-            onCheckedChange={(c) => handleUpdate("fua", !!c)}
-            className="mx-auto"
-          />
-        </TableCell>
-      )}
       {!isNC && (
         <TableCell className="p-1 w-40">
           <InlineEdit value={entry.location || ""} onSave={(v) => handleUpdate("location", v)} />
+        </TableCell>
+      )}
+      <TableCell className="p-1">
+        <InlineEdit value={entry.description || ""} onSave={(v) => handleUpdate("description", v)} />
+      </TableCell>
+      {!isNC && !isDefect && (
+        <TableCell className="p-1 w-14 text-center">
+          <Checkbox checked={!!entry.isRequired} onCheckedChange={(c) => handleUpdate("isRequired", !!c)} />
         </TableCell>
       )}
       {!isNC && (
@@ -341,17 +349,9 @@ function SortableRow({
           <InlineEdit value={entry.looking || ""} onSave={(v) => handleUpdate("looking", v)} />
         </TableCell>
       )}
-      <TableCell className="p-1">
-        <InlineEdit value={entry.description || ""} onSave={(v) => handleUpdate("description", v)} />
-      </TableCell>
       {isNC && (
         <TableCell className="p-1 w-48 text-xs text-muted-foreground">
           {entry.looking || ""}
-        </TableCell>
-      )}
-      {!isNC && (
-        <TableCell className="p-1 w-14 text-center">
-          <Checkbox checked={!!entry.isRequired} onCheckedChange={(c) => handleUpdate("isRequired", !!c)} />
         </TableCell>
       )}
       <TableCell className="p-1 w-10 text-right">
@@ -398,8 +398,8 @@ function GroupedRows({
     });
 
   // inventory: NC=6, non-NC=8
-  // defect adds Category + FUA columns: NC=8, non-NC=10
-  const colSpan = isNC ? (isDefect ? 8 : 6) : (isDefect ? 10 : 8);
+  // defect: FUA? moves left, Looking moves after Description, no Req → NC=8, non-NC=9
+  const colSpan = isNC ? (isDefect ? 8 : 6) : (isDefect ? 9 : 8);
 
   return (
     <>
@@ -964,16 +964,16 @@ export default function PhotoLogEditor() {
               <Table>
                 <TableHeader className="bg-card sticky top-0 z-10 shadow-sm">
                   <TableRow>
+                    {activeTab === "defect" && <TableHead className="w-14 text-center">{fuaLabel}</TableHead>}
                     <TableHead className="w-8" />
                     <TableHead className="w-24">Photo #</TableHead>
                     <TableHead className="w-16 text-center" title="Default Sort Order — controls photo ordering in the Photos Working page">DSO</TableHead>
                     {activeTab === "defect" && <TableHead className="w-44">Category</TableHead>}
-                    {activeTab === "defect" && <TableHead className="w-14 text-center">{fuaLabel}</TableHead>}
                     {!isNC && <TableHead className="w-40">Location</TableHead>}
-                    {!isNC && <TableHead className="w-40">Looking</TableHead>}
                     <TableHead>Description</TableHead>
+                    {!isNC && activeTab !== "defect" && <TableHead className="w-14 text-center">{isTxNstm ? "FPD" : "Req"}</TableHead>}
+                    {!isNC && <TableHead className="w-40">Looking</TableHead>}
                     {isNC && <TableHead className="w-48">Looking</TableHead>}
-                    {!isNC && <TableHead className="w-14 text-center">{isTxNstm ? "FPD" : "Req"}</TableHead>}
                     <TableHead className="w-10" />
                   </TableRow>
                 </TableHeader>
@@ -981,6 +981,13 @@ export default function PhotoLogEditor() {
                   {/* Quick-add row — defect tab only */}
                   {activeTab === "defect" && (
                     <TableRow className="bg-muted/20 border-b-2 border-dashed border-border/70">
+                      <TableCell className="p-1 w-14 text-center" title={fuaLabel}>
+                        <Checkbox
+                          checked={newDefect.fua}
+                          onCheckedChange={(c) => setNewDefect((p) => ({ ...p, fua: !!c }))}
+                          className="mx-auto"
+                        />
+                      </TableCell>
                       <TableCell className="w-8 p-1" />
                       <TableCell className="p-1 w-24">
                         <input
@@ -1005,29 +1012,12 @@ export default function PhotoLogEditor() {
                           ))}
                         </datalist>
                       </TableCell>
-                      <TableCell className="p-1 w-14 text-center" title={fuaLabel}>
-                        <Checkbox
-                          checked={newDefect.fua}
-                          onCheckedChange={(c) => setNewDefect((p) => ({ ...p, fua: !!c }))}
-                          className="mx-auto"
-                        />
-                      </TableCell>
                       {!isNC && (
                         <TableCell className="p-1 w-40">
                           <input
                             value={newDefect.location}
                             onChange={(e) => setNewDefect((p) => ({ ...p, location: e.target.value }))}
                             placeholder="Location"
-                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                          />
-                        </TableCell>
-                      )}
-                      {!isNC && (
-                        <TableCell className="p-1 w-40">
-                          <input
-                            value={newDefect.looking}
-                            onChange={(e) => setNewDefect((p) => ({ ...p, looking: e.target.value }))}
-                            placeholder="Looking"
                             className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                           />
                         </TableCell>
@@ -1041,6 +1031,16 @@ export default function PhotoLogEditor() {
                           className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                         />
                       </TableCell>
+                      {!isNC && (
+                        <TableCell className="p-1 w-40">
+                          <input
+                            value={newDefect.looking}
+                            onChange={(e) => setNewDefect((p) => ({ ...p, looking: e.target.value }))}
+                            placeholder="Looking"
+                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                          />
+                        </TableCell>
+                      )}
                       {isNC && (
                         <TableCell className="p-1 w-48">
                           <input
@@ -1051,7 +1051,6 @@ export default function PhotoLogEditor() {
                           />
                         </TableCell>
                       )}
-                      {!isNC && <TableCell className="p-1 w-14" />}
                       <TableCell className="p-1 w-10 text-right">
                         <button
                           onClick={handleAddDefectRow}
