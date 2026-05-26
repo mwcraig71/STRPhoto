@@ -8,6 +8,16 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-26 (patch 2)
+
+### Fixed
+- **SC template entry migration** — user-created SC templates whose entries all lacked `entryType` and whose categories exactly match the SC defect set (Deck, Beams, Piles/Columns, Pier Caps, Bearings, Joints, Railings) are now automatically migrated to `entryType: "defect"` on next app load via `_withUpgrades` in `template-store.ts`. Fixes all-inventory seeding for manually-created SC logs.
+- **FUA? column — Photo Log Editor Defect Photos tab** — the Defect Photos tab in `/logs/:id` now shows a FUA? column header (labelled with the template's configured `fuaLabel`) and a checkbox cell per row, consistent with Settings and Photos Working pages.
+- **Category input now visible** — the category combobox in the Defect Photos tab of the Photo Log Editor now renders with a visible rounded border (`border-input bg-background`) instead of the previous transparent/borderless style that made it look hidden.
+- **ColSpan corrected** — group-header rows in the Photo Log Editor now span the correct number of columns after adding Category + FUA to the defect tab (NC defect: 8, non-NC defect: 10).
+
+---
+
 ## 2026-05-26
 
 ### Added

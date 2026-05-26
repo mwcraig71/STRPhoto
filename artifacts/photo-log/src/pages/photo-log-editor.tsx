@@ -43,7 +43,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { DIRECTION_OPTIONS } from "@/lib/nc-template";
-import { getTemplateEntries } from "@/lib/template-store";
+import { getTemplateEntries, getTemplateList } from "@/lib/template-store";
 import React from "react";
 
 // ── Inline text edit ────────────────────────────────────────────────────────
@@ -237,13 +237,14 @@ function PhotoCounter({
 
 // ── Sortable table row ───────────────────────────────────────────────────────
 function SortableRow({
-  entry, logId, isNC, isDefect, defectCategoryOptions, onAutoFillPhotoNum,
+  entry, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, onAutoFillPhotoNum,
 }: {
   entry: any;
   logId: number;
   isNC: boolean;
   isDefect?: boolean;
   defectCategoryOptions?: Map<string, number>;
+  fuaLabel?: string;
   onAutoFillPhotoNum?: (entryId: number) => void;
 }) {
   const queryClient = useQueryClient();
@@ -301,7 +302,7 @@ function SortableRow({
         {entry.dso != null ? entry.dso : <span className="opacity-30">—</span>}
       </TableCell>
       {isDefect && (
-        <TableCell className="p-1 w-40">
+        <TableCell className="p-1 w-44">
           <input
             list={`defcat-${entry.id}`}
             value={catVal}
@@ -311,14 +312,23 @@ function SortableRow({
               if (e.key === "Enter") (e.target as HTMLInputElement).blur();
               else if (e.key === "Escape") { setCatVal(entry.category || ""); (e.target as HTMLInputElement).blur(); }
             }}
-            placeholder="Category…"
-            className="w-full h-7 py-1 px-2 text-sm bg-transparent border border-transparent hover:border-border focus:border-border focus:outline-none rounded"
+            placeholder="Select category…"
+            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
           <datalist id={`defcat-${entry.id}`}>
             {defectCategoryOptions && Array.from(defectCategoryOptions.keys()).map((name) => (
               <option key={name} value={name} />
             ))}
           </datalist>
+        </TableCell>
+      )}
+      {isDefect && (
+        <TableCell className="p-1 w-14 text-center" title={fuaLabel ?? "FUA?"}>
+          <Checkbox
+            checked={!!entry.fua}
+            onCheckedChange={(c) => handleUpdate("fua", !!c)}
+            className="mx-auto"
+          />
         </TableCell>
       )}
       {!isNC && (
@@ -355,13 +365,14 @@ function SortableRow({
 
 // ── Grouped rows (all states) ─────────────────────────────────────────────────
 function GroupedRows({
-  entries, logId, isNC, isDefect, defectCategoryOptions, onAutoFillPhotoNum, onAddToGroup,
+  entries, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, onAutoFillPhotoNum, onAddToGroup,
 }: {
   entries: any[];
   logId: number;
   isNC: boolean;
   isDefect?: boolean;
   defectCategoryOptions?: Map<string, number>;
+  fuaLabel?: string;
   onAutoFillPhotoNum?: (entryId: number) => void;
   onAddToGroup: (category: string) => void;
 }) {
@@ -386,9 +397,9 @@ function GroupedRows({
       return next;
     });
 
-  // NC: grip+photo+dso+desc+looking+delete=6; non-NC: +location+looking+req=3 more=9
-  // defect adds a Category column for both NC and non-NC
-  const colSpan = isNC ? (isDefect ? 7 : 6) : (isDefect ? 9 : 8);
+  // inventory: NC=6, non-NC=8
+  // defect adds Category + FUA columns: NC=8, non-NC=10
+  const colSpan = isNC ? (isDefect ? 8 : 6) : (isDefect ? 10 : 8);
 
   return (
     <>
@@ -439,6 +450,7 @@ function GroupedRows({
                 isNC={isNC}
                 isDefect={isDefect}
                 defectCategoryOptions={defectCategoryOptions}
+                fuaLabel={fuaLabel}
                 onAutoFillPhotoNum={onAutoFillPhotoNum}
               />
             ))}
@@ -584,7 +596,7 @@ export default function PhotoLogEditor() {
   const [activeTab, setActiveTab] = useState<"inventory" | "defect">("inventory");
   const filteredEntries = entries?.filter((e) => (e.entryType ?? "inventory") === activeTab);
 
-  // Category options for defect tab — pulled from the log's template definition
+  // Category options and FUA label for defect tab — pulled from the log's template definition
   const defectCategoryOptions = useMemo(() => {
     const state = log?.state;
     if (!state) return new Map<string, number>();
@@ -595,6 +607,12 @@ export default function PhotoLogEditor() {
       }
     }
     return map;
+  }, [log?.state]);
+
+  const fuaLabel = useMemo(() => {
+    const state = log?.state;
+    if (!state) return "FUA?";
+    return getTemplateList().find((t) => t.id === state)?.fuaLabel ?? "FUA?";
   }, [log?.state]);
 
   // PDF import state
@@ -903,7 +921,8 @@ export default function PhotoLogEditor() {
                     <TableHead className="w-8" />
                     <TableHead className="w-24">Photo #</TableHead>
                     <TableHead className="w-16 text-center" title="Default Sort Order — controls photo ordering in the Photos Working page">DSO</TableHead>
-                    {activeTab === "defect" && <TableHead className="w-40">Category</TableHead>}
+                    {activeTab === "defect" && <TableHead className="w-44">Category</TableHead>}
+                    {activeTab === "defect" && <TableHead className="w-14 text-center">{fuaLabel}</TableHead>}
                     {!isNC && <TableHead className="w-40">Location</TableHead>}
                     {!isNC && <TableHead className="w-40">Looking</TableHead>}
                     <TableHead>Description</TableHead>
@@ -935,6 +954,7 @@ export default function PhotoLogEditor() {
                         isNC={isNC}
                         isDefect={activeTab === "defect"}
                         defectCategoryOptions={defectCategoryOptions}
+                        fuaLabel={fuaLabel}
                         onAutoFillPhotoNum={handleAutoFillPhotoNum}
                         onAddToGroup={handleAddToGroup}
                       />

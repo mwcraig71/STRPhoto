@@ -30,8 +30,30 @@ const INITIAL_LIST: TemplateConfig[] = [
   { id: "SC", name: "SC — SCDOT" },
 ];
 
-// Ensure any missing builtins are appended to an existing user list
+// Categories that belong to SC defect rows — used to migrate old user templates
+const _SC_DEFECT_CATEGORIES = new Set(
+  (BUILTIN_DEFAULTS["SC"] ?? []).map((e) => e.category).filter(Boolean)
+);
+
+// Ensure any missing builtins are appended to an existing user list.
+// Also migrates user-created templates whose entries all lack entryType and
+// whose category set matches SC defect categories (legacy manual SC templates).
 function _withUpgrades(list: TemplateConfig[]): TemplateConfig[] {
+  // Migrate entries for non-builtin templates that match the SC defect category set
+  for (const tpl of list) {
+    if (BUILTIN_DEFAULTS[tpl.id]) continue; // skip builtins
+    try {
+      const raw = localStorage.getItem(entriesKey(tpl.id));
+      if (!raw) continue;
+      const entries: NcTemplateEntry[] = JSON.parse(raw);
+      const allLackType = entries.length > 0 && entries.every((e) => !e.entryType);
+      const allMatchSC = entries.every((e) => e.category && _SC_DEFECT_CATEGORIES.has(e.category));
+      if (allLackType && allMatchSC) {
+        saveTemplateEntries(tpl.id, entries.map((e) => ({ ...e, entryType: "defect" as const })));
+      }
+    } catch {}
+  }
+
   const existingIds = new Set(list.map((t) => t.id));
   const additions = INITIAL_LIST.filter((t) => !existingIds.has(t.id));
   if (additions.length === 0) return list;
