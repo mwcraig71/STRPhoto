@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { format } from "date-fns";
 import { getTemplateList, getTemplateEntries } from "@/lib/template-store";
 import type { TemplateConfig } from "@/lib/template-store";
-import { Trash2 } from "lucide-react";
+import { Trash2, Plus } from "lucide-react";
 import AppNav from "@/components/app-nav";
 
 function deriveStateFromTemplateName(name: string): string {
@@ -134,13 +134,17 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <AppNav actions={
-        <Button onClick={handleOpenModal} data-testid="button-create-log">
-          Create New Log
-        </Button>
-      } />
+      <AppNav />
 
-      <main className="flex-1 p-6 max-w-5xl mx-auto w-full">
+      <main className="flex-1 p-4 sm:p-6 max-w-5xl mx-auto w-full">
+        <Button
+          onClick={handleOpenModal}
+          className="w-full mb-3 gap-2 h-11"
+          data-testid="button-create-log"
+        >
+          <Plus className="h-4 w-4" />
+          New Log
+        </Button>
       <Card>
         <CardContent className="p-0">
           <Table>
