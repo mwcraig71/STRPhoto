@@ -405,6 +405,9 @@ export const ListTemplatesResponseItem = zod.object({
     .optional(),
   isBuiltin: zod.boolean(),
   sortOrder: zod.number(),
+  version: zod
+    .number()
+    .describe("Incremented each time the template or its entries are saved"),
   entries: zod.array(
     zod.object({
       id: zod.number(),
@@ -470,6 +473,9 @@ export const UpdateTemplateResponse = zod.object({
     .optional(),
   isBuiltin: zod.boolean(),
   sortOrder: zod.number(),
+  version: zod
+    .number()
+    .describe("Incremented each time the template or its entries are saved"),
   entries: zod.array(
     zod.object({
       id: zod.number(),
@@ -531,6 +537,9 @@ export const ReplaceTemplateEntriesResponse = zod.object({
     .optional(),
   isBuiltin: zod.boolean(),
   sortOrder: zod.number(),
+  version: zod
+    .number()
+    .describe("Incremented each time the template or its entries are saved"),
   entries: zod.array(
     zod.object({
       id: zod.number(),

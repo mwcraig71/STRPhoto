@@ -16,5 +16,7 @@ export interface Template {
   hiddenColumns?: ColumnVisibility;
   isBuiltin: boolean;
   sortOrder: number;
+  /** Incremented each time the template or its entries are saved */
+  version: number;
   entries: TemplateEntry[];
 }

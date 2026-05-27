@@ -8,6 +8,22 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-27 (patch 12)
+
+### Fixed — Templates now sync immediately across all devices
+
+Previously, React Query cached templates for 5 minutes (`staleTime: 5min`). This meant after saving changes on one device, the other device could show stale data for up to 5 minutes — including stale template names. `staleTime` is now `0`, so every window focus and page navigation triggers a fresh fetch from the server. Any device sees changes within seconds of another device saving.
+
+### Added — Template version counter
+
+Each template now has a version number (starting at `v1`) that increments every time the template is saved — either a name/settings change or an entry list save. The version is visible:
+- On each template tab button (e.g. `NC — NCDOT v3`)
+- In the info bar below the tabs (e.g. `NC — NCDOT · 67 rows · v3`)
+
+If both devices show the same version number, they are on the same copy of the template. If they differ, the higher number is the current version.
+
+---
+
 ## 2026-05-27 (patch 11)
 
 ### Fixed — Device Camera photo upload error

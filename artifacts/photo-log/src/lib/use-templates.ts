@@ -13,8 +13,9 @@ export type { Template };
 export function useTemplates() {
   const query = useListTemplates({
     query: {
-      staleTime: 1000 * 60 * 5,
-      gcTime: 1000 * 60 * 60 * 24,
+      staleTime: 0,
+      gcTime: 1000 * 60 * 60,
+      refetchOnWindowFocus: true,
     },
   });
 

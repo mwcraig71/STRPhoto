@@ -353,6 +353,7 @@ router.put("/templates/:id", async (req, res) => {
 
   const updates: Partial<typeof photoLogTemplatesTable.$inferInsert> = {
     updatedAt: new Date(),
+    version: existing.version + 1,
   };
   if (parsed.data.name !== undefined) updates.name = parsed.data.name;
   if (parsed.data.fuaLabel !== undefined) updates.fuaLabel = parsed.data.fuaLabel;
@@ -429,7 +430,7 @@ router.put("/templates/:id/entries", async (req, res) => {
 
   await db
     .update(photoLogTemplatesTable)
-    .set({ updatedAt: new Date() })
+    .set({ updatedAt: new Date(), version: existing.version + 1 })
     .where(eq(photoLogTemplatesTable.id, id));
 
   const tpl = await getTemplateWithEntries(id);

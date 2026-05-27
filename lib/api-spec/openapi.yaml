@@ -821,7 +821,7 @@ components:
 
     Template:
       type: object
-      required: [id, name, isBuiltin, sortOrder, entries]
+      required: [id, name, isBuiltin, sortOrder, version, entries]
       properties:
         id:
           type: string
@@ -835,6 +835,9 @@ components:
           type: boolean
         sortOrder:
           type: integer
+        version:
+          type: integer
+          description: Incremented each time the template or its entries are saved
         entries:
           type: array
           items:

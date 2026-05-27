@@ -552,6 +552,9 @@ export default function Settings() {
                         }`}
                       >
                         {t.name}
+                        <span className={`text-[10px] font-mono tabular-nums ${isSelected ? "text-primary-foreground/60" : "text-muted-foreground/50"}`}>
+                          v{t.version}
+                        </span>
                       </button>
                     )}
 
@@ -599,6 +602,12 @@ export default function Settings() {
                 <span className="text-sm text-muted-foreground font-medium">{selectedTemplate?.name}</span>
                 <span className="text-muted-foreground/50 text-xs">·</span>
                 <span className="text-sm text-muted-foreground">{rows.length} rows</span>
+                {selectedTemplate && (
+                  <>
+                    <span className="text-muted-foreground/50 text-xs">·</span>
+                    <span className="text-xs font-mono text-muted-foreground/60 tabular-nums" title="Template version — increments each time this template is saved">v{selectedTemplate.version}</span>
+                  </>
+                )}
                 {selectedTemplate && (
                   <Button
                     size="sm"

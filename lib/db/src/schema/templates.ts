@@ -17,6 +17,7 @@ export const photoLogTemplatesTable = pgTable("photo_log_templates", {
   hiddenColumns: jsonb("hidden_columns").$type<ColumnVisibilityJson>(),
   isBuiltin: boolean("is_builtin").notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),
+  version: integer("version").notNull().default(1),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
