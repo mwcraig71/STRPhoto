@@ -15,7 +15,7 @@ import { format } from "date-fns";
 import { useTemplates } from "@/lib/use-templates";
 import { getTemplateEntries } from "@/lib/template-store";
 import type { NcTemplateEntry } from "@/lib/template-store";
-import { Trash2, Plus, WifiOff } from "lucide-react";
+import { Trash2, Plus, WifiOff, ChevronRight } from "lucide-react";
 import AppNav from "@/components/app-nav";
 
 function deriveStateFromTemplateName(name: string): string {
@@ -226,7 +226,56 @@ export default function Dashboard() {
           <Plus className="h-4 w-4" />
           New Log
         </Button>
-      <Card>
+      {/* ── Mobile card list (hidden on sm+) ─────────────────────────── */}
+      <div className="sm:hidden flex flex-col gap-2">
+        {isLoading ? (
+          <Card><CardContent className="p-4 text-center text-muted-foreground text-sm">Loading logs...</CardContent></Card>
+        ) : !logs || logs.length === 0 ? (
+          <Card><CardContent className="p-6 text-center text-muted-foreground text-sm">No photo logs found. Create one to start.</CardContent></Card>
+        ) : (
+          logs.map((log) => (
+            <Card key={log.id} className="overflow-hidden" data-testid={`row-log-${log.id}`}>
+              <CardContent className="p-0">
+                <Link href={`/logs/${log.id}`}>
+                  <div className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 active:bg-muted/60 transition-colors cursor-pointer">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-sm leading-snug">
+                        {log.title || "Untitled"}
+                        {isTempId(log.id) && (
+                          <span className="ml-2 inline-flex items-center gap-1 text-xs text-amber-600 font-normal">
+                            <WifiOff className="h-3 w-3" /> offline
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-mono text-muted-foreground mt-0.5">{log.structureId || "—"}</div>
+                      <div className="text-xs text-muted-foreground mt-0.5 flex gap-3">
+                        {log.date && <span>{format(new Date(log.date + "T00:00:00"), "MMM d, yyyy")}</span>}
+                        {log.team && <span>{log.team}</span>}
+                      </div>
+                    </div>
+                    <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                  </div>
+                </Link>
+                {!isTempId(log.id) && (
+                  <div className="px-4 py-2 border-t bg-muted/10 flex justify-end">
+                    <button
+                      onClick={() => setDeleteTarget({ id: log.id, title: log.title || "Untitled" })}
+                      className="text-muted-foreground hover:text-destructive transition-colors p-1.5 rounded"
+                      title="Delete log"
+                      data-testid={`button-delete-${log.id}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ))
+        )}
+      </div>
+
+      {/* ── Desktop table (hidden on mobile) ─────────────────────────── */}
+      <Card className="hidden sm:block">
         <CardContent className="p-0">
           <Table>
             <TableHeader>
