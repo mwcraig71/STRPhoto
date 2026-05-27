@@ -2,12 +2,22 @@ import { NC_TEMPLATE, TX_TEMPLATE, TX_NSTM_TEMPLATE, SC_SCDOT_TEMPLATE } from ".
 import type { NcTemplateEntry } from "./nc-template";
 
 export type { NcTemplateEntry };
+export type { ColumnVisibility };
 
 // ── Types ──────────────────────────────────────────────────────────────────────
+export interface ColumnVisibility {
+  invLooking?: boolean;   // true = hidden on inventory tab
+  invLocation?: boolean;  // true = hidden on inventory tab
+  defLooking?: boolean;   // true = hidden on defect tab
+  defLocation?: boolean;  // true = hidden on defect tab
+  defFua?: boolean;       // true = hidden on defect tab
+}
+
 export interface TemplateConfig {
   id: string;
   name: string;
   fuaLabel?: string;
+  hiddenColumns?: ColumnVisibility;
 }
 
 // ── Storage keys ───────────────────────────────────────────────────────────────

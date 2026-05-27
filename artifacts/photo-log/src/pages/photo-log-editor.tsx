@@ -43,7 +43,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { DIRECTION_OPTIONS } from "@/lib/nc-template";
-import { getTemplateEntries, getTemplateList } from "@/lib/template-store";
+import { getTemplateEntries, getTemplateList, type ColumnVisibility } from "@/lib/template-store";
 import React from "react";
 
 // ── Inline text edit ────────────────────────────────────────────────────────
@@ -237,7 +237,7 @@ function PhotoCounter({
 
 // ── Sortable table row ───────────────────────────────────────────────────────
 function SortableRow({
-  entry, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, onAutoFillPhotoNum, onCopyRow,
+  entry, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, hiddenColumns, onAutoFillPhotoNum, onCopyRow,
 }: {
   entry: any;
   logId: number;
@@ -245,6 +245,7 @@ function SortableRow({
   isDefect?: boolean;
   defectCategoryOptions?: Map<string, number>;
   fuaLabel?: string;
+  hiddenColumns?: ColumnVisibility;
   onAutoFillPhotoNum?: (entryId: number) => void;
   onCopyRow?: () => void;
 }) {
@@ -287,7 +288,7 @@ function SortableRow({
 
   return (
     <TableRow ref={setNodeRef} style={style} className={`bg-card ${isDragging ? "shadow-md border-primary/50" : ""}`}>
-      {isDefect && (
+      {isDefect && !hiddenColumns?.defFua && (
         <TableCell className="p-1 w-14 text-center" title={fuaLabel ?? "FUA?"}>
           <Checkbox
             checked={!!entry.fua}
@@ -332,7 +333,7 @@ function SortableRow({
           </datalist>
         </TableCell>
       )}
-      {!isNC && (
+      {!isNC && !(isDefect ? hiddenColumns?.defLocation : hiddenColumns?.invLocation) && (
         <TableCell className="p-1 w-40">
           <InlineEdit value={entry.location || ""} onSave={(v) => handleUpdate("location", v)} />
         </TableCell>
@@ -340,12 +341,12 @@ function SortableRow({
       <TableCell className="p-1">
         <InlineEdit value={entry.description || ""} onSave={(v) => handleUpdate("description", v)} />
       </TableCell>
-      {!isNC && (
+      {!isNC && !(isDefect ? hiddenColumns?.defLooking : hiddenColumns?.invLooking) && (
         <TableCell className="p-1 w-40">
           <InlineEdit value={entry.looking || ""} onSave={(v) => handleUpdate("looking", v)} />
         </TableCell>
       )}
-      {isNC && (
+      {isNC && !(isDefect ? hiddenColumns?.defLooking : hiddenColumns?.invLooking) && (
         <TableCell className="p-1 w-48 text-xs text-muted-foreground">
           {entry.looking || ""}
         </TableCell>
@@ -367,8 +368,22 @@ function SortableRow({
 }
 
 // ── Grouped rows (all states) ─────────────────────────────────────────────────
+function computeColSpan(isNC: boolean, isDefect: boolean, hc: ColumnVisibility | undefined): number {
+  let n = 5; // grip + photo# + DSO + description + action
+  if (isDefect) {
+    if (!hc?.defFua) n++;
+    n++; // category always on defect
+    if (!isNC && !hc?.defLocation) n++;
+    if (!hc?.defLooking) n++;
+  } else {
+    if (!isNC && !hc?.invLocation) n++;
+    if (!hc?.invLooking) n++;
+  }
+  return n;
+}
+
 function GroupedRows({
-  entries, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, onAutoFillPhotoNum, onAddToGroup, onCopyRow,
+  entries, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, hiddenColumns, onAutoFillPhotoNum, onAddToGroup, onCopyRow,
 }: {
   entries: any[];
   logId: number;
@@ -376,6 +391,7 @@ function GroupedRows({
   isDefect?: boolean;
   defectCategoryOptions?: Map<string, number>;
   fuaLabel?: string;
+  hiddenColumns?: ColumnVisibility;
   onAutoFillPhotoNum?: (entryId: number) => void;
   onAddToGroup: (category: string) => void;
   onCopyRow: (entry: any) => void;
@@ -401,9 +417,7 @@ function GroupedRows({
       return next;
     });
 
-  // inventory: NC=6, non-NC=7 (action cell widened but same count)
-  // defect: NC=8, non-NC=9
-  const colSpan = isNC ? (isDefect ? 8 : 6) : (isDefect ? 9 : 7);
+  const colSpan = computeColSpan(isNC, !!isDefect, hiddenColumns);
 
   return (
     <>
@@ -455,6 +469,7 @@ function GroupedRows({
                 isDefect={isDefect}
                 defectCategoryOptions={defectCategoryOptions}
                 fuaLabel={fuaLabel}
+                hiddenColumns={hiddenColumns}
                 onAutoFillPhotoNum={onAutoFillPhotoNum}
                 onCopyRow={() => onCopyRow(entry)}
               />
@@ -662,6 +677,12 @@ export default function PhotoLogEditor() {
     const state = log?.state;
     if (!state) return "FUA?";
     return getTemplateList().find((t) => t.id === state)?.fuaLabel ?? "FUA?";
+  }, [log?.state]);
+
+  const hiddenColumns = useMemo((): ColumnVisibility | undefined => {
+    const state = log?.state;
+    if (!state) return undefined;
+    return getTemplateList().find((t) => t.id === state)?.hiddenColumns;
   }, [log?.state]);
 
   // Inventory quick-add row state
@@ -1015,15 +1036,18 @@ export default function PhotoLogEditor() {
               <Table>
                 <TableHeader className="bg-card sticky top-0 z-10 shadow-sm">
                   <TableRow>
-                    {activeTab === "defect" && <TableHead className="w-14 text-center">{fuaLabel}</TableHead>}
+                    {activeTab === "defect" && !hiddenColumns?.defFua && <TableHead className="w-14 text-center">{fuaLabel}</TableHead>}
                     <TableHead className="w-8" />
                     <TableHead className="w-24">Photo #</TableHead>
                     <TableHead className="w-16 text-center" title="Default Sort Order — controls photo ordering in the Photos Working page">DSO</TableHead>
                     {activeTab === "defect" && <TableHead className="w-44">Category</TableHead>}
-                    {!isNC && <TableHead className="w-40">Location</TableHead>}
+                    {!isNC && !(activeTab === "defect" ? hiddenColumns?.defLocation : hiddenColumns?.invLocation) && <TableHead className="w-40">Location</TableHead>}
                     <TableHead>Description</TableHead>
-                    {!isNC && <TableHead className="w-40">Looking</TableHead>}
-                    {isNC && <TableHead className="w-48">Looking</TableHead>}
+                    {!(activeTab === "defect" ? hiddenColumns?.defLooking : hiddenColumns?.invLooking) && (
+                      isNC
+                        ? <TableHead className="w-48">Looking</TableHead>
+                        : <TableHead className="w-40">Looking</TableHead>
+                    )}
                     <TableHead className="w-20" />
                   </TableRow>
                 </TableHeader>
@@ -1041,7 +1065,7 @@ export default function PhotoLogEditor() {
                         />
                       </TableCell>
                       <TableCell className="p-1 w-16 text-center text-xs text-muted-foreground/50">auto</TableCell>
-                      {!isNC && (
+                      {!isNC && !hiddenColumns?.invLocation && (
                         <TableCell className="p-1 w-40">
                           <input
                             value={newInventory.location}
@@ -1060,7 +1084,7 @@ export default function PhotoLogEditor() {
                           className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                         />
                       </TableCell>
-                      {!isNC && (
+                      {!isNC && !hiddenColumns?.invLooking && (
                         <TableCell className="p-1 w-40">
                           <input
                             value={newInventory.looking}
@@ -1070,7 +1094,7 @@ export default function PhotoLogEditor() {
                           />
                         </TableCell>
                       )}
-                      {isNC && (
+                      {isNC && !hiddenColumns?.invLooking && (
                         <TableCell className="p-1 w-48">
                           <input
                             value={newInventory.looking}
@@ -1095,13 +1119,15 @@ export default function PhotoLogEditor() {
                   {/* Quick-add row — defect tab only */}
                   {activeTab === "defect" && (
                     <TableRow className="bg-muted/20 border-b-2 border-dashed border-border/70">
-                      <TableCell className="p-1 w-14 text-center" title={fuaLabel}>
-                        <Checkbox
-                          checked={newDefect.fua}
-                          onCheckedChange={(c) => setNewDefect((p) => ({ ...p, fua: !!c }))}
-                          className="mx-auto"
-                        />
-                      </TableCell>
+                      {!hiddenColumns?.defFua && (
+                        <TableCell className="p-1 w-14 text-center" title={fuaLabel}>
+                          <Checkbox
+                            checked={newDefect.fua}
+                            onCheckedChange={(c) => setNewDefect((p) => ({ ...p, fua: !!c }))}
+                            className="mx-auto"
+                          />
+                        </TableCell>
+                      )}
                       <TableCell className="w-8 p-1" />
                       <TableCell className="p-1 w-24">
                         <input
@@ -1126,7 +1152,7 @@ export default function PhotoLogEditor() {
                           ))}
                         </datalist>
                       </TableCell>
-                      {!isNC && (
+                      {!isNC && !hiddenColumns?.defLocation && (
                         <TableCell className="p-1 w-40">
                           <input
                             value={newDefect.location}
@@ -1145,7 +1171,7 @@ export default function PhotoLogEditor() {
                           className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                         />
                       </TableCell>
-                      {!isNC && (
+                      {!isNC && !hiddenColumns?.defLooking && (
                         <TableCell className="p-1 w-40">
                           <input
                             value={newDefect.looking}
@@ -1155,7 +1181,7 @@ export default function PhotoLogEditor() {
                           />
                         </TableCell>
                       )}
-                      {isNC && (
+                      {isNC && !hiddenColumns?.defLooking && (
                         <TableCell className="p-1 w-48">
                           <input
                             value={newDefect.looking}
@@ -1165,7 +1191,7 @@ export default function PhotoLogEditor() {
                           />
                         </TableCell>
                       )}
-                      <TableCell className="p-1 w-10 text-right">
+                      <TableCell className="p-1 w-20 text-right">
                         <button
                           onClick={handleAddDefectRow}
                           disabled={isAddingDefect}
@@ -1200,6 +1226,7 @@ export default function PhotoLogEditor() {
                         isDefect={activeTab === "defect"}
                         defectCategoryOptions={allDefectCategories}
                         fuaLabel={fuaLabel}
+                        hiddenColumns={hiddenColumns}
                         onAutoFillPhotoNum={handleAutoFillPhotoNum}
                         onAddToGroup={handleAddToGroup}
                         onCopyRow={handleCopyRow}

@@ -8,6 +8,17 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-26 (patch 4)
+
+### Added
+- **Per-template column visibility** — Settings now shows a "Hide columns:" bar between the Inventory/Defect tab bar and the template table. Inventory tab exposes Location and Looking toggles; Defect tab exposes FUA? (shown with its renamed label), Location, and Looking toggles. Visibility is saved instantly (no separate Save button needed) into the template's `hiddenColumns` config in localStorage.
+- **`ColumnVisibility` type** — new exported type in `template-store.ts` (`invLooking`, `invLocation`, `defLooking`, `defLocation`, `defFua`); stored on `TemplateConfig.hiddenColumns`.
+
+### Fixed
+- **Photo log editor respects hidden columns** — the photo log editor (`/logs/:id`) now reads `hiddenColumns` from the active log's template and hides the matching column(s) in the table header, all data rows, and both quick-add rows. The colSpan for group-category headers is also computed dynamically so collapse/expand remains correct.
+
+---
+
 ## 2026-05-26 (patch 3)
 
 ### Added

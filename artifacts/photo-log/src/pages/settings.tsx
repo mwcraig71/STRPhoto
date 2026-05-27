@@ -10,7 +10,7 @@ import AppNav from "@/components/app-nav";
 import {
   getTemplateList, saveTemplateList, getTemplateEntries, saveTemplateEntries,
   createTemplate, renameTemplate, deleteTemplate,
-  type TemplateConfig, type NcTemplateEntry,
+  type TemplateConfig, type NcTemplateEntry, type ColumnVisibility,
 } from "@/lib/template-store";
 import {
   DndContext,
@@ -228,6 +228,7 @@ export default function Settings() {
   }, []);
 
   const fuaLabel = templates.find((t) => t.id === selectedId)?.fuaLabel ?? "FUA?";
+  const hiddenColumns: ColumnVisibility = templates.find((t) => t.id === selectedId)?.hiddenColumns ?? {};
 
   const commitFuaLabel = () => {
     const label = fuaLabelDraft.trim() || "FUA?";
@@ -235,6 +236,16 @@ export default function Settings() {
     setTemplates(updated);
     saveTemplateList(updated);
     setFuaLabelEditing(false);
+  };
+
+  const toggleHiddenColumn = (col: keyof ColumnVisibility) => {
+    const updated = templates.map((t) => {
+      if (t.id !== selectedId) return t;
+      const current = t.hiddenColumns ?? {};
+      return { ...t, hiddenColumns: { ...current, [col]: !current[col] } };
+    });
+    setTemplates(updated);
+    saveTemplateList(updated);
   };
 
   const deleteRow = useCallback((id: string) => {
@@ -535,6 +546,38 @@ export default function Settings() {
                   Add {activeTab === "inventory" ? "Inventory" : "Defect"} Row
                 </Button>
               </div>
+            </div>
+
+            {/* Column visibility toggles */}
+            <div className="flex items-center gap-5 px-4 py-2 border-b bg-muted/10 flex-wrap">
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider shrink-0">Hide columns:</span>
+              {activeTab === "defect" ? (
+                <>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.defFua} onChange={() => toggleHiddenColumn("defFua")} />
+                    <span className="text-sm text-foreground">{fuaLabel}</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.defLocation} onChange={() => toggleHiddenColumn("defLocation")} />
+                    <span className="text-sm text-foreground">Location</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.defLooking} onChange={() => toggleHiddenColumn("defLooking")} />
+                    <span className="text-sm text-foreground">Looking</span>
+                  </label>
+                </>
+              ) : (
+                <>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.invLocation} onChange={() => toggleHiddenColumn("invLocation")} />
+                    <span className="text-sm text-foreground">Location</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.invLooking} onChange={() => toggleHiddenColumn("invLooking")} />
+                    <span className="text-sm text-foreground">Looking</span>
+                  </label>
+                </>
+              )}
             </div>
 
             <div className="overflow-x-auto">
