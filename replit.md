@@ -37,7 +37,8 @@ A field-first web app for bridge inspection teams to organize, label, and export
 
 ## Architecture decisions
 
-- **Templates live in localStorage, not the DB.** Template entries are seeded into `photo_entries` rows at log-creation time. This keeps templates fast and editable offline without any server round-trips.
+- **Templates live in the database, shared across all devices.** Two tables: `photo_log_templates` and `template_entries`. The API seeds the four built-in templates (NC, TX, TX-NSTM, SC) on first GET if the table is empty. Settings page reads/writes via API; the `useTemplates` hook keeps a localStorage cache in sync so offline/sync code can access templates synchronously.
+- **Offline log creation embeds the full template snapshot.** `PendingCreateLog` stores `templateEntries` (the actual rows at enqueue time) rather than just `templateId`. This makes sync resilient to template changes between log creation and sync, and avoids any server lookup during replay.
 - **DSO is immutable after seeding.** The `dso` column stores the template's standard sort order at creation time; `sortOrder` tracks the current display position and can change freely. DSO is always read-only in the UI.
 - **API server must be restarted after Drizzle schema changes.** The dev server bundles at startup; new columns are invisible until restart.
 - **Template ID ≠ state code.** User-created templates get generated IDs (`tpl-{timestamp}`). The create dialog reads `getTemplateList()` dynamically and uses template ID (not state abbreviation) to seed entries.

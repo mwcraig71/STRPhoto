@@ -7,6 +7,7 @@ import NotFound from "@/pages/not-found";
 import { persister } from "@/lib/persister";
 import OfflineBanner from "@/components/offline-banner";
 import { useOfflineSync } from "@/lib/use-offline-sync";
+import { useTemplates } from "@/lib/use-templates";
 
 import Dashboard from "./pages/dashboard";
 import PhotoLogEditor from "./pages/photo-log-editor";
@@ -32,6 +33,7 @@ const queryClient = new QueryClient({
 
 function SyncManager() {
   useOfflineSync();
+  useTemplates(); // keeps localStorage template cache in sync with server
   return null;
 }
 

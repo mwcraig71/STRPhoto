@@ -14,6 +14,8 @@ tags:
     description: Photo log operations
   - name: photoEntries
     description: Photo entry operations
+  - name: templates
+    description: Template operations
 paths:
   /healthz:
     get:
@@ -302,6 +304,107 @@ paths:
         "404":
           description: Not found
 
+
+  /templates:
+    get:
+      operationId: listTemplates
+      tags: [templates]
+      summary: List all templates with their entries
+      responses:
+        "200":
+          description: List of templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Template"
+    post:
+      operationId: createTemplate
+      tags: [templates]
+      summary: Create a new template
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TemplateInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Template"
+
+  /templates/{id}:
+    put:
+      operationId: updateTemplate
+      tags: [templates]
+      summary: Update template metadata (name, fuaLabel, hiddenColumns)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TemplateUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Template"
+        "404":
+          description: Not found
+    delete:
+      operationId: deleteTemplate
+      tags: [templates]
+      summary: Delete a template
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+
+  /templates/{id}/entries:
+    put:
+      operationId: replaceTemplateEntries
+      tags: [templates]
+      summary: Replace all entries for a template
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TemplateEntriesInput"
+      responses:
+        "200":
+          description: Updated template with new entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Template"
+        "404":
+          description: Not found
 
 components:
   schemas:
@@ -643,4 +746,117 @@ components:
           type: boolean
         photoNumberRange:
           type: ["string", "null"]
+
+    ColumnVisibility:
+      type: object
+      properties:
+        invLooking:
+          type: boolean
+        invLocation:
+          type: boolean
+        defLooking:
+          type: boolean
+        defLocation:
+          type: boolean
+        defFua:
+          type: boolean
+
+    TemplateEntry:
+      type: object
+      required: [id, templateId, sortOrder, entryType]
+      properties:
+        id:
+          type: integer
+        templateId:
+          type: string
+        sortOrder:
+          type: integer
+        dso:
+          type: ["integer", "null"]
+        entryType:
+          type: string
+          enum: [inventory, defect]
+        category:
+          type: ["string", "null"]
+        description:
+          type: ["string", "null"]
+        looking:
+          type: ["string", "null"]
+        location:
+          type: ["string", "null"]
+        fua:
+          type: ["boolean", "null"]
+        isRequired:
+          type: ["boolean", "null"]
+
+    TemplateEntryInput:
+      type: object
+      properties:
+        dso:
+          type: integer
+        entryType:
+          type: string
+          enum: [inventory, defect]
+        category:
+          type: string
+        description:
+          type: string
+        looking:
+          type: string
+        location:
+          type: string
+        fua:
+          type: boolean
+        isRequired:
+          type: boolean
+
+    TemplateEntriesInput:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/TemplateEntryInput"
+
+    Template:
+      type: object
+      required: [id, name, isBuiltin, sortOrder, entries]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        fuaLabel:
+          type: ["string", "null"]
+        hiddenColumns:
+          $ref: "#/components/schemas/ColumnVisibility"
+        isBuiltin:
+          type: boolean
+        sortOrder:
+          type: integer
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/TemplateEntry"
+
+    TemplateInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        sourceId:
+          type: string
+          description: If provided, copy entries from this template
+
+    TemplateUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        fuaLabel:
+          type: string
+        hiddenColumns:
+          $ref: "#/components/schemas/ColumnVisibility"
 

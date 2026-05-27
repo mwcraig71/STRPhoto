@@ -58,25 +58,28 @@ export function useOfflineSync(): void {
         if (op.type === "createLog") {
           const realLog = await createPhotoLog({ data: op.logData });
           logIdMap.set(op.tempId, realLog.id);
-          if (op.templateId) {
-            const entries = getTemplateEntries(op.templateId);
-            for (let i = 0; i < entries.length; i++) {
-              const t = entries[i];
-              await createPhotoEntry({
-                logId: realLog.id,
-                data: {
-                  sortOrder: i + 1,
-                  dso: t.sortOrder ?? (i + 1),
-                  entryType: t.entryType ?? "inventory",
-                  category: t.category ?? undefined,
-                  description: t.description ?? undefined,
-                  looking: t.looking ?? undefined,
-                  location: t.location ?? undefined,
-                  fua: t.fua ?? undefined,
-                  isRequired: t.isRequired ?? undefined,
-                },
-              });
-            }
+
+          // Use embedded entries snapshot if available, otherwise fall back
+          // to reading from the localStorage cache via templateId.
+          const entries = op.templateEntries
+            ?? (op.templateId ? getTemplateEntries(op.templateId) : []);
+
+          for (let i = 0; i < entries.length; i++) {
+            const t = entries[i];
+            await createPhotoEntry({
+              logId: realLog.id,
+              data: {
+                sortOrder: i + 1,
+                dso: t.sortOrder ?? (i + 1),
+                entryType: t.entryType ?? "inventory",
+                category: t.category ?? undefined,
+                description: t.description ?? undefined,
+                looking: t.looking ?? undefined,
+                location: t.location ?? undefined,
+                fua: t.fua ?? undefined,
+                isRequired: t.isRequired ?? undefined,
+              },
+            });
           }
           await dequeue(op.opId);
         } else if (op.type === "createEntry") {

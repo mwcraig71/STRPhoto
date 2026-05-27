@@ -386,3 +386,164 @@ export const GetPhotoLogSummaryResponse = zod.object({
   hasPhotos: zod.boolean(),
   photoNumberRange: zod.string().nullish(),
 });
+
+/**
+ * @summary List all templates with their entries
+ */
+export const ListTemplatesResponseItem = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  fuaLabel: zod.string().nullish(),
+  hiddenColumns: zod
+    .object({
+      invLooking: zod.boolean().optional(),
+      invLocation: zod.boolean().optional(),
+      defLooking: zod.boolean().optional(),
+      defLocation: zod.boolean().optional(),
+      defFua: zod.boolean().optional(),
+    })
+    .optional(),
+  isBuiltin: zod.boolean(),
+  sortOrder: zod.number(),
+  entries: zod.array(
+    zod.object({
+      id: zod.number(),
+      templateId: zod.string(),
+      sortOrder: zod.number(),
+      dso: zod.number().nullish(),
+      entryType: zod.enum(["inventory", "defect"]),
+      category: zod.string().nullish(),
+      description: zod.string().nullish(),
+      looking: zod.string().nullish(),
+      location: zod.string().nullish(),
+      fua: zod.boolean().nullish(),
+      isRequired: zod.boolean().nullish(),
+    }),
+  ),
+});
+export const ListTemplatesResponse = zod.array(ListTemplatesResponseItem);
+
+/**
+ * @summary Create a new template
+ */
+export const CreateTemplateBody = zod.object({
+  name: zod.string(),
+  sourceId: zod
+    .string()
+    .optional()
+    .describe("If provided, copy entries from this template"),
+});
+
+/**
+ * @summary Update template metadata (name, fuaLabel, hiddenColumns)
+ */
+export const UpdateTemplateParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const UpdateTemplateBody = zod.object({
+  name: zod.string().optional(),
+  fuaLabel: zod.string().optional(),
+  hiddenColumns: zod
+    .object({
+      invLooking: zod.boolean().optional(),
+      invLocation: zod.boolean().optional(),
+      defLooking: zod.boolean().optional(),
+      defLocation: zod.boolean().optional(),
+      defFua: zod.boolean().optional(),
+    })
+    .optional(),
+});
+
+export const UpdateTemplateResponse = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  fuaLabel: zod.string().nullish(),
+  hiddenColumns: zod
+    .object({
+      invLooking: zod.boolean().optional(),
+      invLocation: zod.boolean().optional(),
+      defLooking: zod.boolean().optional(),
+      defLocation: zod.boolean().optional(),
+      defFua: zod.boolean().optional(),
+    })
+    .optional(),
+  isBuiltin: zod.boolean(),
+  sortOrder: zod.number(),
+  entries: zod.array(
+    zod.object({
+      id: zod.number(),
+      templateId: zod.string(),
+      sortOrder: zod.number(),
+      dso: zod.number().nullish(),
+      entryType: zod.enum(["inventory", "defect"]),
+      category: zod.string().nullish(),
+      description: zod.string().nullish(),
+      looking: zod.string().nullish(),
+      location: zod.string().nullish(),
+      fua: zod.boolean().nullish(),
+      isRequired: zod.boolean().nullish(),
+    }),
+  ),
+});
+
+/**
+ * @summary Delete a template
+ */
+export const DeleteTemplateParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+/**
+ * @summary Replace all entries for a template
+ */
+export const ReplaceTemplateEntriesParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const ReplaceTemplateEntriesBody = zod.object({
+  entries: zod.array(
+    zod.object({
+      dso: zod.number().optional(),
+      entryType: zod.enum(["inventory", "defect"]).optional(),
+      category: zod.string().optional(),
+      description: zod.string().optional(),
+      looking: zod.string().optional(),
+      location: zod.string().optional(),
+      fua: zod.boolean().optional(),
+      isRequired: zod.boolean().optional(),
+    }),
+  ),
+});
+
+export const ReplaceTemplateEntriesResponse = zod.object({
+  id: zod.string(),
+  name: zod.string(),
+  fuaLabel: zod.string().nullish(),
+  hiddenColumns: zod
+    .object({
+      invLooking: zod.boolean().optional(),
+      invLocation: zod.boolean().optional(),
+      defLooking: zod.boolean().optional(),
+      defLocation: zod.boolean().optional(),
+      defFua: zod.boolean().optional(),
+    })
+    .optional(),
+  isBuiltin: zod.boolean(),
+  sortOrder: zod.number(),
+  entries: zod.array(
+    zod.object({
+      id: zod.number(),
+      templateId: zod.string(),
+      sortOrder: zod.number(),
+      dso: zod.number().nullish(),
+      entryType: zod.enum(["inventory", "defect"]),
+      category: zod.string().nullish(),
+      description: zod.string().nullish(),
+      looking: zod.string().nullish(),
+      location: zod.string().nullish(),
+      fua: zod.boolean().nullish(),
+      isRequired: zod.boolean().nullish(),
+    }),
+  ),
+});

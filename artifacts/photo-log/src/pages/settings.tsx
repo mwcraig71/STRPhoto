@@ -5,13 +5,19 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Trash2, Save, Check, GripVertical, ChevronDown, ChevronRight, ChevronUp, EyeOff, Pencil, Copy, X } from "lucide-react";
+import { Plus, Trash2, Save, Check, GripVertical, ChevronDown, ChevronRight, ChevronUp, EyeOff, Pencil, Copy, X, Loader2 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import {
-  getTemplateList, saveTemplateList, getTemplateEntries, saveTemplateEntries,
-  createTemplate, renameTemplate, deleteTemplate,
-  type TemplateConfig, type NcTemplateEntry, type ColumnVisibility,
-} from "@/lib/template-store";
+  useCreateTemplate,
+  useUpdateTemplate,
+  useDeleteTemplate,
+  useReplaceTemplateEntries,
+  getListTemplatesQueryKey,
+} from "@workspace/api-client-react";
+import type { Template, TemplateEntry } from "@workspace/api-client-react";
+import { useTemplates } from "@/lib/use-templates";
+import type { ColumnVisibility } from "@/lib/template-store";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   DndContext,
   closestCenter,
@@ -30,11 +36,41 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
+// ── Row type used locally in the editor ───────────────────────────────────────
+export interface NcTemplateEntry {
+  category: string;
+  description: string;
+  looking?: string;
+  location?: string;
+  sortOrder?: number;
+  entryType?: "inventory" | "defect";
+  fua?: boolean;
+  isRequired?: boolean;
+}
+
+type TaggedRow = NcTemplateEntry & { _id: string };
+let _idCounter = 0;
+const tagRows = (rows: NcTemplateEntry[]): TaggedRow[] =>
+  rows.map((r) => ({ ...r, _id: `row-${_idCounter++}` }));
+
+function entryToRow(e: TemplateEntry): NcTemplateEntry {
+  return {
+    category: e.category ?? "",
+    description: e.description ?? "",
+    looking: e.looking ?? undefined,
+    location: e.location ?? undefined,
+    sortOrder: e.dso ?? undefined,
+    entryType: (e.entryType as "inventory" | "defect") ?? "inventory",
+    fua: e.fua ?? undefined,
+    isRequired: e.isRequired ?? undefined,
+  };
+}
+
 // ── Sortable row ──────────────────────────────────────────────────────────────
 function SortableTemplateRow({
   row, index, onUpdate, onDelete, activeTab,
 }: {
-  row: NcTemplateEntry & { _id: string };
+  row: TaggedRow;
   index: number;
   onUpdate: (id: string, field: keyof NcTemplateEntry, value: any) => void;
   onDelete: (id: string) => void;
@@ -145,7 +181,6 @@ function SortableTemplateRow({
   );
 }
 
-// ── Category input — commits on blur to avoid mid-typing re-groups ─────────────
 function CategoryInput({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
   const [local, setLocal] = React.useState(value);
   return (
@@ -159,21 +194,23 @@ function CategoryInput({ value, onCommit }: { value: string; onCommit: (v: strin
   );
 }
 
-type TaggedRow = NcTemplateEntry & { _id: string };
-let _idCounter = 0;
-const tagRows = (rows: NcTemplateEntry[]): TaggedRow[] =>
-  rows.map((r) => ({ ...r, _id: `row-${_idCounter++}` }));
-
-// Built-in template IDs that cannot be deleted
-const BUILTIN_IDS = new Set<string>(); // all templates are deletable
-
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function Settings() {
-  const [templates, setTemplates] = useState<TemplateConfig[]>(() => getTemplateList());
-  const [selectedId, setSelectedId] = useState<string>(() => getTemplateList()[0]?.id ?? "NC");
-  const [rows, setRows] = useState<TaggedRow[]>(() => tagRows(getTemplateEntries(getTemplateList()[0]?.id ?? "NC")));
+  const queryClient = useQueryClient();
+  const { data: templates, isLoading, isError } = useTemplates();
+
+  const createTemplateMut = useCreateTemplate();
+  const updateTemplateMut = useUpdateTemplate();
+  const deleteTemplateMut = useDeleteTemplate();
+  const replaceEntriesMut = useReplaceTemplateEntries();
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: getListTemplatesQueryKey() });
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [rows, setRows] = useState<TaggedRow[]>([]);
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<"inventory" | "defect">("inventory");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
 
@@ -191,13 +228,23 @@ export default function Settings() {
   const [createName, setCreateName] = useState("");
   const [createSourceId, setCreateSourceId] = useState<string>("__blank__");
 
+  // Auto-select first template once data loads
   useEffect(() => {
-    setRows(tagRows(getTemplateEntries(selectedId)));
+    if (templates && templates.length > 0 && !selectedId) {
+      setSelectedId(templates[0].id);
+    }
+  }, [templates, selectedId]);
+
+  // Reload rows when selection changes
+  useEffect(() => {
+    if (!templates || !selectedId) return;
+    const tpl = templates.find((t) => t.id === selectedId);
+    setRows(tagRows((tpl?.entries ?? []).map(entryToRow)));
     setDirty(false);
     setSaved(false);
     setActiveTab("inventory");
     setCollapsedGroups(new Set());
-  }, [selectedId]);
+  }, [selectedId, templates]);
 
   useEffect(() => {
     if (renamingId && renameInputRef.current) {
@@ -227,25 +274,26 @@ export default function Settings() {
     setSaved(false);
   }, []);
 
-  const fuaLabel = templates.find((t) => t.id === selectedId)?.fuaLabel ?? "FUA?";
-  const hiddenColumns: ColumnVisibility = templates.find((t) => t.id === selectedId)?.hiddenColumns ?? {};
+  const selectedTemplate = templates?.find((t) => t.id === selectedId);
+  const fuaLabel = selectedTemplate?.fuaLabel ?? "FUA?";
+  const hiddenColumns: ColumnVisibility = (selectedTemplate?.hiddenColumns as ColumnVisibility) ?? {};
 
   const commitFuaLabel = () => {
+    if (!selectedId) return;
     const label = fuaLabelDraft.trim() || "FUA?";
-    const updated = templates.map((t) => t.id === selectedId ? { ...t, fuaLabel: label } : t);
-    setTemplates(updated);
-    saveTemplateList(updated);
-    setFuaLabelEditing(false);
+    updateTemplateMut.mutate(
+      { id: selectedId, data: { fuaLabel: label } },
+      { onSuccess: () => { invalidate(); setFuaLabelEditing(false); } }
+    );
   };
 
   const toggleHiddenColumn = (col: keyof ColumnVisibility) => {
-    const updated = templates.map((t) => {
-      if (t.id !== selectedId) return t;
-      const current = t.hiddenColumns ?? {};
-      return { ...t, hiddenColumns: { ...current, [col]: !current[col] } };
-    });
-    setTemplates(updated);
-    saveTemplateList(updated);
+    if (!selectedId || !selectedTemplate) return;
+    const current = (selectedTemplate.hiddenColumns as ColumnVisibility) ?? {};
+    updateTemplateMut.mutate(
+      { id: selectedId, data: { hiddenColumns: { ...current, [col]: !current[col] } } },
+      { onSuccess: () => invalidate() }
+    );
   };
 
   const deleteRow = useCallback((id: string) => {
@@ -301,10 +349,31 @@ export default function Settings() {
   };
 
   const handleSave = () => {
-    saveTemplateEntries(selectedId, rows.map(({ _id, ...rest }) => rest));
-    setDirty(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    if (!selectedId) return;
+    setSaving(true);
+    const entries = rows.map(({ _id, ...rest }) => ({
+      dso: rest.sortOrder,
+      entryType: rest.entryType ?? "inventory",
+      category: rest.category || undefined,
+      description: rest.description || undefined,
+      looking: rest.looking || undefined,
+      location: rest.location || undefined,
+      fua: rest.fua,
+      isRequired: rest.isRequired,
+    }));
+    replaceEntriesMut.mutate(
+      { id: selectedId, data: { entries } },
+      {
+        onSuccess: () => {
+          invalidate();
+          setSaving(false);
+          setDirty(false);
+          setSaved(true);
+          setTimeout(() => setSaved(false), 2500);
+        },
+        onError: () => setSaving(false),
+      }
+    );
   };
 
   const moveGroup = (category: string, direction: "up" | "down") => {
@@ -345,8 +414,10 @@ export default function Settings() {
     if (!renamingId) return;
     const trimmed = renameValue.trim();
     if (trimmed) {
-      renameTemplate(renamingId, trimmed);
-      setTemplates(getTemplateList());
+      updateTemplateMut.mutate(
+        { id: renamingId, data: { name: trimmed } },
+        { onSuccess: () => invalidate() }
+      );
     }
     setRenamingId(null);
   };
@@ -363,23 +434,61 @@ export default function Settings() {
   const handleCreate = () => {
     const trimmed = createName.trim();
     if (!trimmed) return;
-    const cfg = createTemplate(trimmed, createSourceId === "__blank__" ? undefined : createSourceId);
-    setTemplates(getTemplateList());
-    setCreateOpen(false);
-    setSelectedId(cfg.id);
+    createTemplateMut.mutate(
+      { data: { name: trimmed, sourceId: createSourceId === "__blank__" ? undefined : createSourceId } },
+      {
+        onSuccess: (tpl) => {
+          invalidate();
+          setCreateOpen(false);
+          setSelectedId(tpl.id);
+        },
+      }
+    );
   };
 
   // ── Delete template ───────────────────────────────────────────────────────────
   const handleDelete = (id: string) => {
-    if (BUILTIN_IDS.has(id)) return;
-    if (!confirm(`Delete template "${templates.find((t) => t.id === id)?.name}"? This cannot be undone.`)) return;
-    deleteTemplate(id);
-    const updated = getTemplateList();
-    setTemplates(updated);
-    if (selectedId === id) setSelectedId(updated[0]?.id ?? "NC");
+    const tplName = templates?.find((t) => t.id === id)?.name ?? id;
+    if (!confirm(`Delete template "${tplName}"? This cannot be undone.`)) return;
+    deleteTemplateMut.mutate(
+      { id },
+      {
+        onSuccess: () => {
+          invalidate();
+          if (selectedId === id) {
+            const remaining = (templates ?? []).filter((t) => t.id !== id);
+            setSelectedId(remaining[0]?.id ?? null);
+          }
+        },
+      }
+    );
   };
 
-  const selectedTemplate = templates.find((t) => t.id === selectedId);
+  // ── Loading / error states ────────────────────────────────────────────────────
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col">
+        <AppNav />
+        <main className="flex-1 flex items-center justify-center">
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <Loader2 className="h-5 w-5 animate-spin" />
+            Loading templates…
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col">
+        <AppNav />
+        <main className="flex-1 flex items-center justify-center">
+          <p className="text-destructive">Failed to load templates. Check your connection and refresh.</p>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -390,6 +499,7 @@ export default function Settings() {
           <h1 className="text-2xl font-bold">Settings</h1>
           <p className="text-muted-foreground mt-1">
             Customize the photo log entry templates used when creating new logs.
+            Changes are shared across all devices.
           </p>
         </div>
 
@@ -406,7 +516,7 @@ export default function Settings() {
 
             {/* Template selector */}
             <div className="flex items-center gap-1.5 flex-wrap mt-3">
-              {templates.map((t) => {
+              {(templates ?? []).map((t) => {
                 const isSelected = t.id === selectedId;
                 const isRenaming = renamingId === t.id;
 
@@ -462,15 +572,13 @@ export default function Settings() {
                         >
                           <Copy className="h-3 w-3" />
                         </button>
-                        {!BUILTIN_IDS.has(t.id) && (
-                          <button
-                            onClick={() => handleDelete(t.id)}
-                            className="p-0.5 text-muted-foreground hover:text-destructive"
-                            title="Delete"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        )}
+                        <button
+                          onClick={() => handleDelete(t.id)}
+                          className="p-0.5 text-muted-foreground hover:text-destructive"
+                          title="Delete"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
                       </div>
                     )}
                   </div>
@@ -491,7 +599,7 @@ export default function Settings() {
                 <span className="text-sm text-muted-foreground font-medium">{selectedTemplate?.name}</span>
                 <span className="text-muted-foreground/50 text-xs">·</span>
                 <span className="text-sm text-muted-foreground">{rows.length} rows</span>
-                {selectedTemplate && !BUILTIN_IDS.has(selectedTemplate.id) && (
+                {selectedTemplate && (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -507,9 +615,11 @@ export default function Settings() {
                 size="sm"
                 className="gap-1.5"
                 onClick={handleSave}
-                disabled={!dirty}
+                disabled={!dirty || saving}
               >
-                {saved
+                {saving
+                  ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Saving…</>
+                  : saved
                   ? <><Check className="h-3.5 w-3.5" /> Saved</>
                   : <><Save className="h-3.5 w-3.5" /> Save Changes</>
                 }
@@ -767,7 +877,7 @@ export default function Settings() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__blank__">Blank template</SelectItem>
-                  {templates.map((t) => (
+                  {(templates ?? []).map((t) => (
                     <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
                   ))}
                 </SelectContent>
@@ -776,7 +886,12 @@ export default function Settings() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-            <Button onClick={handleCreate} disabled={!createName.trim()}>Create Template</Button>
+            <Button
+              onClick={handleCreate}
+              disabled={!createName.trim() || createTemplateMut.isPending}
+            >
+              {createTemplateMut.isPending ? "Creating…" : "Create Template"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

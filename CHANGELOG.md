@@ -8,6 +8,21 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-27 (patch 10)
+
+### Changed — Templates are now global (server-side)
+
+Templates were previously stored in each device's localStorage, meaning different devices could have completely different template configurations. They are now stored in the PostgreSQL database and served via a new REST API, so all devices share the same templates automatically.
+
+**What changed:**
+- New DB tables: `photo_log_templates` (id, name, fuaLabel, hiddenColumns, isBuiltin, sortOrder) and `template_entries` (full row data). On first API call, the four built-in templates (NC, TX, TX-NSTM, SC) are auto-seeded if the table is empty.
+- New API routes: `GET /api/templates`, `POST /api/templates`, `PUT /api/templates/:id`, `DELETE /api/templates/:id`, `PUT /api/templates/:id/entries` (full replace).
+- Settings page now reads from and writes to the API via React Query hooks. Save button calls `PUT /api/templates/:id/entries`; rename/FUA label/hidden-column toggles call `PUT /api/templates/:id` immediately.
+- Dashboard and offline sync: when a log is created with a template, the full template entry snapshot is embedded in the offline queue op (`templateEntries` field), so sync doesn't need to look up templates and is resilient to template edits between create and sync.
+- `template-store.ts` is now a localStorage cache layer. The `useTemplates` hook (called from `SyncManager` in App.tsx) fetches from the API and writes to localStorage on success, keeping synchronous helpers (`getTemplateEntries`, `getTemplateList`) working for offline/sync code.
+
+---
+
 ## 2026-05-27 (patch 9)
 
 ### Fixed

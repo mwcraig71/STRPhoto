@@ -1,5 +1,6 @@
 import { get, set } from "idb-keyval";
 import type { PhotoLogInput, PhotoEntryInput } from "@workspace/api-client-react";
+import type { NcTemplateEntry } from "./template-store";
 
 const QUEUE_KEY = "offline-ops-v1";
 
@@ -8,7 +9,11 @@ export interface PendingCreateLog {
   type: "createLog";
   tempId: number;
   logData: PhotoLogInput;
+  /** @deprecated stored for backward-compat; prefer templateEntries */
   templateId: string;
+  /** Full snapshot of template entries at enqueue time. More reliable than
+   * templateId alone because templates can change or be deleted before sync. */
+  templateEntries?: NcTemplateEntry[];
   createdAt: number;
 }
 

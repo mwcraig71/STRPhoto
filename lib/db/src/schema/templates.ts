@@ -1,0 +1,56 @@
+import { pgTable, serial, text, boolean, integer, jsonb, timestamp } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod/v4";
+
+export interface ColumnVisibilityJson {
+  invLooking?: boolean;
+  invLocation?: boolean;
+  defLooking?: boolean;
+  defLocation?: boolean;
+  defFua?: boolean;
+}
+
+export const photoLogTemplatesTable = pgTable("photo_log_templates", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  fuaLabel: text("fua_label"),
+  hiddenColumns: jsonb("hidden_columns").$type<ColumnVisibilityJson>(),
+  isBuiltin: boolean("is_builtin").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const templateEntriesTable = pgTable("template_entries", {
+  id: serial("id").primaryKey(),
+  templateId: text("template_id")
+    .notNull()
+    .references(() => photoLogTemplatesTable.id, { onDelete: "cascade" }),
+  sortOrder: integer("sort_order").notNull().default(0),
+  dso: integer("dso"),
+  entryType: text("entry_type").notNull().default("inventory"),
+  category: text("category"),
+  description: text("description"),
+  looking: text("looking"),
+  location: text("location"),
+  fua: boolean("fua"),
+  isRequired: boolean("is_required"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertTemplateSchema = createInsertSchema(photoLogTemplatesTable).omit({
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertTemplateEntrySchema = createInsertSchema(templateEntriesTable).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertTemplate = z.infer<typeof insertTemplateSchema>;
+export type PhotoLogTemplate = typeof photoLogTemplatesTable.$inferSelect;
+export type InsertTemplateEntry = z.infer<typeof insertTemplateEntrySchema>;
+export type TemplateEntry = typeof templateEntriesTable.$inferSelect;

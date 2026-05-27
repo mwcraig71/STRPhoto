@@ -12,14 +12,13 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
-import { getTemplateList, getTemplateEntries } from "@/lib/template-store";
-import type { TemplateConfig } from "@/lib/template-store";
+import { useTemplates } from "@/lib/use-templates";
+import { getTemplateEntries } from "@/lib/template-store";
+import type { NcTemplateEntry } from "@/lib/template-store";
 import { Trash2, Plus, WifiOff } from "lucide-react";
 import AppNav from "@/components/app-nav";
 
 function deriveStateFromTemplateName(name: string): string {
-  // Extract the state abbreviation prefix before " —", " -", or end of string
-  // e.g. "NC — NCDOT Standard" → "NC", "SC - SCDOT" → "SC", "TX - NSTM — Fracture Critical" → "TX"
   const match = name.match(/^([A-Z][A-Z0-9]*(?:\s*-\s*NSTM)?)\s*(?:[—\-]|$)/);
   return match ? match[1].trim() : "";
 }
@@ -33,15 +32,21 @@ export default function Dashboard() {
 
   const deleteLog = useDeletePhotoLog();
 
+  // Templates are fetched globally — use the server list if available,
+  // otherwise fall back to the localStorage cache.
+  const { data: serverTemplates } = useTemplates();
+
   const [open, setOpen] = useState(false);
   const [structureId, setStructureId] = useState("");
   const [team, setTeam] = useState("");
   const [state, setState] = useState("");
   const [templateId, setTemplateId] = useState("__none__");
-  const [templateList, setTemplateList] = useState<TemplateConfig[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; title: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Prefer server list; fall back to localStorage for offline scenarios
+  const templateList = serverTemplates ?? [];
 
   const handleDelete = () => {
     if (!deleteTarget) return;
@@ -64,8 +69,6 @@ export default function Dashboard() {
     setTeam("");
     setState("");
     setTemplateId("__none__");
-    // Re-read template list each time dialog opens to pick up changes from Settings
-    setTemplateList(getTemplateList());
     setOpen(true);
   };
 
@@ -79,7 +82,7 @@ export default function Dashboard() {
     }
   };
 
-  const seedEntries = async (logId: number, entries: { category?: string | null; description?: string | null; looking?: string | null; location?: string | null; sortOrder?: number; entryType?: "inventory" | "defect"; fua?: boolean; isRequired?: boolean }[]) => {
+  const seedEntries = async (logId: number, entries: NcTemplateEntry[]) => {
     for (let i = 0; i < entries.length; i++) {
       const t = entries[i];
       await new Promise<void>((resolve, reject) => {
@@ -117,8 +120,32 @@ export default function Dashboard() {
       date: new Date().toISOString().split("T")[0],
     };
 
+    // Resolve template entries: prefer server data snapshot (most current),
+    // fall back to localStorage cache for offline scenarios.
+    const resolveEntries = (): NcTemplateEntry[] => {
+      if (!templateId || templateId === "__none__") return [];
+      if (serverTemplates) {
+        const tpl = serverTemplates.find((t) => t.id === templateId);
+        if (tpl) {
+          return (tpl.entries ?? []).map((e) => ({
+            category: e.category ?? "",
+            description: e.description ?? "",
+            looking: e.looking ?? undefined,
+            location: e.location ?? undefined,
+            sortOrder: e.dso ?? undefined,
+            entryType: (e.entryType as "inventory" | "defect") ?? "inventory",
+            fua: e.fua ?? undefined,
+            isRequired: e.isRequired ?? undefined,
+          }));
+        }
+      }
+      return getTemplateEntries(templateId);
+    };
+
     if (!navigator.onLine) {
       const tempId = makeTempId();
+      const templateEntries = resolveEntries();
+
       const fakeLog = {
         id: tempId,
         title: logData.title,
@@ -133,11 +160,9 @@ export default function Dashboard() {
         [...(old || []), fakeLog]
       );
       queryClient.setQueryData(getGetPhotoLogQueryKey(tempId), fakeLog);
+
       // Pre-populate template entries into the offline cache so the editor
       // shows rows immediately — the sync will create them on the server later.
-      const templateEntries = (templateId && templateId !== "__none__")
-        ? getTemplateEntries(templateId)
-        : [];
       const fakeEntries = templateEntries.map((t, i) => ({
         id: makeTempId(),
         logId: tempId,
@@ -156,12 +181,14 @@ export default function Dashboard() {
         updatedAt: new Date().toISOString(),
       }));
       queryClient.setQueryData(getListPhotoEntriesQueryKey(tempId), fakeEntries);
+
       await enqueue({
         opId: makeOpId(),
         type: "createLog",
         tempId,
         logData,
         templateId: templateId === "__none__" ? "" : templateId,
+        templateEntries: templateEntries.length > 0 ? templateEntries : undefined,
         createdAt: Date.now(),
       });
       setOpen(false);
@@ -174,10 +201,8 @@ export default function Dashboard() {
       { data: logData },
       {
         onSuccess: async (log) => {
-          if (templateId && templateId !== "__none__") {
-            const entries = getTemplateEntries(templateId);
-            if (entries.length > 0) await seedEntries(log.id, entries);
-          }
+          const entries = resolveEntries();
+          if (entries.length > 0) await seedEntries(log.id, entries);
           queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
           setOpen(false);
           setIsCreating(false);

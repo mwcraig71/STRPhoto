@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./columnVisibility";
 export * from "./healthStatus";
 export * from "./photoEntry";
 export * from "./photoEntryEntryType";
@@ -20,3 +21,11 @@ export * from "./photoLogUpdate";
 export * from "./photoLogWithEntries";
 export * from "./reorderEntriesInput";
 export * from "./reorderItem";
+export * from "./template";
+export * from "./templateEntriesInput";
+export * from "./templateEntry";
+export * from "./templateEntryEntryType";
+export * from "./templateEntryInput";
+export * from "./templateEntryInputEntryType";
+export * from "./templateInput";
+export * from "./templateUpdate";

@@ -254,3 +254,86 @@ export interface PhotoLogSummary {
   /** @nullable */
   photoNumberRange?: string | null;
 }
+
+export interface ColumnVisibility {
+  invLooking?: boolean;
+  invLocation?: boolean;
+  defLooking?: boolean;
+  defLocation?: boolean;
+  defFua?: boolean;
+}
+
+export type TemplateEntryEntryType =
+  (typeof TemplateEntryEntryType)[keyof typeof TemplateEntryEntryType];
+
+export const TemplateEntryEntryType = {
+  inventory: "inventory",
+  defect: "defect",
+} as const;
+
+export interface TemplateEntry {
+  id: number;
+  templateId: string;
+  sortOrder: number;
+  /** @nullable */
+  dso?: number | null;
+  entryType: TemplateEntryEntryType;
+  /** @nullable */
+  category?: string | null;
+  /** @nullable */
+  description?: string | null;
+  /** @nullable */
+  looking?: string | null;
+  /** @nullable */
+  location?: string | null;
+  /** @nullable */
+  fua?: boolean | null;
+  /** @nullable */
+  isRequired?: boolean | null;
+}
+
+export type TemplateEntryInputEntryType =
+  (typeof TemplateEntryInputEntryType)[keyof typeof TemplateEntryInputEntryType];
+
+export const TemplateEntryInputEntryType = {
+  inventory: "inventory",
+  defect: "defect",
+} as const;
+
+export interface TemplateEntryInput {
+  dso?: number;
+  entryType?: TemplateEntryInputEntryType;
+  category?: string;
+  description?: string;
+  looking?: string;
+  location?: string;
+  fua?: boolean;
+  isRequired?: boolean;
+}
+
+export interface TemplateEntriesInput {
+  entries: TemplateEntryInput[];
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  /** @nullable */
+  fuaLabel?: string | null;
+  hiddenColumns?: ColumnVisibility;
+  isBuiltin: boolean;
+  sortOrder: number;
+  entries: TemplateEntry[];
+}
+
+export interface TemplateInput {
+  name: string;
+  /** If provided, copy entries from this template */
+  sourceId?: string;
+}
+
+export interface TemplateUpdate {
+  name?: string;
+  fuaLabel?: string;
+  hiddenColumns?: ColumnVisibility;
+}
