@@ -8,6 +8,18 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-27 (patch 15)
+
+### Added — Photo end # range guard
+
+`validatePhotoRange` helper added to the Photo Log Editor. Any attempt to save a Photo # (End) value more than 5 higher than Photo # (Start) is blocked with a clear alert explaining the span and entry count. Applies in three places: the inventory quick-add row, the defect quick-add row, and the inline edit cell on existing rows.
+
+### Changed — Photos Working merge deduplication
+
+When multiple logs for the same structure are merged in the Photos Working page, blank rows (no photo assigned) whose description matches a row that is already populated (has a photo assigned) are now hidden from the combined view. Rows with no description, and all populated rows, are always kept. Deduplication is skipped when only a single log is active.
+
+---
+
 ## 2026-05-27 (patch 14)
 
 ### Changed — Photo Log Editor mobile layout

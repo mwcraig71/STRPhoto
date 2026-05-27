@@ -1731,7 +1731,30 @@ function FlatEntriesTable({
         return [withLog];
       })
     );
+
+    // When multiple logs are merged for the same structure, suppress blank rows
+    // that have a counterpart with the same description/type already populated.
     let result = flat;
+    if (activeLogs.length > 1) {
+      // Build a set of description keys that have at least one populated (photoUrl) row
+      const populatedKeys = new Set<string>();
+      for (const e of flat) {
+        const desc = (e.description ?? "").trim().toLowerCase();
+        if (desc && e.photoUrl) {
+          populatedKeys.add(`${e.entryType ?? "inventory"}:${desc}`);
+        }
+      }
+      // Remove blank rows whose description key is covered by a populated row
+      if (populatedKeys.size > 0) {
+        result = flat.filter((e) => {
+          if (e.photoUrl) return true; // always keep populated rows
+          const desc = (e.description ?? "").trim().toLowerCase();
+          if (!desc) return true; // keep rows with no description (can't deduplicate)
+          return !populatedKeys.has(`${e.entryType ?? "inventory"}:${desc}`);
+        });
+      }
+    }
+
     if (entryTypeFilter !== "all") {
       result = result.filter((e) => (e.entryType ?? "inventory") === entryTypeFilter);
     }

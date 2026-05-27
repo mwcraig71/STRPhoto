@@ -50,6 +50,19 @@ import { DIRECTION_OPTIONS } from "@/lib/nc-template";
 import { getTemplateEntries, getTemplateList, type ColumnVisibility } from "@/lib/template-store";
 import React from "react";
 
+// ── Photo range validation ───────────────────────────────────────────────────
+function validatePhotoRange(startStr: string, endStr: string): string | null {
+  if (!endStr.trim()) return null;
+  const start = parseInt(startStr, 10);
+  const end = parseInt(endStr, 10);
+  if (isNaN(start) || isNaN(end)) return null;
+  if (end <= start) return `End photo # (${end}) must be greater than start # (${start}).`;
+  if (end - start > 5) {
+    return `End photo # (${end}) is more than 5 higher than start # (${start}) — this would create ${end - start + 1} rows. Check for a typo.`;
+  }
+  return null;
+}
+
 // ── Inline text edit ────────────────────────────────────────────────────────
 function InlineEdit({
   value,
@@ -428,7 +441,15 @@ function SortableRow({
       </TableCell>
       {!hiddenColumns?.photoEnd && (
         <TableCell className="p-1 w-24">
-          <InlineEdit value={entry.photoEndNumber || ""} onSave={(v) => handleUpdate("photoEndNumber", v)} placeholder="—" />
+          <InlineEdit
+            value={entry.photoEndNumber || ""}
+            onSave={(v) => {
+              const err = validatePhotoRange(entry.photoNumber || "", v);
+              if (err) { alert(err); return; }
+              handleUpdate("photoEndNumber", v);
+            }}
+            placeholder="—"
+          />
         </TableCell>
       )}
       <TableCell className="p-1 w-16 text-center font-mono text-xs text-muted-foreground" title="Default Sort Order — set in Settings templates">
@@ -791,6 +812,8 @@ export default function PhotoLogEditor() {
   const [isAddingDefect, setIsAddingDefect] = useState(false);
 
   const handleAddDefectRow = () => {
+    const rangeErr = validatePhotoRange(newDefect.photoNumber, newDefect.photoEndNumber);
+    if (rangeErr) { alert(rangeErr); return; }
     const cat = newDefect.category.trim();
     const maxSort = entries?.length ? Math.max(...entries.map((e) => e.sortOrder)) : 0;
     const dso = cat ? allDefectCategories.get(cat) : undefined;
@@ -845,6 +868,8 @@ export default function PhotoLogEditor() {
   const [isAddingInventory, setIsAddingInventory] = useState(false);
 
   const handleAddInventoryRow = () => {
+    const rangeErr = validatePhotoRange(newInventory.photoNumber, newInventory.photoEndNumber);
+    if (rangeErr) { alert(rangeErr); return; }
     const maxSort = entries?.length ? Math.max(...entries.map((e) => e.sortOrder)) : 0;
     const tempEntryId = makeTempId();
     const entryData = {
