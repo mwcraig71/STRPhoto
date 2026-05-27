@@ -23,10 +23,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { exportPhotoLogToPDF } from "@/lib/pdf-export";
 import { parsePdfPhotoLog, normalizeDesc, type ParsedPhotoRow } from "@/lib/pdf-import";
-import { GripVertical, Trash2, Copy, FileEdit, Download, Plus, Upload, Loader2, ChevronDown, ChevronRight, EyeOff } from "lucide-react";
+import { GripVertical, Trash2, Copy, FileEdit, Download, Plus, Upload, Loader2, ChevronDown, ChevronRight, EyeOff, Camera, Monitor, Smartphone } from "lucide-react";
 import {
   DndContext,
   closestCenter,
@@ -125,6 +127,89 @@ function PhotoNumCell({
       placeholder="—"
       className="w-full h-7 py-1 px-2 text-sm bg-transparent border border-transparent hover:border-border focus:border-border focus:outline-none rounded font-mono"
     />
+  );
+}
+
+// ── Upload helper ─────────────────────────────────────────────────────────────
+async function uploadFile(file: File): Promise<string> {
+  const urlRes = await fetch("/api/storage/uploads/request-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contentType: file.type, fileName: file.name }),
+  });
+  if (!urlRes.ok) throw new Error("Failed to get upload URL");
+  const { uploadURL, objectPath } = await urlRes.json();
+  const uploadRes = await fetch(uploadURL, { method: "PUT", headers: { "Content-Type": file.type }, body: file });
+  if (!uploadRes.ok) throw new Error("Upload failed");
+  return objectPath as string;
+}
+
+// ── Device camera cell ────────────────────────────────────────────────────────
+function DeviceCameraCell({
+  photoUrl,
+  onSavePhotoUrl,
+}: {
+  photoUrl: string | null | undefined;
+  onSavePhotoUrl: (objectPath: string) => void;
+}) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const handleCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const objectPath = await uploadFile(file);
+      onSavePhotoUrl(objectPath);
+    } catch {
+      alert("Photo upload failed. Please try again.");
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const imgSrc = photoUrl ? `/api/storage${photoUrl}` : null;
+
+  return (
+    <div className="flex items-center">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={handleCapture}
+        className="hidden"
+      />
+      {imgSrc ? (
+        <button
+          onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}
+          disabled={uploading}
+          title="Tap to retake photo"
+          className="relative h-9 w-12 rounded overflow-hidden border border-border hover:border-primary/50 transition-colors flex-shrink-0"
+        >
+          <img src={imgSrc} alt="captured" className="w-full h-full object-cover" />
+          {uploading && (
+            <div className="absolute inset-0 bg-background/70 flex items-center justify-center">
+              <Loader2 className="h-3 w-3 animate-spin text-primary" />
+            </div>
+          )}
+        </button>
+      ) : (
+        <button
+          onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}
+          disabled={uploading}
+          title="Tap to take photo"
+          className="flex items-center gap-1 h-7 px-2 rounded border border-dashed border-border hover:border-primary/60 hover:bg-primary/5 text-muted-foreground hover:text-primary transition-colors text-xs"
+        >
+          {uploading
+            ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            : <Camera className="h-3.5 w-3.5" />}
+          {uploading ? "Uploading…" : "Capture"}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -239,7 +324,7 @@ function PhotoCounter({
 
 // ── Sortable table row ───────────────────────────────────────────────────────
 function SortableRow({
-  entry, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, hiddenColumns, onAutoFillPhotoNum, onCopyRow,
+  entry, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, hiddenColumns, onAutoFillPhotoNum, onCopyRow, inputMethod,
 }: {
   entry: any;
   logId: number;
@@ -250,6 +335,7 @@ function SortableRow({
   hiddenColumns?: ColumnVisibility;
   onAutoFillPhotoNum?: (entryId: number) => void;
   onCopyRow?: () => void;
+  inputMethod?: "digital" | "device";
 }) {
   const queryClient = useQueryClient();
   const updateEntry = useUpdatePhotoEntry();
@@ -305,11 +391,18 @@ function SortableRow({
         </button>
       </TableCell>
       <TableCell className="p-1 w-24">
-        <PhotoNumCell
-          value={entry.photoNumber || ""}
-          onSave={(v) => handleUpdate("photoNumber", v)}
-          onAutoFill={onAutoFillPhotoNum ? () => onAutoFillPhotoNum(entry.id) : undefined}
-        />
+        {inputMethod === "device" ? (
+          <DeviceCameraCell
+            photoUrl={entry.photoUrl}
+            onSavePhotoUrl={(path) => handleUpdate("photoUrl", path)}
+          />
+        ) : (
+          <PhotoNumCell
+            value={entry.photoNumber || ""}
+            onSave={(v) => handleUpdate("photoNumber", v)}
+            onAutoFill={onAutoFillPhotoNum ? () => onAutoFillPhotoNum(entry.id) : undefined}
+          />
+        )}
       </TableCell>
       <TableCell className="p-1 w-16 text-center font-mono text-xs text-muted-foreground" title="Default Sort Order — set in Settings templates">
         {entry.dso != null ? entry.dso : <span className="opacity-30">—</span>}
@@ -385,7 +478,7 @@ function computeColSpan(isNC: boolean, isDefect: boolean, hc: ColumnVisibility |
 }
 
 function GroupedRows({
-  entries, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, hiddenColumns, onAutoFillPhotoNum, onAddToGroup, onCopyRow,
+  entries, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, hiddenColumns, onAutoFillPhotoNum, onAddToGroup, onCopyRow, inputMethod,
 }: {
   entries: any[];
   logId: number;
@@ -397,6 +490,7 @@ function GroupedRows({
   onAutoFillPhotoNum?: (entryId: number) => void;
   onAddToGroup: (category: string) => void;
   onCopyRow: (entry: any) => void;
+  inputMethod?: "digital" | "device";
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -474,6 +568,7 @@ function GroupedRows({
                 hiddenColumns={hiddenColumns}
                 onAutoFillPhotoNum={onAutoFillPhotoNum}
                 onCopyRow={() => onCopyRow(entry)}
+                inputMethod={inputMethod}
               />
             ))}
           </React.Fragment>
@@ -864,6 +959,16 @@ export default function PhotoLogEditor() {
     }
   };
 
+  // Input method — persisted to localStorage
+  const [inputMethod, setInputMethod] = useState<"digital" | "device">(
+    () => (localStorage.getItem("photo-log:inputMethod") as "digital" | "device") ?? "digital"
+  );
+  const handleInputMethodChange = (checked: boolean) => {
+    const next = checked ? "device" : "digital";
+    setInputMethod(next);
+    localStorage.setItem("photo-log:inputMethod", next);
+  };
+
   // Photo counter state — currentPhoto and photoPrefix persisted to localStorage
   const [firstPhoto, setFirstPhoto] = useState("");
   const [currentPhoto, setCurrentPhoto] = useState(
@@ -1057,7 +1162,36 @@ export default function PhotoLogEditor() {
           </CardContent>
         </Card>
 
-        {/* Photo counter */}
+        {/* Input method selector */}
+        <Card className="shadow-xs border-primary/20">
+          <CardContent className="p-3 flex items-center gap-6 flex-wrap">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Input Method</span>
+            <div className="flex items-center gap-4">
+              <div className={`flex items-center gap-1.5 text-sm transition-colors ${inputMethod === "digital" ? "text-foreground font-medium" : "text-muted-foreground"}`}>
+                <Monitor className="h-4 w-4" />
+                Digital Camera
+              </div>
+              <Switch
+                id="input-method-switch"
+                checked={inputMethod === "device"}
+                onCheckedChange={handleInputMethodChange}
+              />
+              <Label htmlFor="input-method-switch" className={`flex items-center gap-1.5 text-sm cursor-pointer transition-colors ${inputMethod === "device" ? "text-foreground font-medium" : "text-muted-foreground"}`}>
+                <Smartphone className="h-4 w-4" />
+                Device Camera
+              </Label>
+            </div>
+            {inputMethod === "device" && (
+              <p className="text-xs text-muted-foreground ml-auto italic">Tap a row's camera button to capture and upload directly from your device</p>
+            )}
+            {inputMethod === "digital" && (
+              <p className="text-xs text-muted-foreground ml-auto italic">Enter photo file numbers manually or use the counter below</p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Photo counter — only in digital mode */}
+        {inputMethod === "digital" && (
         <PhotoCounter
           prefix={photoPrefix}
           first={firstPhoto}
@@ -1068,6 +1202,7 @@ export default function PhotoLogEditor() {
           onCurrentChange={handleCurrentPhotoChange}
           onLastChange={setLastPhoto}
         />
+        )}
 
         {/* Photo table */}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -1295,6 +1430,7 @@ export default function PhotoLogEditor() {
                         onAutoFillPhotoNum={handleAutoFillPhotoNum}
                         onAddToGroup={handleAddToGroup}
                         onCopyRow={handleCopyRow}
+                        inputMethod={inputMethod}
                       />
                     </SortableContext>
                   )}

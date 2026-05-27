@@ -8,6 +8,13 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-27 (patch 7)
+
+### Added
+- **Photo Log Editor — Input Method toggle** — a new "Input Method" card sits above the Photo Counter. Toggle between "Digital Camera" (default) and "Device Camera". In Digital Camera mode, behavior is unchanged (Photo # field + counter). In Device Camera mode, the Photo Counter is hidden and each row shows a "Capture" button; tapping it opens the device's native camera, uploads the photo via object storage, and links it directly to that row's photo slot. Retap a thumbnail to retake. Selection persists to localStorage.
+
+---
+
 ## 2026-05-27 (patch 6)
 
 ### Changed
