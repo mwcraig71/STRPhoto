@@ -8,6 +8,13 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-27 (patch 8)
+
+### Fixed
+- **Offline log creation — template entries now pre-populate immediately** — when creating a photo log offline with a template selected, the editor now shows all template rows right away instead of an empty table. Previously the entries cache was seeded with `[]`; now it is pre-filled with fake entry objects built from the template (same shape as API responses) so the rows are visible and editable while offline. The sync on reconnect creates the real entries on the server as before.
+
+---
+
 ## 2026-05-27 (patch 7)
 
 ### Added

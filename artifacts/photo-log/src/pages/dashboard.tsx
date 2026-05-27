@@ -133,7 +133,29 @@ export default function Dashboard() {
         [...(old || []), fakeLog]
       );
       queryClient.setQueryData(getGetPhotoLogQueryKey(tempId), fakeLog);
-      queryClient.setQueryData(getListPhotoEntriesQueryKey(tempId), []);
+      // Pre-populate template entries into the offline cache so the editor
+      // shows rows immediately — the sync will create them on the server later.
+      const templateEntries = (templateId && templateId !== "__none__")
+        ? getTemplateEntries(templateId)
+        : [];
+      const fakeEntries = templateEntries.map((t, i) => ({
+        id: makeTempId(),
+        logId: tempId,
+        sortOrder: i + 1,
+        dso: t.sortOrder ?? (i + 1),
+        entryType: t.entryType ?? "inventory",
+        category: t.category ?? null,
+        description: t.description ?? null,
+        looking: t.looking ?? null,
+        location: t.location ?? null,
+        fua: t.fua ?? null,
+        isRequired: t.isRequired ?? null,
+        photoNumber: null,
+        photoUrl: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }));
+      queryClient.setQueryData(getListPhotoEntriesQueryKey(tempId), fakeEntries);
       await enqueue({
         opId: makeOpId(),
         type: "createLog",
