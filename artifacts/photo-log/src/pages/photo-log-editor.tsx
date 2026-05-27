@@ -338,7 +338,7 @@ function PhotoCounter({
             placeholder="—"
           />
         </div>
-        <p className="text-xs text-muted-foreground ml-auto italic">Double-click a Photo # cell to stamp &amp; advance</p>
+        <p className="hidden sm:block text-xs text-muted-foreground ml-auto italic">Double-click a Photo # cell to stamp &amp; advance</p>
       </CardContent>
     </Card>
   );
@@ -1101,32 +1101,32 @@ export default function PhotoLogEditor() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       {/* Top bar */}
-      <header className="border-b bg-card px-6 py-4 flex items-center justify-between sticky top-0 z-20 shadow-sm">
-        <div className="flex items-center gap-4">
-          <Link href="/" className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors">
+      <header className="border-b bg-card px-3 py-2 sm:px-6 sm:py-4 flex items-center justify-between gap-2 sticky top-0 z-20 shadow-sm">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+          <Link href="/" className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors whitespace-nowrap shrink-0">
             ← Dashboard
           </Link>
-          <div className="h-4 w-px bg-border" />
+          <div className="h-4 w-px bg-border shrink-0" />
           <InlineEdit
             value={log.title || ""}
             onSave={(v) => handleUpdateLog("title", v)}
             placeholder="Untitled Log"
-            className="text-lg font-bold min-w-[200px]"
+            className="text-base sm:text-lg font-bold min-w-0"
           />
           {isTempLog && (
-            <Badge variant="outline" className="text-xs text-amber-600 border-amber-400 gap-1">
+            <Badge variant="outline" className="text-xs text-amber-600 border-amber-400 gap-1 shrink-0">
               <span>⟳</span> pending sync
             </Badge>
           )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           {summary && (
-            <div className="flex gap-4 text-sm mr-4 text-muted-foreground">
+            <div className="hidden sm:flex gap-4 text-sm mr-4 text-muted-foreground">
               <span>Total: <strong className="text-foreground">{summary.totalEntries}</strong></span>
               {!isNC && <span>{isTxNstm ? "FPD" : "Req"}: <strong className="text-foreground">{summary.requiredCount}</strong></span>}
             </div>
           )}
-          <Link href={`/logs/${logId}/rename`}>
+          <Link href={`/logs/${logId}/rename`} className="hidden sm:inline-flex">
             <Button variant="outline" size="sm" className="gap-2">
               <FileEdit className="h-4 w-4" /> Rename Files
             </Button>
@@ -1134,7 +1134,7 @@ export default function PhotoLogEditor() {
           <Button
             variant="outline"
             size="sm"
-            className="gap-2"
+            className="hidden sm:inline-flex gap-2"
             disabled={pdfParsing}
             onClick={() => pdfInputRef.current?.click()}
           >
@@ -1142,7 +1142,8 @@ export default function PhotoLogEditor() {
             Import PDF
           </Button>
           <Button variant="default" size="sm" className="gap-2" onClick={() => exportPhotoLogToPDF(log, entries || [])}>
-            <Download className="h-4 w-4" /> Export PDF
+            <Download className="h-4 w-4" />
+            <span className="hidden sm:inline">Export PDF</span>
           </Button>
         </div>
       </header>
@@ -1154,7 +1155,7 @@ export default function PhotoLogEditor() {
         onChange={handlePdfFileChange}
       />
 
-      <main className="flex-1 p-6 flex flex-col gap-4 max-w-[1400px] mx-auto w-full">
+      <main className="flex-1 p-3 sm:p-6 flex flex-col gap-4 max-w-[1400px] mx-auto w-full">
         {/* Inspection info */}
         <Card className="shadow-xs border-primary/20">
           <div className="px-4 pt-3 pb-0">

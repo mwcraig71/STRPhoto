@@ -8,6 +8,17 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-27 (patch 14)
+
+### Changed — Photo Log Editor mobile layout
+
+- **Header bar**: Tightened padding on small screens (`px-3 py-2` on mobile, `px-6 py-4` on desktop). "Rename Files" and "Import PDF" buttons are hidden on mobile (desktop-only workflows). "Export PDF" becomes an icon-only button on mobile. Summary stats (Total / FPD) hidden on mobile. Title no longer has a fixed `min-w` so it truncates cleanly instead of overflowing.
+- **Main content padding**: Reduced from `p-6` to `p-3` on mobile, `p-6` on desktop.
+- **Photo counter**: "Double-click a Photo # cell to stamp & advance" hint text hidden on mobile to save space.
+- **Nav**: "Photos Working" and "Settings" tabs remain hidden on mobile (carried forward from patch 13).
+
+---
+
 ## 2026-05-27 (patch 13)
 
 ### Changed — Inspection Info section font
