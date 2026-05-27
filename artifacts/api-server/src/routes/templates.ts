@@ -223,6 +223,7 @@ const templateUpdateSchema = z.object({
     defLooking: z.boolean().optional(),
     defLocation: z.boolean().optional(),
     defFua: z.boolean().optional(),
+    photoEnd: z.boolean().optional(),
   }).optional(),
 });
 
