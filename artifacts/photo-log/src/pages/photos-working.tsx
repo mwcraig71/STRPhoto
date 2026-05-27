@@ -1568,6 +1568,56 @@ function EditablePhotoNumber({ value, onSave }: { value: string | null | undefin
   );
 }
 
+// ── Editable DSO cell ─────────────────────────────────────────────────────────
+function EditableDso({ value, onSave }: { value: number | null | undefined; onSave: (v: number | null) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value != null ? String(value) : "");
+  useEffect(() => { setDraft(value != null ? String(value) : ""); }, [value]);
+
+  const commit = () => {
+    setEditing(false);
+    const trimmed = draft.trim();
+    const num = trimmed === "" ? null : Number(trimmed);
+    if (num !== null && isNaN(num)) { setDraft(value != null ? String(value) : ""); return; }
+    if (num !== (value ?? null)) onSave(num);
+  };
+
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        type="number"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { e.preventDefault(); commit(); }
+          if (e.key === "Escape") { setEditing(false); setDraft(value != null ? String(value) : ""); }
+        }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-14 text-xs font-mono border border-primary/50 rounded px-1 py-0.5 bg-background focus:outline-none focus:ring-1 focus:ring-primary/60"
+        placeholder="DSO"
+      />
+    );
+  }
+  return (
+    <button
+      className="group flex items-center gap-0.5 text-sm font-mono w-full justify-center hover:bg-muted/40 rounded px-1 py-0.5 transition-colors"
+      onClick={(e) => { e.stopPropagation(); setEditing(true); }}
+      title="Click to edit DSO"
+    >
+      {value != null ? (
+        <>
+          <span>{value}</span>
+          <Pencil className="h-2.5 w-2.5 opacity-0 group-hover:opacity-50 transition-opacity flex-shrink-0" />
+        </>
+      ) : (
+        <span className="text-muted-foreground/30">—</span>
+      )}
+    </button>
+  );
+}
+
 type SortCol = "dso" | "category";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1750,6 +1800,13 @@ function FlatEntriesTable({
   const handleSavePhotoNumber = useCallback((entry: any, value: string) => {
     updateEntry.mutate(
       { logId: entry._log.id, id: entry.id, data: { photoNumber: value } },
+      { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) }); } }
+    );
+  }, [updateEntry, queryClient]);
+
+  const handleSaveDso = useCallback((entry: any, value: number | null) => {
+    updateEntry.mutate(
+      { logId: entry._log.id, id: entry.id, data: { dso: value ?? undefined } },
       { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) }); } }
     );
   }, [updateEntry, queryClient]);
@@ -2082,26 +2139,25 @@ function FlatEntriesTable({
                         />
                       </div>
                     </TableCell>
-                    <TableCell className="p-2 text-center font-mono text-sm text-muted-foreground">
-                      {entry.dso != null ? entry.dso : <span className="text-muted-foreground/30">—</span>}
+                    <TableCell className="p-2 text-center">
+                      <EditableDso
+                        value={entry.dso}
+                        onSave={(v) => handleSaveDso(entry, v)}
+                      />
                     </TableCell>
                     <TableCell className="p-2 text-sm font-medium">
-                      {entryTypeFilter === "defect" ? (
-                        <InlineCategoryCell
-                          value={entry.category}
-                          defectCategoryDefaults={defectCategoryDefaults}
-                          onSave={(cat, dso) => {
-                            const data: any = { category: cat || undefined };
-                            if (dso != null) data.dso = dso;
-                            updateEntry.mutate(
-                              { logId: entry._log.id, id: entry.id, data },
-                              { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) }) }
-                            );
-                          }}
-                        />
-                      ) : (
-                        entry.category || ""
-                      )}
+                      <InlineCategoryCell
+                        value={entry.category}
+                        defectCategoryDefaults={defectCategoryDefaults}
+                        onSave={(cat, dso) => {
+                          const data: any = { category: cat || undefined };
+                          if (dso != null && entryTypeFilter === "defect") data.dso = dso;
+                          updateEntry.mutate(
+                            { logId: entry._log.id, id: entry.id, data },
+                            { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) }) }
+                          );
+                        }}
+                      />
                     </TableCell>
                     <TableCell className="p-2">
                       <EditableDescription

@@ -8,6 +8,14 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-27 (patch 6)
+
+### Changed
+- **Photos Working — editable DSO** — the DSO column is now a click-to-edit numeric field (same inline-edit style as photo number and description). Click any `—` or existing value to type a new number; Enter/blur saves, Escape cancels. Saves via `updateEntry` to the database.
+- **Photos Working — category editable for all entry types** — the Category column now allows editing for both Inventory and Defect rows. Previously it was read-only plain text for inventory entries. Defect entries still get DSO auto-filled from the template defaults when a known category is typed; inventory entries save category only.
+
+---
+
 ## 2026-05-27 (patch 5)
 
 ### Added
