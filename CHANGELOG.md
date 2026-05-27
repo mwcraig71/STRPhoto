@@ -8,6 +8,17 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-27 (patch 11)
+
+### Fixed — Device Camera photo upload error
+- The upload request body sent `{ contentType, fileName }` but the API requires `{ name, size, contentType }`. This caused a 400 error on every camera capture attempt. Fixed to match the API contract.
+
+### Added — Gallery option in Device Camera mode
+- Each row in Device Camera mode now shows two buttons: **Capture** (opens the device camera directly) and **Gallery** (opens the photo picker to select an existing image).
+- When a photo is already assigned, a small gallery icon button appears next to the thumbnail so you can replace it from your library without having to retake the shot.
+
+---
+
 ## 2026-05-27 (patch 10)
 
 ### Changed — Templates are now global (server-side)
