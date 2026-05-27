@@ -1717,7 +1717,19 @@ function FlatEntriesTable({
 
   const allEntries = useMemo(() => {
     const flat = activeLogs.flatMap((log) =>
-      (entriesByLog[log.id] ?? []).map((e) => ({ ...e, _log: log }))
+      (entriesByLog[log.id] ?? []).flatMap((e) => {
+        const withLog = { ...e, _log: log };
+        const start = parseInt(e.photoNumber ?? "", 10);
+        const end = parseInt(e.photoEndNumber ?? "", 10);
+        if (!isNaN(start) && !isNaN(end) && end > start) {
+          return Array.from({ length: end - start + 1 }, (_, i) => ({
+            ...withLog,
+            photoNumber: String(start + i),
+            _expandKey: `${log.id}-${e.id}-${i}`,
+          }));
+        }
+        return [withLog];
+      })
     );
     let result = flat;
     if (entryTypeFilter !== "all") {
@@ -2091,11 +2103,11 @@ function FlatEntriesTable({
               </TableRow>
             ) : (
               allEntries.map((entry, idx) => {
-                const key = `${entry._log.id}-${entry.id}`;
+                const key = (entry as any)._expandKey ?? `${entry._log.id}-${entry.id}`;
                 const isSelected = selectedKeys.has(key);
                 const isTarget = !!pendingAssign && !entry.photoUrl;
                 return (
-                  <TableRow key={key}
+                  <TableRow key={String(key)}
                     className={`transition-colors ${isSelected ? "bg-primary/5" : ""} ${isTarget ? "bg-primary/10 hover:bg-primary/20 cursor-pointer ring-1 ring-inset ring-primary/30" : "hover:bg-muted/30"}`}
                     onClick={() => isTarget && handleRowClick(entry)}
                     title={isTarget ? `Assign "${pendingAssign!.fileName}" to this row` : undefined}

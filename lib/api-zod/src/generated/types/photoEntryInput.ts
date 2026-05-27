@@ -12,6 +12,7 @@ export interface PhotoEntryInput {
   dso?: number;
   entryType?: PhotoEntryInputEntryType;
   photoNumber?: string;
+  photoEndNumber?: string;
   category?: string;
   location?: string;
   looking?: string;

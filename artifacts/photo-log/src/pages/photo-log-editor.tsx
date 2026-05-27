@@ -240,7 +240,7 @@ function HeaderField({ label, value, onSave }: { label: string; value: string; o
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{label}</span>
-      <InlineEdit value={value} onSave={onSave} placeholder="-" className="w-full bg-secondary/20 font-mono text-sm" />
+      <InlineEdit value={value} onSave={onSave} placeholder="-" className="w-full bg-secondary/20 text-sm" />
     </div>
   );
 }
@@ -261,7 +261,7 @@ function HeaderDropdown({
     <div className="flex flex-col gap-1">
       <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{label}</span>
       <Select value={value || ""} onValueChange={onSave}>
-        <SelectTrigger className="h-8 text-sm bg-secondary/20 font-mono border-transparent hover:border-border">
+        <SelectTrigger className="h-8 text-sm bg-secondary/20 border-transparent hover:border-border">
           <SelectValue placeholder="-" />
         </SelectTrigger>
         <SelectContent>
@@ -426,6 +426,11 @@ function SortableRow({
           />
         )}
       </TableCell>
+      {!hiddenColumns?.photoEnd && (
+        <TableCell className="p-1 w-24">
+          <InlineEdit value={entry.photoEndNumber || ""} onSave={(v) => handleUpdate("photoEndNumber", v)} placeholder="—" />
+        </TableCell>
+      )}
       <TableCell className="p-1 w-16 text-center font-mono text-xs text-muted-foreground" title="Default Sort Order — set in Settings templates">
         {entry.dso != null ? entry.dso : <span className="opacity-30">—</span>}
       </TableCell>
@@ -486,7 +491,8 @@ function SortableRow({
 
 // ── Grouped rows (all states) ─────────────────────────────────────────────────
 function computeColSpan(isNC: boolean, isDefect: boolean, hc: ColumnVisibility | undefined): number {
-  let n = 5; // grip + photo# + DSO + description + action
+  let n = 5; // grip + photo# start + DSO + description + action
+  if (!hc?.photoEnd) n++; // photo# end column
   if (isDefect) {
     if (!hc?.defFua) n++;
     n++; // category always on defect
@@ -781,7 +787,7 @@ export default function PhotoLogEditor() {
   }, [defectCategoryOptions, entries]);
 
   // Quick-add row state for the defect tab
-  const [newDefect, setNewDefect] = useState({ fua: false, photoNumber: "", category: "", location: "", description: "", looking: "" });
+  const [newDefect, setNewDefect] = useState({ fua: false, photoNumber: "", photoEndNumber: "", category: "", location: "", description: "", looking: "" });
   const [isAddingDefect, setIsAddingDefect] = useState(false);
 
   const handleAddDefectRow = () => {
@@ -795,6 +801,7 @@ export default function PhotoLogEditor() {
       ...(cat ? { category: cat } : {}),
       ...(newDefect.fua ? { fua: true } : {}),
       ...(newDefect.photoNumber ? { photoNumber: newDefect.photoNumber } : {}),
+      ...(newDefect.photoEndNumber ? { photoEndNumber: newDefect.photoEndNumber } : {}),
       ...(newDefect.location ? { location: newDefect.location } : {}),
       ...(newDefect.description ? { description: newDefect.description } : {}),
       ...(newDefect.looking ? { looking: newDefect.looking } : {}),
@@ -804,7 +811,7 @@ export default function PhotoLogEditor() {
       ...(old || []),
       { id: tempEntryId, logId, ...entryData, photoNumber: entryData.photoNumber ?? null, category: entryData.category ?? null, description: entryData.description ?? null, looking: entryData.looking ?? null, location: entryData.location ?? null, fua: entryData.fua ?? null, dso: entryData.dso ?? null, isRequired: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
     ]);
-    setNewDefect({ fua: false, photoNumber: "", category: "", location: "", description: "", looking: "" });
+    setNewDefect({ fua: false, photoNumber: "", photoEndNumber: "", category: "", location: "", description: "", looking: "" });
 
     if (!navigator.onLine || isTempLog) {
       enqueue({ opId: makeOpId(), type: "createEntry", tempEntryId, logId, entryData, createdAt: Date.now() });
@@ -834,7 +841,7 @@ export default function PhotoLogEditor() {
   }, [log?.state]);
 
   // Inventory quick-add row state
-  const [newInventory, setNewInventory] = useState({ photoNumber: "", category: "", location: "", description: "", looking: "" });
+  const [newInventory, setNewInventory] = useState({ photoNumber: "", photoEndNumber: "", category: "", location: "", description: "", looking: "" });
   const [isAddingInventory, setIsAddingInventory] = useState(false);
 
   const handleAddInventoryRow = () => {
@@ -845,15 +852,16 @@ export default function PhotoLogEditor() {
       entryType: "inventory" as const,
       ...(newInventory.category ? { category: newInventory.category } : {}),
       ...(newInventory.photoNumber ? { photoNumber: newInventory.photoNumber } : {}),
+      ...(newInventory.photoEndNumber ? { photoEndNumber: newInventory.photoEndNumber } : {}),
       ...(newInventory.location ? { location: newInventory.location } : {}),
       ...(newInventory.description ? { description: newInventory.description } : {}),
       ...(newInventory.looking ? { looking: newInventory.looking } : {}),
     };
     queryClient.setQueryData(getListPhotoEntriesQueryKey(logId), (old: any[] | undefined) => [
       ...(old || []),
-      { id: tempEntryId, logId, ...entryData, photoNumber: entryData.photoNumber ?? null, category: entryData.category ?? null, description: entryData.description ?? null, looking: entryData.looking ?? null, location: entryData.location ?? null, fua: null, dso: null, isRequired: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+      { id: tempEntryId, logId, ...entryData, photoNumber: entryData.photoNumber ?? null, photoEndNumber: (entryData as any).photoEndNumber ?? null, category: entryData.category ?? null, description: entryData.description ?? null, looking: entryData.looking ?? null, location: entryData.location ?? null, fua: null, dso: null, isRequired: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
     ]);
-    setNewInventory({ photoNumber: "", category: "", location: "", description: "", looking: "" });
+    setNewInventory({ photoNumber: "", photoEndNumber: "", category: "", location: "", description: "", looking: "" });
 
     if (!navigator.onLine || isTempLog) {
       enqueue({ opId: makeOpId(), type: "createEntry", tempEntryId, logId, entryData, createdAt: Date.now() });
@@ -1260,7 +1268,8 @@ export default function PhotoLogEditor() {
                   <TableRow>
                     {activeTab === "defect" && !hiddenColumns?.defFua && <TableHead className="w-14 text-center">{fuaLabel}</TableHead>}
                     <TableHead className="w-8" />
-                    <TableHead className="w-24">Photo #</TableHead>
+                    <TableHead className="w-24">Photo # (Start)</TableHead>
+                    {!hiddenColumns?.photoEnd && <TableHead className="w-24">Photo # (End)</TableHead>}
                     <TableHead className="w-16 text-center" title="Default Sort Order — controls photo ordering in the Photos Working page">DSO</TableHead>
                     {activeTab === "defect" && <TableHead className="w-44">Category</TableHead>}
                     {!isNC && !(activeTab === "defect" ? hiddenColumns?.defLocation : hiddenColumns?.invLocation) && <TableHead className="w-40">Location</TableHead>}
@@ -1282,10 +1291,20 @@ export default function PhotoLogEditor() {
                         <input
                           value={newInventory.photoNumber}
                           onChange={(e) => setNewInventory((p) => ({ ...p, photoNumber: e.target.value }))}
-                          placeholder="Photo #"
+                          placeholder="Start #"
                           className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                         />
                       </TableCell>
+                      {!hiddenColumns?.photoEnd && (
+                        <TableCell className="p-1 w-24">
+                          <input
+                            value={newInventory.photoEndNumber}
+                            onChange={(e) => setNewInventory((p) => ({ ...p, photoEndNumber: e.target.value }))}
+                            placeholder="End #"
+                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                          />
+                        </TableCell>
+                      )}
                       <TableCell className="p-1 w-16 text-center text-xs text-muted-foreground/50">auto</TableCell>
                       {!isNC && !hiddenColumns?.invLocation && (
                         <TableCell className="p-1 w-40">
@@ -1355,10 +1374,20 @@ export default function PhotoLogEditor() {
                         <input
                           value={newDefect.photoNumber}
                           onChange={(e) => setNewDefect((p) => ({ ...p, photoNumber: e.target.value }))}
-                          placeholder="Photo #"
+                          placeholder="Start #"
                           className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                         />
                       </TableCell>
+                      {!hiddenColumns?.photoEnd && (
+                        <TableCell className="p-1 w-24">
+                          <input
+                            value={newDefect.photoEndNumber}
+                            onChange={(e) => setNewDefect((p) => ({ ...p, photoEndNumber: e.target.value }))}
+                            placeholder="End #"
+                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                          />
+                        </TableCell>
+                      )}
                       <TableCell className="p-1 w-16 text-center text-xs text-muted-foreground/50">auto</TableCell>
                       <TableCell className="p-1 w-44">
                         <input

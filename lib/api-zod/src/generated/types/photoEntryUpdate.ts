@@ -12,6 +12,7 @@ export interface PhotoEntryUpdate {
   dso?: number;
   entryType?: PhotoEntryUpdateEntryType;
   photoNumber?: string;
+  photoEndNumber?: string;
   category?: string;
   location?: string;
   looking?: string;

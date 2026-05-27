@@ -123,6 +123,8 @@ export interface PhotoEntry {
   /** @nullable */
   photoNumber?: string | null;
   /** @nullable */
+  photoEndNumber?: string | null;
+  /** @nullable */
   category?: string | null;
   /** @nullable */
   location?: string | null;
@@ -204,6 +206,7 @@ export interface PhotoEntryInput {
   dso?: number;
   entryType?: PhotoEntryInputEntryType;
   photoNumber?: string;
+  photoEndNumber?: string;
   category?: string;
   location?: string;
   looking?: string;
@@ -227,6 +230,7 @@ export interface PhotoEntryUpdate {
   dso?: number;
   entryType?: PhotoEntryUpdateEntryType;
   photoNumber?: string;
+  photoEndNumber?: string;
   category?: string;
   location?: string;
   looking?: string;
@@ -261,6 +265,7 @@ export interface ColumnVisibility {
   defLooking?: boolean;
   defLocation?: boolean;
   defFua?: boolean;
+  photoEnd?: boolean;
 }
 
 export type TemplateEntryEntryType =

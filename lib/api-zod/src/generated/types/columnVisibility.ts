@@ -12,4 +12,5 @@ export interface ColumnVisibility {
   defLooking?: boolean;
   defLocation?: boolean;
   defFua?: boolean;
+  photoEnd?: boolean;
 }

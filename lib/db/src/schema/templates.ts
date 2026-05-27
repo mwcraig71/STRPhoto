@@ -8,6 +8,7 @@ export interface ColumnVisibilityJson {
   defLooking?: boolean;
   defLocation?: boolean;
   defFua?: boolean;
+  photoEnd?: boolean;
 }
 
 export const photoLogTemplatesTable = pgTable("photo_log_templates", {

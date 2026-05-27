@@ -684,6 +684,10 @@ export default function Settings() {
                     <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.defLooking} onChange={() => toggleHiddenColumn("defLooking")} />
                     <span className="text-sm text-foreground">Looking</span>
                   </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.photoEnd} onChange={() => toggleHiddenColumn("photoEnd")} />
+                    <span className="text-sm text-foreground">Photo # (End)</span>
+                  </label>
                 </>
               ) : (
                 <>
@@ -694,6 +698,10 @@ export default function Settings() {
                   <label className="flex items-center gap-1.5 cursor-pointer select-none">
                     <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.invLooking} onChange={() => toggleHiddenColumn("invLooking")} />
                     <span className="text-sm text-foreground">Looking</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.photoEnd} onChange={() => toggleHiddenColumn("photoEnd")} />
+                    <span className="text-sm text-foreground">Photo # (End)</span>
                   </label>
                 </>
               )}

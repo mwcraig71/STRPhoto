@@ -17,6 +17,8 @@ export interface PhotoEntry {
   /** @nullable */
   photoNumber?: string | null;
   /** @nullable */
+  photoEndNumber?: string | null;
+  /** @nullable */
   category?: string | null;
   /** @nullable */
   location?: string | null;

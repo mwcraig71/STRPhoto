@@ -10,6 +10,7 @@ export const photoEntriesTable = pgTable("photo_entries", {
   dso: integer("dso"),
   entryType: text("entry_type").notNull().default("inventory"),
   photoNumber: text("photo_number"),
+  photoEndNumber: text("photo_end_number"),
   category: text("category"),
   location: text("location"),
   looking: text("looking_direction"),

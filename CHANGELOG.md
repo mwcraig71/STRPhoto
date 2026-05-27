@@ -8,6 +8,25 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-27 (patch 13)
+
+### Changed — Inspection Info section font
+
+Removed `font-mono` (monospace) from the Inspection Info header fields (bridge ID, inspector, date, etc.) so they now render in the same sans-serif typeface as the description and other table cells.
+
+### Changed — Photo # column renamed to Photo # (Start)
+
+The "Photo #" column in the Photo Log Editor is now labelled "Photo # (Start)" to distinguish it from the new end-of-range field.
+
+### Added — Photo # (End) column
+
+A new optional "Photo # (End)" column has been added to the Photo Log Editor. When filled in, it specifies the last photo number in a consecutive range for that entry. The column is hidden/shown via the template "Hide columns" toggle (Settings page → Photo # (End)) — same pattern as Location and Looking.
+
+- The `photo_end_number` column has been added to the `photo_entries` database table.
+- When an entry has both Photo # (Start) and Photo # (End) set (both parseable integers, End > Start), the Photos Working view expands that entry into one row per photo number in the range. All expanded rows share the same description, category, and location from the original entry. This makes it easy to see and assign photos across numbered sequences.
+
+---
+
 ## 2026-05-27 (patch 12)
 
 ### Fixed — Templates now sync immediately across all devices

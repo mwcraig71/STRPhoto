@@ -12,6 +12,7 @@ export interface ColumnVisibility {
   defLooking?: boolean;   // true = hidden on defect tab
   defLocation?: boolean;  // true = hidden on defect tab
   defFua?: boolean;       // true = hidden on defect tab
+  photoEnd?: boolean;     // true = hidden on both tabs (hides Photo # End column)
 }
 
 export interface TemplateConfig {

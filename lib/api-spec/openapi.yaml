@@ -635,6 +635,8 @@ components:
           enum: [inventory, defect]
         photoNumber:
           type: ["string", "null"]
+        photoEndNumber:
+          type: ["string", "null"]
         category:
           type: ["string", "null"]
         location:
@@ -668,6 +670,8 @@ components:
           enum: [inventory, defect]
         photoNumber:
           type: string
+        photoEndNumber:
+          type: string
         category:
           type: string
         location:
@@ -696,6 +700,8 @@ components:
           type: string
           enum: [inventory, defect]
         photoNumber:
+          type: string
+        photoEndNumber:
           type: string
         category:
           type: string
@@ -759,6 +765,8 @@ components:
         defLocation:
           type: boolean
         defFua:
+          type: boolean
+        photoEnd:
           type: boolean
 
     TemplateEntry:
