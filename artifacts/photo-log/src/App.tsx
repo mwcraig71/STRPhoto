@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import { persister } from "@/lib/persister";
 import OfflineBanner from "@/components/offline-banner";
+import { useOfflineSync } from "@/lib/use-offline-sync";
 
 import Dashboard from "./pages/dashboard";
 import PhotoLogEditor from "./pages/photo-log-editor";
@@ -28,6 +29,11 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+function SyncManager() {
+  useOfflineSync();
+  return null;
+}
 
 function Router() {
   return (
@@ -55,6 +61,7 @@ function App() {
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
           <Router />
+          <SyncManager />
           <OfflineBanner />
         </WouterRouter>
         <Toaster />

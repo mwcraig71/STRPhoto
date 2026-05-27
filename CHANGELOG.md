@@ -8,6 +8,19 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-27 (patch 5)
+
+### Added
+- **Offline create log** — tapping "Create Log" while offline generates a temporary negative ID, injects an optimistic entry into the React Query cache (both list and individual log views), seeds an empty entries cache, and immediately navigates to the log editor. A `PendingCreateLog` op is queued in IndexedDB.
+- **Offline add row** — "Add Defect Row" and "Add Inventory Row" now do an optimistic cache update and clear the form immediately. If offline (or inside a temp log), the new entry is queued in IndexedDB. If online and the API call fails for any reason, the entry is queued for retry automatically.
+- **Offline queue** (`src/lib/offline-queue.ts`) — IndexedDB-backed queue (`idb-keyval`) that stores `PendingCreateLog` and `PendingCreateEntry` ops. Exports `enqueue`, `dequeue`, `getPendingOps`, `makeTempId`, `isTempId`, `makeOpId`. Dispatches `offline-queue-changed` events on every write so the banner count stays live.
+- **Sync-on-reconnect** (`src/lib/use-offline-sync.ts`) — `useOfflineSync` hook (mounted via `SyncManager` in `App.tsx`) replays the queue in order on `online` events and on mount. Handles temp→real log ID remapping; entries queued against a temp log are re-bound to the real ID after the log is created. Fires `offline-sync-complete` event so the editor auto-redirects from the temp URL to the real one.
+- **Pending ops banner** — `usePendingOpsCount` hook tracks IDB queue length reactively. `OfflineBanner` now shows three states: (1) offline + pending ops queued, (2) offline + no pending ops, (3) online + syncing (animated spinner + count).
+- **Dashboard offline indicators** — temp logs (negative IDs) show a wifi-off "offline" badge in the title column and have the delete button hidden until synced.
+- **Editor offline indicators** — temp log pages show a "⟳ pending sync" badge next to the title. After sync the editor auto-redirects to the permanent URL. Drag-to-reorder and field edits are applied locally for temp logs without an API call.
+
+---
+
 ## 2026-05-26 (patch 4)
 
 ### Added

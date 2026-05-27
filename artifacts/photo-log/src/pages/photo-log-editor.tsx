@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
-import { useRoute, Link } from "wouter";
+import { useRoute, useLocation, Link } from "wouter";
 import {
   useGetPhotoLog,
   useUpdatePhotoLog,
@@ -12,7 +12,9 @@ import {
   getGetPhotoLogQueryKey,
   getListPhotoEntriesQueryKey,
   getGetPhotoLogSummaryQueryKey,
+  getListPhotoLogsQueryKey,
 } from "@workspace/api-client-react";
+import { enqueue, makeTempId, makeOpId, isTempId } from "@/lib/offline-queue";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -598,12 +600,33 @@ function PdfImportDialog({
 // ── Main editor ──────────────────────────────────────────────────────────────
 export default function PhotoLogEditor() {
   const [, params] = useRoute("/logs/:id");
+  const [, setLocation] = useLocation();
   const logId = parseInt(params?.id || "0", 10);
+  const isTempLog = isTempId(logId);
   const queryClient = useQueryClient();
 
-  const { data: log, isLoading: logLoading } = useGetPhotoLog(logId, { query: { enabled: !!logId, queryKey: getGetPhotoLogQueryKey(logId) } });
-  const { data: entries, isLoading: entriesLoading } = useListPhotoEntries(logId, { query: { enabled: !!logId, queryKey: getListPhotoEntriesQueryKey(logId) } });
-  const { data: summary } = useGetPhotoLogSummary(logId, { query: { enabled: !!logId, queryKey: getGetPhotoLogSummaryQueryKey(logId) } });
+  const { data: log, isLoading: logLoading } = useGetPhotoLog(logId, {
+    query: {
+      enabled: !!logId,
+      staleTime: isTempLog ? Infinity : 1000 * 60 * 5,
+      retry: isTempLog ? false : 1,
+      queryKey: getGetPhotoLogQueryKey(logId),
+    },
+  });
+  const { data: entries, isLoading: entriesLoading } = useListPhotoEntries(logId, {
+    query: {
+      enabled: !!logId,
+      staleTime: isTempLog ? Infinity : 1000 * 60 * 5,
+      retry: isTempLog ? false : 1,
+      queryKey: getListPhotoEntriesQueryKey(logId),
+    },
+  });
+  const { data: summary } = useGetPhotoLogSummary(logId, {
+    query: {
+      enabled: !!logId && !isTempLog,
+      queryKey: getGetPhotoLogSummaryQueryKey(logId),
+    },
+  });
 
   const updateLog = useUpdatePhotoLog();
   const createEntry = useCreatePhotoEntry();
@@ -648,28 +671,36 @@ export default function PhotoLogEditor() {
     const cat = newDefect.category.trim();
     const maxSort = entries?.length ? Math.max(...entries.map((e) => e.sortOrder)) : 0;
     const dso = cat ? allDefectCategories.get(cat) : undefined;
-    setIsAddingDefect(true);
-    createEntry.mutate({
-      logId,
-      data: {
-        sortOrder: maxSort + 1,
-        entryType: "defect",
-        ...(cat ? { category: cat } : {}),
-        ...(newDefect.fua ? { fua: true } : {}),
-        ...(newDefect.photoNumber ? { photoNumber: newDefect.photoNumber } : {}),
-        ...(newDefect.location ? { location: newDefect.location } : {}),
-        ...(newDefect.description ? { description: newDefect.description } : {}),
-        ...(newDefect.looking ? { looking: newDefect.looking } : {}),
-        ...(dso != null ? { dso } : {}),
-      },
-    }, {
+    const tempEntryId = makeTempId();
+    const entryData = {
+      sortOrder: maxSort + 1,
+      entryType: "defect" as const,
+      ...(cat ? { category: cat } : {}),
+      ...(newDefect.fua ? { fua: true } : {}),
+      ...(newDefect.photoNumber ? { photoNumber: newDefect.photoNumber } : {}),
+      ...(newDefect.location ? { location: newDefect.location } : {}),
+      ...(newDefect.description ? { description: newDefect.description } : {}),
+      ...(newDefect.looking ? { looking: newDefect.looking } : {}),
+      ...(dso != null ? { dso } : {}),
+    };
+    queryClient.setQueryData(getListPhotoEntriesQueryKey(logId), (old: any[] | undefined) => [
+      ...(old || []),
+      { id: tempEntryId, logId, ...entryData, photoNumber: entryData.photoNumber ?? null, category: entryData.category ?? null, description: entryData.description ?? null, looking: entryData.looking ?? null, location: entryData.location ?? null, fua: entryData.fua ?? null, dso: entryData.dso ?? null, isRequired: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+    ]);
+    setNewDefect({ fua: false, photoNumber: "", category: "", location: "", description: "", looking: "" });
+
+    if (!navigator.onLine || isTempLog) {
+      enqueue({ opId: makeOpId(), type: "createEntry", tempEntryId, logId, entryData, createdAt: Date.now() });
+      return;
+    }
+    createEntry.mutate({ logId, data: entryData }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
         queryClient.invalidateQueries({ queryKey: getGetPhotoLogSummaryQueryKey(logId) });
-        setNewDefect({ fua: false, photoNumber: "", category: "", location: "", description: "", looking: "" });
-        setIsAddingDefect(false);
       },
-      onError: () => setIsAddingDefect(false),
+      onError: () => {
+        enqueue({ opId: makeOpId(), type: "createEntry", tempEntryId, logId, entryData, createdAt: Date.now() });
+      },
     });
   };
 
@@ -691,26 +722,34 @@ export default function PhotoLogEditor() {
 
   const handleAddInventoryRow = () => {
     const maxSort = entries?.length ? Math.max(...entries.map((e) => e.sortOrder)) : 0;
-    setIsAddingInventory(true);
-    createEntry.mutate({
-      logId,
-      data: {
-        sortOrder: maxSort + 1,
-        entryType: "inventory",
-        ...(newInventory.category ? { category: newInventory.category } : {}),
-        ...(newInventory.photoNumber ? { photoNumber: newInventory.photoNumber } : {}),
-        ...(newInventory.location ? { location: newInventory.location } : {}),
-        ...(newInventory.description ? { description: newInventory.description } : {}),
-        ...(newInventory.looking ? { looking: newInventory.looking } : {}),
-      },
-    }, {
+    const tempEntryId = makeTempId();
+    const entryData = {
+      sortOrder: maxSort + 1,
+      entryType: "inventory" as const,
+      ...(newInventory.category ? { category: newInventory.category } : {}),
+      ...(newInventory.photoNumber ? { photoNumber: newInventory.photoNumber } : {}),
+      ...(newInventory.location ? { location: newInventory.location } : {}),
+      ...(newInventory.description ? { description: newInventory.description } : {}),
+      ...(newInventory.looking ? { looking: newInventory.looking } : {}),
+    };
+    queryClient.setQueryData(getListPhotoEntriesQueryKey(logId), (old: any[] | undefined) => [
+      ...(old || []),
+      { id: tempEntryId, logId, ...entryData, photoNumber: entryData.photoNumber ?? null, category: entryData.category ?? null, description: entryData.description ?? null, looking: entryData.looking ?? null, location: entryData.location ?? null, fua: null, dso: null, isRequired: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+    ]);
+    setNewInventory({ photoNumber: "", category: "", location: "", description: "", looking: "" });
+
+    if (!navigator.onLine || isTempLog) {
+      enqueue({ opId: makeOpId(), type: "createEntry", tempEntryId, logId, entryData, createdAt: Date.now() });
+      return;
+    }
+    createEntry.mutate({ logId, data: entryData }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
         queryClient.invalidateQueries({ queryKey: getGetPhotoLogSummaryQueryKey(logId) });
-        setNewInventory({ photoNumber: "", category: "", location: "", description: "", looking: "" });
-        setIsAddingInventory(false);
       },
-      onError: () => setIsAddingInventory(false),
+      onError: () => {
+        enqueue({ opId: makeOpId(), type: "createEntry", tempEntryId, logId, entryData, createdAt: Date.now() });
+      },
     });
   };
 
@@ -856,10 +895,12 @@ export default function PhotoLogEditor() {
     const newIndex = entries.findIndex((i) => i.id === over.id);
     const newArray = arrayMove(entries, oldIndex, newIndex);
     queryClient.setQueryData(getListPhotoEntriesQueryKey(logId), newArray);
-    reorderEntries.mutate(
-      { logId, data: { entries: newArray.map((e, i) => ({ id: e.id, sortOrder: i })) } },
-      { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) }) }
-    );
+    if (!isTempLog) {
+      reorderEntries.mutate(
+        { logId, data: { entries: newArray.map((e, i) => ({ id: e.id, sortOrder: i })) } },
+        { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) }) }
+      );
+    }
   };
 
   const handleAutoFillPhotoNum = (entryId: number) => {
@@ -872,10 +913,29 @@ export default function PhotoLogEditor() {
     setCurrentPhoto(isNaN(next) ? currentPhoto : String(next + 1));
   };
 
+  // Redirect to real log URL after offline sync completes
+  useEffect(() => {
+    if (!isTempLog) return;
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail as { logIdMap: Record<string, number> };
+      const realId = detail.logIdMap?.[String(logId)];
+      if (realId) setLocation(`/logs/${realId}`);
+    };
+    window.addEventListener("offline-sync-complete", handler);
+    return () => window.removeEventListener("offline-sync-complete", handler);
+  }, [isTempLog, logId, setLocation]);
+
   if (logLoading) return <div className="p-8 text-center text-muted-foreground">Loading...</div>;
   if (!log) return <div className="p-8 text-center text-destructive">Log not found</div>;
 
   const handleUpdateLog = (field: string, value: any) => {
+    if (isTempLog) {
+      queryClient.setQueryData(getGetPhotoLogQueryKey(logId), (old: any) => old ? { ...old, [field]: value } : old);
+      queryClient.setQueryData(getListPhotoLogsQueryKey(), (old: any[] | undefined) =>
+        old?.map((l: any) => l.id === logId ? { ...l, [field]: value } : l)
+      );
+      return;
+    }
     updateLog.mutate({ id: logId, data: { [field]: value } }, {
       onSuccess: () => queryClient.invalidateQueries({ queryKey: getGetPhotoLogQueryKey(logId) }),
     });
@@ -918,6 +978,11 @@ export default function PhotoLogEditor() {
             placeholder="Untitled Log"
             className="text-lg font-bold min-w-[200px]"
           />
+          {isTempLog && (
+            <Badge variant="outline" className="text-xs text-amber-600 border-amber-400 gap-1">
+              <span>⟳</span> pending sync
+            </Badge>
+          )}
         </div>
         <div className="flex items-center gap-3">
           {summary && (

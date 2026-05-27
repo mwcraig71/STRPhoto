@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { Link } from "wouter";
-import { useListPhotoLogs, useCreatePhotoLog, useCreatePhotoEntry, useDeletePhotoLog, getListPhotoLogsQueryKey } from "@workspace/api-client-react";
+import { useListPhotoLogs, useCreatePhotoLog, useCreatePhotoEntry, useDeletePhotoLog, getListPhotoLogsQueryKey, getListPhotoEntriesQueryKey, getGetPhotoLogQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { enqueue, makeTempId, makeOpId, isTempId } from "@/lib/offline-queue";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -13,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { format } from "date-fns";
 import { getTemplateList, getTemplateEntries } from "@/lib/template-store";
 import type { TemplateConfig } from "@/lib/template-store";
-import { Trash2, Plus } from "lucide-react";
+import { Trash2, Plus, WifiOff } from "lucide-react";
 import AppNav from "@/components/app-nav";
 
 function deriveStateFromTemplateName(name: string): string {
@@ -105,18 +106,50 @@ export default function Dashboard() {
 
   const handleCreate = async () => {
     setIsCreating(true);
+
+    const logData = {
+      title: structureId
+        ? `${state ? state + " - " : ""}${structureId} Inspection`
+        : "New Photo Log",
+      state: state || undefined,
+      structureId: structureId || undefined,
+      team: team || undefined,
+      date: new Date().toISOString().split("T")[0],
+    };
+
+    if (!navigator.onLine) {
+      const tempId = makeTempId();
+      const fakeLog = {
+        id: tempId,
+        title: logData.title,
+        state: state || null,
+        structureId: structureId || null,
+        team: team || null,
+        date: logData.date,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      queryClient.setQueryData(getListPhotoLogsQueryKey(), (old: any[] | undefined) =>
+        [...(old || []), fakeLog]
+      );
+      queryClient.setQueryData(getGetPhotoLogQueryKey(tempId), fakeLog);
+      queryClient.setQueryData(getListPhotoEntriesQueryKey(tempId), []);
+      await enqueue({
+        opId: makeOpId(),
+        type: "createLog",
+        tempId,
+        logData,
+        templateId: templateId === "__none__" ? "" : templateId,
+        createdAt: Date.now(),
+      });
+      setOpen(false);
+      setIsCreating(false);
+      setLocation(`/logs/${tempId}`);
+      return;
+    }
+
     createLog.mutate(
-      {
-        data: {
-          title: structureId
-            ? `${state ? state + " - " : ""}${structureId} Inspection`
-            : "New Photo Log",
-          state: state || undefined,
-          structureId: structureId || undefined,
-          team: team || undefined,
-          date: new Date().toISOString().split("T")[0],
-        },
-      },
+      { data: logData },
       {
         onSuccess: async (log) => {
           if (templateId && templateId !== "__none__") {
@@ -178,19 +211,28 @@ export default function Dashboard() {
                         Open Log
                       </Link>
                     </TableCell>
-                    <TableCell className="font-medium">{log.title || "Untitled"}</TableCell>
+                    <TableCell className="font-medium">
+                      {log.title || "Untitled"}
+                      {isTempId(log.id) && (
+                        <span className="ml-2 inline-flex items-center gap-1 text-xs text-amber-600 font-normal">
+                          <WifiOff className="h-3 w-3" /> offline
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="font-mono text-sm">{log.structureId || "-"}</TableCell>
                     <TableCell>{log.date ? format(new Date(log.date + "T00:00:00"), "MMM d, yyyy") : "-"}</TableCell>
                     <TableCell>{log.team || "-"}</TableCell>
                     <TableCell className="text-right">
-                      <button
-                        onClick={() => setDeleteTarget({ id: log.id, title: log.title || "Untitled" })}
-                        className="text-muted-foreground hover:text-destructive transition-colors p-1 rounded"
-                        title="Delete log"
-                        data-testid={`button-delete-${log.id}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {!isTempId(log.id) && (
+                        <button
+                          onClick={() => setDeleteTarget({ id: log.id, title: log.title || "Untitled" })}
+                          className="text-muted-foreground hover:text-destructive transition-colors p-1 rounded"
+                          title="Delete log"
+                          data-testid={`button-delete-${log.id}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))
