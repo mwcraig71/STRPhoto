@@ -8,6 +8,16 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-27 (patch 9)
+
+### Fixed
+- **Offline sync — orphaned entries no longer get stuck forever** — previously if a `createLog` op succeeded and was dequeued but the session ended before its `createEntry` ops finished, those entries had a temp `logId` that could never be resolved on the next sync run. They were silently skipped via `continue` but never dequeued, freezing the counter permanently. They are now detected and dequeued with a console warning.
+- **Offline sync — periodic auto-retry** — sync now retries automatically every 30 seconds while online and pending ops remain, instead of only on page load or the `online` event. This unblocks stuck queues without requiring a page reload.
+- **Offline sync — manual retry button** — when online with pending changes but not actively syncing, the banner now shows an orange "waiting to sync" state with a **"Retry now"** button rather than a spinning blue "Syncing…" that implied work was in progress.
+- **Offline sync — accurate sync-in-progress indicator** — the banner now correctly distinguishes between "actively syncing" (blue spinner) and "pending/stalled" (orange alert with retry button) using a module-level `useSyncActive` hook.
+
+---
+
 ## 2026-05-27 (patch 8)
 
 ### Fixed
