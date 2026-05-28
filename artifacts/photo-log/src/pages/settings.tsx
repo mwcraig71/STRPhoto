@@ -624,39 +624,6 @@ export default function Settings() {
                       </button>
                     )}
 
-                    {/* Hover action buttons */}
-                    {!isRenaming && (
-                      <div className="absolute -top-2 -right-1 hidden group-hover/pill:flex items-center gap-0.5 bg-background border rounded-sm shadow-sm px-0.5 z-10">
-                        <button
-                          onClick={() => startRename(t.id, t.name)}
-                          className="p-0.5 text-muted-foreground hover:text-foreground"
-                          title="Rename"
-                        >
-                          <Pencil className="h-3 w-3" />
-                        </button>
-                        <button
-                          onClick={() => openCreateDialog(t.id)}
-                          className="p-0.5 text-muted-foreground hover:text-foreground"
-                          title="Duplicate"
-                        >
-                          <Copy className="h-3 w-3" />
-                        </button>
-                        <button
-                          onClick={() => handleExport(t.id)}
-                          className="p-0.5 text-muted-foreground hover:text-foreground"
-                          title="Export to Excel"
-                        >
-                          <Download className="h-3 w-3" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(t.id)}
-                          className="p-0.5 text-muted-foreground hover:text-destructive"
-                          title="Delete"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                    )}
                   </div>
                 );
               })}
@@ -690,7 +657,7 @@ export default function Settings() {
             </div>
 
             <div className="flex items-center justify-between mt-3 pt-3 border-t flex-wrap gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-sm text-muted-foreground font-medium">{selectedTemplate?.name}</span>
                 <span className="text-muted-foreground/50 text-xs">·</span>
                 <span className="text-sm text-muted-foreground">{rows.length} rows</span>
@@ -701,15 +668,50 @@ export default function Settings() {
                   </>
                 )}
                 {selectedTemplate && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="gap-1 text-destructive hover:text-destructive hover:bg-destructive/10 h-7 px-2"
-                    onClick={() => handleDelete(selectedTemplate.id)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Delete template
-                  </Button>
+                  <>
+                    <span className="text-muted-foreground/50 text-xs hidden sm:inline">·</span>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="gap-1 h-7 px-2 text-muted-foreground hover:text-foreground"
+                        onClick={() => startRename(selectedTemplate.id, selectedTemplate.name)}
+                        title="Rename template"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Rename
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="gap-1 h-7 px-2 text-muted-foreground hover:text-foreground"
+                        onClick={() => openCreateDialog(selectedTemplate.id)}
+                        title="Duplicate template"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Duplicate
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="gap-1 h-7 px-2 text-muted-foreground hover:text-foreground"
+                        onClick={() => handleExport(selectedTemplate.id)}
+                        title="Export to Excel"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Export
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="gap-1 text-destructive hover:text-destructive hover:bg-destructive/10 h-7 px-2"
+                        onClick={() => handleDelete(selectedTemplate.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
+                      </Button>
+                    </div>
+                  </>
                 )}
               </div>
               <Button
