@@ -8,6 +8,21 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-28 (patch 19)
+
+### Changed — Import Excel: update existing template option
+
+The **Import Excel** button on the Settings page now shows a dialog after parsing the file, instead of immediately creating a new template.
+
+The dialog shows the number of rows parsed and offers two modes:
+
+- **New template** — creates a fresh template (same as before); the name field is pre-filled from the Excel file's Info sheet and is editable.
+- **Update existing** — pick any existing template from a dropdown; its entries, FUA label, and column visibility settings are fully replaced with the imported data. A warning note is shown since this action cannot be undone.
+
+The Apply button is labeled accordingly ("Create Template" or "Update Template"). Cancelling the dialog discards the parse result without making any changes.
+
+---
+
 ## 2026-05-28 (patch 18)
 
 ### Changed — Photo Log Editor: DSO removed, Add Row dialog, responsive rows

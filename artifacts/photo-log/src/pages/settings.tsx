@@ -18,7 +18,7 @@ import type { Template, TemplateEntry } from "@workspace/api-client-react";
 import { useTemplates } from "@/lib/use-templates";
 import type { ColumnVisibility } from "@/lib/template-store";
 import { useQueryClient } from "@tanstack/react-query";
-import { exportTemplateToXlsx, importTemplateFromXlsx } from "@/lib/template-excel";
+import { exportTemplateToXlsx, importTemplateFromXlsx, type ImportedTemplate } from "@/lib/template-excel";
 import {
   DndContext,
   closestCenter,
@@ -227,6 +227,11 @@ export default function Settings() {
   // Import state
   const [importing, setImporting] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importParsed, setImportParsed] = useState<ImportedTemplate | null>(null);
+  const [importMode, setImportMode] = useState<"new" | "update">("new");
+  const [importNewName, setImportNewName] = useState("");
+  const [importTargetId, setImportTargetId] = useState<string>("");
 
   // New template dialog
   const [createOpen, setCreateOpen] = useState(false);
@@ -480,34 +485,56 @@ export default function Settings() {
     setImporting(true);
     try {
       const parsed = await importTemplateFromXlsx(file);
-      createTemplateMut.mutate(
-        { data: { name: parsed.name } },
-        {
-          onSuccess: async (newTpl) => {
-            const entries = parsed.entries.map((en) => ({
-              dso: en.sortOrder,
-              entryType: (en.entryType ?? "inventory") as "inventory" | "defect",
-              category: en.category || undefined,
-              description: en.description || undefined,
-              looking: en.looking || undefined,
-              location: en.location || undefined,
-              fua: en.fua,
-              isRequired: en.isRequired,
-            }));
-            await replaceEntriesMut.mutateAsync({ id: newTpl.id, data: { entries } });
-            await updateTemplateMut.mutateAsync({
-              id: newTpl.id,
-              data: { fuaLabel: parsed.fuaLabel, hiddenColumns: parsed.hiddenColumns },
-            });
-            invalidate();
-            setSelectedId(newTpl.id);
-            setImporting(false);
-          },
-          onError: () => setImporting(false),
-        }
-      );
+      setImportParsed(parsed);
+      setImportNewName(parsed.name);
+      setImportMode("new");
+      setImportTargetId(templates?.[0]?.id ?? "");
+      setImportDialogOpen(true);
     } catch {
       alert("Could not read the file. Make sure it's a template .xlsx exported from this app.");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleImportApply = async () => {
+    if (!importParsed) return;
+    setImporting(true);
+    const entries = importParsed.entries.map((en) => ({
+      dso: en.sortOrder,
+      entryType: (en.entryType ?? "inventory") as "inventory" | "defect",
+      category: en.category || undefined,
+      description: en.description || undefined,
+      looking: en.looking || undefined,
+      location: en.location || undefined,
+      fua: en.fua,
+      isRequired: en.isRequired,
+    }));
+    try {
+      if (importMode === "update" && importTargetId) {
+        await replaceEntriesMut.mutateAsync({ id: importTargetId, data: { entries } });
+        await updateTemplateMut.mutateAsync({
+          id: importTargetId,
+          data: { fuaLabel: importParsed.fuaLabel, hiddenColumns: importParsed.hiddenColumns },
+        });
+        invalidate();
+        setSelectedId(importTargetId);
+      } else {
+        const name = importNewName.trim() || importParsed.name;
+        const newTpl = await createTemplateMut.mutateAsync({ data: { name } });
+        await replaceEntriesMut.mutateAsync({ id: newTpl.id, data: { entries } });
+        await updateTemplateMut.mutateAsync({
+          id: newTpl.id,
+          data: { fuaLabel: importParsed.fuaLabel, hiddenColumns: importParsed.hiddenColumns },
+        });
+        invalidate();
+        setSelectedId(newTpl.id);
+      }
+      setImportDialogOpen(false);
+      setImportParsed(null);
+    } catch {
+      alert("Import failed. Please try again.");
+    } finally {
       setImporting(false);
     }
   };
@@ -959,6 +986,85 @@ export default function Settings() {
           </CardContent>
         </Card>
       </main>
+
+      {/* Import Dialog */}
+      <Dialog open={importDialogOpen} onOpenChange={(v) => { if (!v) { setImportDialogOpen(false); setImportParsed(null); } }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Import from Excel</DialogTitle>
+            <DialogDescription>
+              {importParsed && (
+                <>
+                  <strong>{importParsed.entries.length}</strong> rows parsed ({importParsed.entries.filter((e) => (e.entryType ?? "inventory") === "inventory").length} inventory, {importParsed.entries.filter((e) => e.entryType === "defect").length} defect).
+                  Choose whether to create a new template or replace an existing one.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-4 py-1">
+            {/* Mode selector */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => setImportMode("new")}
+                className={`flex flex-col items-start gap-0.5 px-3 py-2.5 rounded-md border text-sm transition-colors ${importMode === "new" ? "border-primary bg-primary/5 text-primary font-medium" : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"}`}
+              >
+                <span className="font-medium text-sm">New template</span>
+                <span className="text-xs opacity-70">Create a fresh template</span>
+              </button>
+              <button
+                onClick={() => setImportMode("update")}
+                className={`flex flex-col items-start gap-0.5 px-3 py-2.5 rounded-md border text-sm transition-colors ${importMode === "update" ? "border-primary bg-primary/5 text-primary font-medium" : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"}`}
+              >
+                <span className="font-medium text-sm">Update existing</span>
+                <span className="text-xs opacity-70">Replace an existing template</span>
+              </button>
+            </div>
+
+            {importMode === "new" && (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-medium">Template name</label>
+                <Input
+                  value={importNewName}
+                  onChange={(e) => setImportNewName(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") handleImportApply(); }}
+                  placeholder="e.g. My Custom Template"
+                  autoFocus
+                />
+              </div>
+            )}
+
+            {importMode === "update" && (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-medium">Template to update</label>
+                <Select value={importTargetId} onValueChange={setImportTargetId}>
+                  <SelectTrigger className="h-9 text-sm">
+                    <SelectValue placeholder="Select a template…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(templates ?? []).map((t) => (
+                      <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-amber-600">This will replace all entries and settings for the selected template. This cannot be undone.</p>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setImportDialogOpen(false); setImportParsed(null); }}>Cancel</Button>
+            <Button
+              onClick={handleImportApply}
+              disabled={importing || (importMode === "update" && !importTargetId)}
+              className="gap-2"
+            >
+              {importing
+                ? <><Loader2 className="h-4 w-4 animate-spin" /> Importing…</>
+                : <><Upload className="h-4 w-4" /> {importMode === "new" ? "Create Template" : "Update Template"}</>
+              }
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* New Template Dialog */}
       <Dialog open={createOpen} onOpenChange={(v) => { if (!v) setCreateOpen(false); }}>
