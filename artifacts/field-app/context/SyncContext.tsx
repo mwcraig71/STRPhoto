@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import NetInfo from "@react-native-community/netinfo";
 import { pullLogs, flushQueue } from "@/lib/sync";
 import { getPendingCount } from "@/lib/syncQueue";
+import { useDb } from "@/context/DbContext";
 
 interface SyncContextValue {
   isOnline: boolean;
@@ -22,6 +23,7 @@ const SyncContext = createContext<SyncContextValue>({
 });
 
 export function SyncProvider({ children }: { children: React.ReactNode }) {
+  const { ready } = useDb();
   const [isOnline, setIsOnline] = useState(true);
   const [isSyncing, setIsSyncing] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
@@ -30,10 +32,12 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const syncingRef = useRef(false);
 
   const refreshPending = useCallback(() => {
+    if (!ready) return;
     setPendingCount(getPendingCount());
-  }, []);
+  }, [ready]);
 
   const doSync = useCallback(async () => {
+    if (!ready) return;
     if (syncingRef.current) return;
     syncingRef.current = true;
     setIsSyncing(true);
@@ -49,7 +53,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       setIsSyncing(false);
       refreshPending();
     }
-  }, [refreshPending]);
+  }, [ready, refreshPending]);
 
   const triggerSync = useCallback(() => {
     if (isOnline) doSync();
@@ -65,6 +69,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   }, [doSync]);
 
   useEffect(() => {
+    if (!ready) return;
     refreshPending();
     doSync();
     const interval = setInterval(() => {
@@ -72,7 +77,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       if (isOnline) doSync();
     }, 30_000);
     return () => clearInterval(interval);
-  }, []);
+  }, [ready]);
 
   return (
     <SyncContext.Provider value={{ isOnline, isSyncing, pendingCount, lastSyncAt, lastError, triggerSync }}>

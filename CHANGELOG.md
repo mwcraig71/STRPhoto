@@ -8,6 +8,30 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-28 (patch 26)
+
+### Fixed — Expo field app: DB not initialized crash on launch
+
+**Root cause:** React fires child `useEffect`s before parent `useEffect`s. `SyncProvider` (child) was calling `getPendingCount()` → `getDb()` in its mount effect before `DbProvider` (parent) had run `initDb()`.
+
+**Fix:** `SyncProvider` now imports `useDb()` and gates all DB-touching code behind the `ready` flag. `refreshPending` and `doSync` are both no-ops when `!ready`. The periodic init effect depends on `[ready]` so it only starts — and the 30-second poll interval only begins — once the database is fully open.
+
+---
+
+## 2026-05-28 (patch 25)
+
+### Changed — Photos Working: sticky table header + pagination
+
+**Sticky column header:** Changed the page root from `min-h-screen` (document scroll) to `h-screen overflow-hidden` with `overflow-hidden` on `<main>`. The table's inner `flex-1 overflow-auto` div is now the scroll container, making `sticky top-0` on the `TableHeader` actually stick while scrolling through rows.
+
+**Pagination:** Defaults to 25 rows per page. Controls added:
+- "Rows: 10 / 25 / 50 / All" selector in the filter toolbar
+- Footer row below the table showing range ("1–25 of 61") with « ‹ page/total › » navigation
+- Page resets to 1 on tab change, category filter change, or sort column/direction change
+- "Select all" checkbox now scopes to the current page only; row numbers remain globally correct across pages (page 2 starts at 26)
+
+---
+
 ## 2026-05-28 (patch 24)
 
 ### Changed — Photos Working: drop-time matching, manual-only scoring, Auto Select Best overhaul
