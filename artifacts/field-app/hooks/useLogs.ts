@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { getLogs, getLog, getEntries, createLog, updateLog, LocalLog, LocalEntry } from "@/lib/logsDb";
 import { useSyncContext } from "@/context/SyncContext";
+import { useDb } from "@/context/DbContext";
 
 export function useLogs() {
+  const { ready } = useDb();
   const [logs, setLogs] = useState<LocalLog[]>([]);
   const { isSyncing } = useSyncContext();
 
   const refresh = useCallback(() => {
+    if (!ready) return;
     setLogs(getLogs());
-  }, []);
+  }, [ready]);
 
   useEffect(() => {
     refresh();
@@ -35,14 +38,16 @@ export function useLogs() {
 }
 
 export function useLog(id: string) {
+  const { ready } = useDb();
   const [log, setLog] = useState<LocalLog | null>(null);
   const [entries, setEntries] = useState<LocalEntry[]>([]);
   const { isSyncing } = useSyncContext();
 
   const refresh = useCallback(() => {
+    if (!ready) return;
     setLog(getLog(id));
     setEntries(getEntries(id));
-  }, [id]);
+  }, [id, ready]);
 
   useEffect(() => {
     refresh();

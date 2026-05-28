@@ -8,6 +8,16 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-28 (patch 27)
+
+### Fixed — Expo field app: DB not initialized crash on LogsScreen (and useLog)
+
+**Root cause (continued from patch 26):** `useLogs` and `useLog` hooks both fire a `useEffect` on mount that calls `getLogs()` / `getLog()` / `getEntries()` → `getDb()`. Because hooks cannot be called conditionally, they ran before the `if (!ready) return` guard in `LogsScreen` could short-circuit rendering.
+
+**Fix:** Both hooks now consume `useDb()` and guard their `refresh` callbacks — if `!ready` the callback returns immediately. Because `refresh` is memoized on `ready`, the effect re-runs automatically once the DB opens and loads data normally.
+
+---
+
 ## 2026-05-28 (patch 26)
 
 ### Fixed — Expo field app: DB not initialized crash on launch
