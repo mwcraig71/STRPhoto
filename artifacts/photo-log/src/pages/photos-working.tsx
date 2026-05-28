@@ -1378,7 +1378,7 @@ function PhotoCell({ entry, logId }: { entry: any; logId: number }) {
       >
         {imgSrc ? (
           <>
-            <img src={imgSrc} alt={entry.description || "photo"} className="w-full h-full object-cover rounded" />
+            <img src={imgSrc} alt={entry.description || "photo"} className="w-full h-full object-cover rounded" loading="lazy" decoding="async" />
             <div className="absolute inset-0 bg-black/40 rounded opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
               <Eye className="h-4 w-4 text-white" />
             </div>
@@ -1506,7 +1506,10 @@ function FileSizeCell({
   onSizeLoadedRef.current = onSizeLoaded;
 
   useEffect(() => {
-    if (!photoUrl) return;
+    // Only fetch file size when the resize feature is active (maxFileSizeMB set).
+    // Without this guard, every photo entry fires a HEAD request on mount,
+    // causing dozens of concurrent API calls that slow the whole page down.
+    if (!photoUrl || maxFileSizeMB == null) return;
     let cancelled = false;
     fetch(`/api/storage${photoUrl}`, { method: "HEAD" })
       .then((r) => {
@@ -1519,7 +1522,7 @@ function FileSizeCell({
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [photoUrl]);
+  }, [photoUrl, maxFileSizeMB]);
 
   if (!photoUrl) {
     return isTarget
