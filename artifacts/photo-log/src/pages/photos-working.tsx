@@ -1815,6 +1815,7 @@ function FlatEntriesTable({
   }, []);
 
   const toggleSort = (col: SortCol) => {
+    setPage(1);
     if (sortCol === col) setSortDir((d) => d === "asc" ? "desc" : "asc");
     else { setSortCol(col); setSortDir("asc"); }
   };
@@ -1971,6 +1972,17 @@ function FlatEntriesTable({
     return getTemplateList().find((t) => t.id === state)?.fuaLabel ?? "FUA?";
   }, [activeLogs]);
 
+  const [pageSize, setPageSize] = useState<number | null>(25);
+  const [page, setPage] = useState(1);
+
+  const pagedEntries = useMemo(() => {
+    if (pageSize == null) return allEntries;
+    const start = (page - 1) * pageSize;
+    return allEntries.slice(start, start + pageSize);
+  }, [allEntries, page, pageSize]);
+
+  const totalPages = pageSize == null ? 1 : Math.max(1, Math.ceil(allEntries.length / pageSize));
+
   const handleDeleteSelected = useCallback(async () => {
     if (selectedKeys.size === 0) return;
     setDeletingSelected(true);
@@ -2025,7 +2037,7 @@ function FlatEntriesTable({
           return (
             <button
               key={tab}
-              onClick={() => setEntryTypeFilter(tab)}
+              onClick={() => { setEntryTypeFilter(tab); setPage(1); }}
               className={`flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
                 isActive
                   ? "border-primary text-primary"
@@ -2050,20 +2062,34 @@ function FlatEntriesTable({
           <span className="text-xs text-muted-foreground">Filter:</span>
           <select
             value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
+            onChange={(e) => { setFilterCategory(e.target.value); setPage(1); }}
             className="h-7 text-xs border border-border rounded px-2 bg-background focus:outline-none focus:ring-1 focus:ring-primary/50"
           >
             <option value="">All categories</option>
             {categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
           {filterCategory && (
-            <button onClick={() => setFilterCategory("")}
+            <button onClick={() => { setFilterCategory(""); setPage(1); }}
               className="text-xs text-muted-foreground hover:text-foreground transition-colors">
               <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
         <div className="flex items-center gap-2 ml-auto">
+          {/* Rows per page */}
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs text-muted-foreground">Rows:</span>
+            <select
+              value={pageSize ?? "all"}
+              onChange={(e) => { setPageSize(e.target.value === "all" ? null : parseInt(e.target.value, 10)); setPage(1); }}
+              className="h-7 text-xs border border-border rounded px-2 bg-background focus:outline-none focus:ring-1 focus:ring-primary/50"
+            >
+              <option value="10">10</option>
+              <option value="25">25</option>
+              <option value="50">50</option>
+              <option value="all">All</option>
+            </select>
+          </div>
           {/* Generate Report button */}
           {(() => {
             const withPhotos = allEntries.filter((e) => e.photoUrl);
@@ -2182,14 +2208,21 @@ function FlatEntriesTable({
                 <input
                   type="checkbox"
                   className="h-3.5 w-3.5 rounded accent-primary cursor-pointer"
-                  checked={allEntries.length > 0 && selectedKeys.size === allEntries.length}
-                  ref={(el) => { if (el) el.indeterminate = selectedKeys.size > 0 && selectedKeys.size < allEntries.length; }}
-                  onChange={(e) => {
-                    if (e.target.checked) {
-                      setSelectedKeys(new Set(allEntries.map((en: any) => `${en._log.id}-${en.id}`)));
-                    } else {
-                      setSelectedKeys(new Set());
+                  checked={pagedEntries.length > 0 && pagedEntries.every((en: any) => selectedKeys.has((en as any)._expandKey ?? `${en._log.id}-${en.id}`))}
+                  ref={(el) => {
+                    if (el) {
+                      const pk = pagedEntries.map((en: any) => (en as any)._expandKey ?? `${en._log.id}-${en.id}`);
+                      el.indeterminate = pk.some(k => selectedKeys.has(k)) && !pk.every(k => selectedKeys.has(k));
                     }
+                  }}
+                  onChange={(e) => {
+                    const pk = pagedEntries.map((en: any) => (en as any)._expandKey ?? `${en._log.id}-${en.id}`);
+                    setSelectedKeys((prev) => {
+                      const next = new Set(prev);
+                      if (e.target.checked) pk.forEach(k => next.add(k));
+                      else pk.forEach(k => next.delete(k));
+                      return next;
+                    });
                   }}
                 />
               </TableHead>
@@ -2229,7 +2262,7 @@ function FlatEntriesTable({
                 </TableCell>
               </TableRow>
             ) : (
-              allEntries.map((entry, idx) => {
+              pagedEntries.map((entry, idx) => {
                 const key = (entry as any)._expandKey ?? `${entry._log.id}-${entry.id}`;
                 const isSelected = selectedKeys.has(key);
                 const isTarget = !!pendingAssign && !entry.photoUrl;
@@ -2253,7 +2286,7 @@ function FlatEntriesTable({
                         }}
                       />
                     </TableCell>
-                    <TableCell className="p-2 text-center font-mono text-xs text-muted-foreground/60 w-10">{idx + 1}</TableCell>
+                    <TableCell className="p-2 text-center font-mono text-xs text-muted-foreground/60 w-10">{(pageSize != null ? (page - 1) * pageSize : 0) + idx + 1}</TableCell>
                     {entryTypeFilter === "defect" && (
                       <TableCell className="p-2 w-14 text-center" onClick={(e) => e.stopPropagation()}>
                         <input
@@ -2321,6 +2354,46 @@ function FlatEntriesTable({
           </TableBody>
         </Table>
       </div>
+
+      {/* Pagination footer */}
+      {(totalPages > 1 || pageSize != null) && (
+        <div className="flex items-center justify-between px-3 py-2 border-t bg-muted/10 flex-shrink-0">
+          <span className="text-xs text-muted-foreground">
+            {pageSize == null
+              ? `All ${allEntries.length} ${allEntries.length === 1 ? "entry" : "entries"}`
+              : `${allEntries.length === 0 ? 0 : (page - 1) * pageSize + 1}–${Math.min(page * pageSize, allEntries.length)} of ${allEntries.length}`}
+          </span>
+          {totalPages > 1 && (
+            <div className="flex items-center gap-0.5">
+              <button
+                className="h-7 w-7 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                disabled={page === 1}
+                onClick={() => setPage(1)}
+                title="First page"
+              >«</button>
+              <button
+                className="h-7 w-7 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                disabled={page === 1}
+                onClick={() => setPage((p) => p - 1)}
+                title="Previous page"
+              >‹</button>
+              <span className="px-2 text-xs text-muted-foreground tabular-nums">{page} / {totalPages}</span>
+              <button
+                className="h-7 w-7 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                disabled={page === totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                title="Next page"
+              >›</button>
+              <button
+                className="h-7 w-7 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                disabled={page === totalPages}
+                onClick={() => setPage(totalPages)}
+                title="Last page"
+              >»</button>
+            </div>
+          )}
+        </div>
+      )}
     </Card>
   );
 }
@@ -2669,9 +2742,9 @@ export default function PhotosWorking() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="h-screen bg-background flex flex-col overflow-hidden">
       <AppNav />
-      <main className="flex-1 p-6 flex flex-col gap-4 max-w-[1400px] mx-auto w-full">
+      <main className="flex-1 p-6 flex flex-col gap-4 max-w-[1400px] mx-auto w-full overflow-hidden">
         {/* Page header with back button */}
         <div className="flex items-center gap-3">
           <Link href="/photos">
