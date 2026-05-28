@@ -1,0 +1,193 @@
+import { Feather } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
+import React, { useState } from "react";
+import { Alert, Image, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useColors } from "@/hooks/useColors";
+import { LocalEntry } from "@/lib/logsDb";
+import { getDb } from "@/lib/db";
+import { enqueue } from "@/lib/syncQueue";
+import { now } from "@/lib/localId";
+
+interface Props {
+  entry: LocalEntry;
+  onRefresh: () => void;
+}
+
+export function EntryRow({ entry, onRefresh }: Props) {
+  const colors = useColors();
+  const [picking, setPicking] = useState(false);
+
+  const hasPhoto = !!(entry.local_photo || entry.photo_url);
+  const photoSrc = entry.local_photo
+    ? { uri: entry.local_photo }
+    : entry.photo_url
+    ? { uri: `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/storage${entry.photo_url}` }
+    : null;
+
+  const saveLocalPhoto = (uri: string) => {
+    if (Platform.OS === "web") return;
+    const db = getDb();
+    db.runSync(
+      `UPDATE photo_entries SET local_photo=?, dirty=1, updated_at=? WHERE id=?`,
+      [uri, now(), entry.id]
+    );
+    enqueue("upload_photo", { entryLocalId: entry.id, localUri: uri });
+    onRefresh();
+  };
+
+  const pickPhoto = async () => {
+    if (picking) return;
+    setPicking(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: false,
+        quality: 0.85,
+      });
+      if (!result.canceled && result.assets[0]) {
+        saveLocalPhoto(result.assets[0].uri);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+    } finally {
+      setPicking(false);
+    }
+  };
+
+  const takePhoto = async () => {
+    if (picking || Platform.OS === "web") return;
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert("Camera access needed", "Grant camera permission in Settings to take photos.");
+      return;
+    }
+    setPicking(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: false,
+        quality: 0.85,
+      });
+      if (!result.canceled && result.assets[0]) {
+        saveLocalPhoto(result.assets[0].uri);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+    } finally {
+      setPicking(false);
+    }
+  };
+
+  const isDefect = entry.entry_type === "defect";
+  const dotColor = isDefect ? "#f59e0b" : colors.mutedForeground;
+
+  return (
+    <View style={[styles.row, { borderColor: colors.border, backgroundColor: colors.card }]}>
+      <View style={styles.left}>
+        <View style={[styles.dot, { backgroundColor: dotColor }]} />
+        <View style={styles.info}>
+          {entry.dso != null && (
+            <Text style={[styles.dso, { color: colors.mutedForeground }]}>#{entry.dso}</Text>
+          )}
+          {entry.category ? (
+            <Text style={[styles.category, { color: colors.foreground }]} numberOfLines={1}>
+              {entry.category}
+            </Text>
+          ) : null}
+          {entry.description ? (
+            <Text style={[styles.desc, { color: colors.mutedForeground }]} numberOfLines={2}>
+              {entry.description}
+            </Text>
+          ) : null}
+          {!!entry.is_required && (
+            <Text style={[styles.req, { color: colors.primary }]}>Required</Text>
+          )}
+        </View>
+      </View>
+
+      <View style={styles.right}>
+        {photoSrc ? (
+          <TouchableOpacity onPress={pickPhoto} activeOpacity={0.8}>
+            <Image source={photoSrc} style={[styles.thumb, { borderColor: colors.border }]} />
+            {!entry.photo_url && entry.local_photo && (
+              <View style={styles.pendingBadge}>
+                <Feather name="upload" size={10} color="#fff" />
+              </View>
+            )}
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.actions}>
+            {Platform.OS !== "web" && (
+              <TouchableOpacity
+                onPress={takePhoto}
+                style={[styles.iconBtn, { borderColor: colors.border }]}
+                disabled={picking}
+              >
+                <Feather name="camera" size={18} color={colors.primary} />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              onPress={pickPhoto}
+              style={[styles.iconBtn, { borderColor: colors.border }]}
+              disabled={picking}
+            >
+              <Feather name="image" size={18} color={colors.mutedForeground} />
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    borderBottomWidth: 1,
+    gap: 12,
+  },
+  left: {
+    flex: 1,
+    flexDirection: "row",
+    gap: 10,
+    alignItems: "flex-start",
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginTop: 5,
+    flexShrink: 0,
+  },
+  info: { flex: 1, gap: 2 },
+  dso: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  category: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  desc: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
+  req: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  right: { alignItems: "center", justifyContent: "center" },
+  thumb: {
+    width: 60,
+    height: 60,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  pendingBadge: {
+    position: "absolute",
+    bottom: 2,
+    right: 2,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    borderRadius: 4,
+    padding: 2,
+  },
+  actions: { flexDirection: "row", gap: 6 },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

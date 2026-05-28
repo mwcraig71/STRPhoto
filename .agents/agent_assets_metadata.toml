@@ -1,5 +1,10 @@
 uploads = []
-generated = []
+
+[[generated]]
+id = "hvLxjR3mDGByfqbtX5K9X"
+uri = "file://artifacts/field-app/assets/images/icon.png"
+type = "image"
+title = "generated_image"
 
 [[outputs]]
 id = "NXuWpWbMW8s49sCeYJPnF"
