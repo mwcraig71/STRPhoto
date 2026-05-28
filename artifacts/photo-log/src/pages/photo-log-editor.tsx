@@ -1458,7 +1458,7 @@ export default function PhotoLogEditor() {
             {pdfParsing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
             Import PDF
           </Button>
-          <Button variant="default" size="sm" className="gap-2" onClick={() => exportPhotoLogToPDF(log, entries || [])}>
+          <Button variant="default" size="sm" className="gap-2" onClick={() => exportPhotoLogToPDF(log, entries || [], { hiddenColumns, fuaLabel, isNC })}>
             <Download className="h-4 w-4" />
             <span className="hidden sm:inline">Export PDF</span>
           </Button>

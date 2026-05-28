@@ -8,6 +8,27 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-28 (patch 22)
+
+### Changed — Export PDF: redesigned to match current app layout
+
+The Export PDF output now mirrors the actual photo log editor layout instead of a generic flat table.
+
+**Structure:**
+- **INVENTORY PHOTOS** section followed by **DEFECT PHOTOS** section, each with their own table.
+- Within each section, entries are **grouped by category** with a bold shaded header row per group — matching the in-app grouping.
+- If a section has no entries it is omitted entirely.
+
+**Columns per section:**
+- Inventory: Photo # (Start), End # (if not hidden), Location (if not hidden), Description, Looking (if not hidden), Req.
+- Defect: FUA (if not hidden), Photo # (Start), End # (if not hidden), Category, Location (if not hidden), Description, Looking (if not hidden).
+
+**Hidden columns** are respected: the export reads the same `hiddenColumns` settings as the editor (photoEnd, invLocation, invLooking, defFua, defLocation, defLooking).
+
+**Header block** — cleaner two-row metadata layout: Structure ID, Date, Team, Camera, Sheet on the first row; Orientation, Upstream/Flow Direction, Lat/Lon on the second.
+
+---
+
 ## 2026-05-28 (patch 21)
 
 ### Changed — PDF import: entry type (Defect/Inventory) per row
