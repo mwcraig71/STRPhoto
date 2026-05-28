@@ -8,6 +8,22 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-28 (patch 18)
+
+### Changed — Photo Log Editor: DSO removed, Add Row dialog, responsive rows
+
+**DSO column removed** from the photo log editor table and `computeColSpan`. The value is still stored on entries (used for DSO sorting in Photos Working) but is no longer shown in the editor table.
+
+**Add Row replaced with dialog.** The inline quick-add form rows that lived at the top of the Inventory and Defect tables have been removed. A single **"+ Add Row"** button now lives in the tab bar. Clicking it opens a modal dialog with labeled fields (Photo # start/end, description, location, looking; plus FUA checkbox and Category for defect rows). On mobile the button label collapses to "+ Add". Submitting via Enter or the dialog button adds the row and closes the dialog.
+
+**Responsive row layout.** `SortableRow` now renders two different layouts:
+- **Desktop (≥ sm)**: original multi-column table cells, each marked `hidden sm:table-cell`.
+- **Mobile (< sm)**: a single full-width card cell (`sm:hidden colSpan=99`) — drag handle on the left, description as the main text, photo number top-right, location + looking as small muted text below, action buttons stacked on the far right. Defect rows show the category input inline.
+
+The table `<TableHeader>` is also hidden below the `sm` breakpoint (`hidden sm:table-header-group`) since it's meaningless without the column layout.
+
+---
+
 ## 2026-05-28 (patch 17)
 
 ### Changed — Photo upload flow: deferred batch upload

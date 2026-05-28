@@ -386,36 +386,97 @@ function SortableRow({
 
   return (
     <TableRow ref={setNodeRef} style={style} className={`bg-card ${isDragging ? "shadow-md border-primary/50" : ""}`}>
+      {/* ── Mobile card (shown below sm breakpoint) ── */}
+      <TableCell className="sm:hidden p-3" colSpan={99}>
+        <div className="flex gap-2.5">
+          <button {...attributes} {...listeners} className="text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing mt-0.5 flex-shrink-0">
+            <GripVertical className="h-4 w-4" />
+          </button>
+          <div className="flex-1 min-w-0 space-y-1.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap min-w-0 flex-1">
+                {isDefect && !hiddenColumns?.defFua && (
+                  <label className="flex items-center gap-1 cursor-pointer shrink-0">
+                    <Checkbox checked={!!entry.fua} onCheckedChange={(c) => handleUpdate("fua", !!c)} className="h-3.5 w-3.5" />
+                    <span className="text-xs text-muted-foreground">{fuaLabel}</span>
+                  </label>
+                )}
+                {isDefect && (
+                  <div className="flex-1 min-w-0">
+                    <input
+                      list={`defcat-mob-${entry.id}`}
+                      value={catVal}
+                      onChange={(e) => setCatVal(e.target.value)}
+                      onBlur={commitCategory}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                        else if (e.key === "Escape") { setCatVal(entry.category || ""); (e.target as HTMLInputElement).blur(); }
+                      }}
+                      placeholder="Category…"
+                      className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-primary/30"
+                    />
+                    <datalist id={`defcat-mob-${entry.id}`}>
+                      {defectCategoryOptions && Array.from(defectCategoryOptions.keys()).map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                  </div>
+                )}
+              </div>
+              <div className="shrink-0">
+                {inputMethod === "device" ? (
+                  <DeviceCameraCell photoUrl={entry.photoUrl} onSavePhotoUrl={(path) => handleUpdate("photoUrl", path)} />
+                ) : (
+                  <div className="w-20">
+                    <PhotoNumCell value={entry.photoNumber || ""} onSave={(v) => handleUpdate("photoNumber", v)} onAutoFill={onAutoFillPhotoNum ? () => onAutoFillPhotoNum(entry.id) : undefined} />
+                  </div>
+                )}
+              </div>
+            </div>
+            <InlineEdit value={entry.description || ""} onSave={(v) => handleUpdate("description", v)} placeholder="Description" className="w-full" />
+            {(!isNC && (entry.location || entry.looking)) && (
+              <div className="flex gap-3 text-xs text-muted-foreground flex-wrap">
+                {entry.location && <span>{entry.location}</span>}
+                {entry.looking && <span className="opacity-70">↗ {entry.looking}</span>}
+              </div>
+            )}
+            {isNC && entry.looking && (
+              <div className="text-xs text-muted-foreground">↗ {entry.looking}</div>
+            )}
+          </div>
+          <div className="flex flex-col gap-0.5 items-end shrink-0">
+            {onCopyRow && (
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={onCopyRow} title="Copy row">
+                <Copy className="h-3.5 w-3.5" />
+              </Button>
+            )}
+            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={handleDelete}>
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </TableCell>
+
+      {/* ── Desktop table cells (hidden below sm breakpoint) ── */}
       {isDefect && !hiddenColumns?.defFua && (
-        <TableCell className="p-1 w-14 text-center" title={fuaLabel ?? "FUA?"}>
-          <Checkbox
-            checked={!!entry.fua}
-            onCheckedChange={(c) => handleUpdate("fua", !!c)}
-            className="mx-auto"
-          />
+        <TableCell className="hidden sm:table-cell p-1 w-14 text-center" title={fuaLabel ?? "FUA?"}>
+          <Checkbox checked={!!entry.fua} onCheckedChange={(c) => handleUpdate("fua", !!c)} className="mx-auto" />
         </TableCell>
       )}
-      <TableCell className="w-8 text-center p-1">
+      <TableCell className="hidden sm:table-cell w-8 text-center p-1">
         <button {...attributes} {...listeners} className="text-muted-foreground hover:text-foreground cursor-grab active:cursor-grabbing p-1">
           <GripVertical className="h-4 w-4" />
         </button>
       </TableCell>
-      <TableCell className="p-1 w-24">
+      <TableCell className="hidden sm:table-cell p-1 w-24">
         {inputMethod === "device" ? (
-          <DeviceCameraCell
-            photoUrl={entry.photoUrl}
-            onSavePhotoUrl={(path) => handleUpdate("photoUrl", path)}
-          />
+          <DeviceCameraCell photoUrl={entry.photoUrl} onSavePhotoUrl={(path) => handleUpdate("photoUrl", path)} />
         ) : (
-          <PhotoNumCell
-            value={entry.photoNumber || ""}
-            onSave={(v) => handleUpdate("photoNumber", v)}
-            onAutoFill={onAutoFillPhotoNum ? () => onAutoFillPhotoNum(entry.id) : undefined}
-          />
+          <PhotoNumCell value={entry.photoNumber || ""} onSave={(v) => handleUpdate("photoNumber", v)} onAutoFill={onAutoFillPhotoNum ? () => onAutoFillPhotoNum(entry.id) : undefined} />
         )}
       </TableCell>
       {!hiddenColumns?.photoEnd && (
-        <TableCell className="p-1 w-24">
+        <TableCell className="hidden sm:table-cell p-1 w-24">
           <InlineEdit
             value={entry.photoEndNumber || ""}
             onSave={(v) => {
@@ -427,11 +488,8 @@ function SortableRow({
           />
         </TableCell>
       )}
-      <TableCell className="p-1 w-16 text-center font-mono text-xs text-muted-foreground" title="Default Sort Order — set in Settings templates">
-        {entry.dso != null ? entry.dso : <span className="opacity-30">—</span>}
-      </TableCell>
       {isDefect && (
-        <TableCell className="p-1 w-44">
+        <TableCell className="hidden sm:table-cell p-1 w-44">
           <input
             list={`defcat-${entry.id}`}
             value={catVal}
@@ -452,24 +510,24 @@ function SortableRow({
         </TableCell>
       )}
       {!isNC && !(isDefect ? hiddenColumns?.defLocation : hiddenColumns?.invLocation) && (
-        <TableCell className="p-1 w-40">
+        <TableCell className="hidden sm:table-cell p-1 w-40">
           <InlineEdit value={entry.location || ""} onSave={(v) => handleUpdate("location", v)} />
         </TableCell>
       )}
-      <TableCell className="p-1">
+      <TableCell className="hidden sm:table-cell p-1">
         <InlineEdit value={entry.description || ""} onSave={(v) => handleUpdate("description", v)} />
       </TableCell>
       {!isNC && !(isDefect ? hiddenColumns?.defLooking : hiddenColumns?.invLooking) && (
-        <TableCell className="p-1 w-40">
+        <TableCell className="hidden sm:table-cell p-1 w-40">
           <InlineEdit value={entry.looking || ""} onSave={(v) => handleUpdate("looking", v)} />
         </TableCell>
       )}
       {isNC && !(isDefect ? hiddenColumns?.defLooking : hiddenColumns?.invLooking) && (
-        <TableCell className="p-1 w-48 text-xs text-muted-foreground">
+        <TableCell className="hidden sm:table-cell p-1 w-48 text-xs text-muted-foreground">
           {entry.looking || ""}
         </TableCell>
       )}
-      <TableCell className="p-1 w-20 text-right">
+      <TableCell className="hidden sm:table-cell p-1 w-20 text-right">
         <div className="flex items-center justify-end gap-0.5">
           {onCopyRow && (
             <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary" onClick={onCopyRow} title="Copy row (blank photo #)">
@@ -487,7 +545,7 @@ function SortableRow({
 
 // ── Grouped rows (all states) ─────────────────────────────────────────────────
 function computeColSpan(isNC: boolean, isDefect: boolean, hc: ColumnVisibility | undefined): number {
-  let n = 5; // grip + photo# start + DSO + description + action
+  let n = 4; // grip + photo# start + description + action
   if (!hc?.photoEnd) n++; // photo# end column
   if (isDefect) {
     if (!hc?.defFua) n++;
@@ -716,6 +774,150 @@ function PdfImportDialog({
   );
 }
 
+// ── Add Row Dialog ────────────────────────────────────────────────────────────
+const INV_EMPTY = { photoNumber: "", photoEndNumber: "", category: "", location: "", description: "", looking: "" };
+const DEF_EMPTY = { fua: false, photoNumber: "", photoEndNumber: "", category: "", location: "", description: "", looking: "" };
+
+function AddRowDialog({
+  open, onClose, activeTab, isNC, hiddenColumns, fuaLabel, allDefectCategories, onAddInventory, onAddDefect,
+}: {
+  open: boolean;
+  onClose: () => void;
+  activeTab: "inventory" | "defect";
+  isNC: boolean;
+  hiddenColumns?: ColumnVisibility;
+  fuaLabel: string;
+  allDefectCategories: Map<string, number>;
+  onAddInventory: (form: typeof INV_EMPTY) => void;
+  onAddDefect: (form: typeof DEF_EMPTY) => void;
+}) {
+  const [inv, setInv] = useState(INV_EMPTY);
+  const [def, setDef] = useState(DEF_EMPTY);
+
+  useEffect(() => {
+    if (open) { setInv(INV_EMPTY); setDef(DEF_EMPTY); }
+  }, [open]);
+
+  const inputCls = "w-full h-9 rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30";
+
+  const handleSubmit = () => {
+    if (activeTab === "inventory") {
+      onAddInventory(inv);
+    } else {
+      onAddDefect(def);
+    }
+    onClose();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{activeTab === "inventory" ? "Add Inventory Row" : "Add Defect Row"}</DialogTitle>
+          <DialogDescription>
+            Fill in any fields and click Add Row. All fields are optional.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-col gap-3 py-1">
+          {/* Defect-only: FUA + Category */}
+          {activeTab === "defect" && !hiddenColumns?.defFua && (
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <Checkbox checked={def.fua} onCheckedChange={(c) => setDef((p) => ({ ...p, fua: !!c }))} />
+              <span className="text-sm font-medium">{fuaLabel}</span>
+            </label>
+          )}
+          {activeTab === "defect" && (
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Category</label>
+              <input
+                list="dlg-defcat-list"
+                value={def.category}
+                onChange={(e) => setDef((p) => ({ ...p, category: e.target.value }))}
+                placeholder="Select or type a category…"
+                className={inputCls}
+                autoFocus
+              />
+              <datalist id="dlg-defcat-list">
+                {Array.from(allDefectCategories.keys()).map((n) => <option key={n} value={n} />)}
+              </datalist>
+            </div>
+          )}
+
+          {/* Photo # row */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Photo # (Start)</label>
+              <input
+                value={activeTab === "inventory" ? inv.photoNumber : def.photoNumber}
+                onChange={(e) => activeTab === "inventory" ? setInv((p) => ({ ...p, photoNumber: e.target.value })) : setDef((p) => ({ ...p, photoNumber: e.target.value }))}
+                placeholder="—"
+                className={inputCls + " font-mono"}
+                autoFocus={activeTab === "inventory"}
+              />
+            </div>
+            {!hiddenColumns?.photoEnd && (
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Photo # (End)</label>
+                <input
+                  value={activeTab === "inventory" ? inv.photoEndNumber : def.photoEndNumber}
+                  onChange={(e) => activeTab === "inventory" ? setInv((p) => ({ ...p, photoEndNumber: e.target.value })) : setDef((p) => ({ ...p, photoEndNumber: e.target.value }))}
+                  placeholder="—"
+                  className={inputCls + " font-mono"}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Description */}
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Description</label>
+            <input
+              value={activeTab === "inventory" ? inv.description : def.description}
+              onChange={(e) => activeTab === "inventory" ? setInv((p) => ({ ...p, description: e.target.value })) : setDef((p) => ({ ...p, description: e.target.value }))}
+              onKeyDown={(e) => { if (e.key === "Enter") handleSubmit(); }}
+              placeholder="Describe the photo subject…"
+              className={inputCls}
+            />
+          </div>
+
+          {/* Location + Looking */}
+          {!isNC && !(activeTab === "defect" ? hiddenColumns?.defLocation : hiddenColumns?.invLocation) && (
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Location</label>
+              <input
+                value={activeTab === "inventory" ? inv.location : def.location}
+                onChange={(e) => activeTab === "inventory" ? setInv((p) => ({ ...p, location: e.target.value })) : setDef((p) => ({ ...p, location: e.target.value }))}
+                placeholder="—"
+                className={inputCls}
+              />
+            </div>
+          )}
+          {!(activeTab === "defect" ? hiddenColumns?.defLooking : hiddenColumns?.invLooking) && (
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Looking</label>
+              <input
+                value={activeTab === "inventory" ? inv.looking : def.looking}
+                onChange={(e) => activeTab === "inventory" ? setInv((p) => ({ ...p, looking: e.target.value })) : setDef((p) => ({ ...p, looking: e.target.value }))}
+                placeholder="—"
+                className={inputCls}
+              />
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleSubmit} className="gap-2">
+            <Plus className="h-4 w-4" />
+            Add Row
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ── Main editor ──────────────────────────────────────────────────────────────
 export default function PhotoLogEditor() {
   const [, params] = useRoute("/logs/:id");
@@ -782,14 +984,12 @@ export default function PhotoLogEditor() {
     return all;
   }, [defectCategoryOptions, entries]);
 
-  // Quick-add row state for the defect tab
-  const [newDefect, setNewDefect] = useState({ fua: false, photoNumber: "", photoEndNumber: "", category: "", location: "", description: "", looking: "" });
-  const [isAddingDefect, setIsAddingDefect] = useState(false);
+  const [addRowOpen, setAddRowOpen] = useState(false);
 
-  const handleAddDefectRow = () => {
-    const rangeErr = validatePhotoRange(newDefect.photoNumber, newDefect.photoEndNumber);
+  const handleAddDefectRow = (form: { fua: boolean; photoNumber: string; photoEndNumber: string; category: string; location: string; description: string; looking: string }) => {
+    const rangeErr = validatePhotoRange(form.photoNumber, form.photoEndNumber);
     if (rangeErr) { alert(rangeErr); return; }
-    const cat = newDefect.category.trim();
+    const cat = form.category.trim();
     const maxSort = entries?.length ? Math.max(...entries.map((e) => e.sortOrder)) : 0;
     const dso = cat ? allDefectCategories.get(cat) : undefined;
     const tempEntryId = makeTempId();
@@ -797,19 +997,18 @@ export default function PhotoLogEditor() {
       sortOrder: maxSort + 1,
       entryType: "defect" as const,
       ...(cat ? { category: cat } : {}),
-      ...(newDefect.fua ? { fua: true } : {}),
-      ...(newDefect.photoNumber ? { photoNumber: newDefect.photoNumber } : {}),
-      ...(newDefect.photoEndNumber ? { photoEndNumber: newDefect.photoEndNumber } : {}),
-      ...(newDefect.location ? { location: newDefect.location } : {}),
-      ...(newDefect.description ? { description: newDefect.description } : {}),
-      ...(newDefect.looking ? { looking: newDefect.looking } : {}),
+      ...(form.fua ? { fua: true } : {}),
+      ...(form.photoNumber ? { photoNumber: form.photoNumber } : {}),
+      ...(form.photoEndNumber ? { photoEndNumber: form.photoEndNumber } : {}),
+      ...(form.location ? { location: form.location } : {}),
+      ...(form.description ? { description: form.description } : {}),
+      ...(form.looking ? { looking: form.looking } : {}),
       ...(dso != null ? { dso } : {}),
     };
     queryClient.setQueryData(getListPhotoEntriesQueryKey(logId), (old: any[] | undefined) => [
       ...(old || []),
       { id: tempEntryId, logId, ...entryData, photoNumber: entryData.photoNumber ?? null, category: entryData.category ?? null, description: entryData.description ?? null, looking: entryData.looking ?? null, location: entryData.location ?? null, fua: entryData.fua ?? null, dso: entryData.dso ?? null, isRequired: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
     ]);
-    setNewDefect({ fua: false, photoNumber: "", photoEndNumber: "", category: "", location: "", description: "", looking: "" });
 
     if (!navigator.onLine || isTempLog) {
       enqueue({ opId: makeOpId(), type: "createEntry", tempEntryId, logId, entryData, createdAt: Date.now() });
@@ -838,30 +1037,25 @@ export default function PhotoLogEditor() {
     return getTemplateList().find((t) => t.id === state)?.hiddenColumns;
   }, [log?.state]);
 
-  // Inventory quick-add row state
-  const [newInventory, setNewInventory] = useState({ photoNumber: "", photoEndNumber: "", category: "", location: "", description: "", looking: "" });
-  const [isAddingInventory, setIsAddingInventory] = useState(false);
-
-  const handleAddInventoryRow = () => {
-    const rangeErr = validatePhotoRange(newInventory.photoNumber, newInventory.photoEndNumber);
+  const handleAddInventoryRow = (form: { photoNumber: string; photoEndNumber: string; category: string; location: string; description: string; looking: string }) => {
+    const rangeErr = validatePhotoRange(form.photoNumber, form.photoEndNumber);
     if (rangeErr) { alert(rangeErr); return; }
     const maxSort = entries?.length ? Math.max(...entries.map((e) => e.sortOrder)) : 0;
     const tempEntryId = makeTempId();
     const entryData = {
       sortOrder: maxSort + 1,
       entryType: "inventory" as const,
-      ...(newInventory.category ? { category: newInventory.category } : {}),
-      ...(newInventory.photoNumber ? { photoNumber: newInventory.photoNumber } : {}),
-      ...(newInventory.photoEndNumber ? { photoEndNumber: newInventory.photoEndNumber } : {}),
-      ...(newInventory.location ? { location: newInventory.location } : {}),
-      ...(newInventory.description ? { description: newInventory.description } : {}),
-      ...(newInventory.looking ? { looking: newInventory.looking } : {}),
+      ...(form.category ? { category: form.category } : {}),
+      ...(form.photoNumber ? { photoNumber: form.photoNumber } : {}),
+      ...(form.photoEndNumber ? { photoEndNumber: form.photoEndNumber } : {}),
+      ...(form.location ? { location: form.location } : {}),
+      ...(form.description ? { description: form.description } : {}),
+      ...(form.looking ? { looking: form.looking } : {}),
     };
     queryClient.setQueryData(getListPhotoEntriesQueryKey(logId), (old: any[] | undefined) => [
       ...(old || []),
       { id: tempEntryId, logId, ...entryData, photoNumber: entryData.photoNumber ?? null, photoEndNumber: (entryData as any).photoEndNumber ?? null, category: entryData.category ?? null, description: entryData.description ?? null, looking: entryData.looking ?? null, location: entryData.location ?? null, fua: null, dso: null, isRequired: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
     ]);
-    setNewInventory({ photoNumber: "", photoEndNumber: "", category: "", location: "", description: "", looking: "" });
 
     if (!navigator.onLine || isTempLog) {
       enqueue({ opId: makeOpId(), type: "createEntry", tempEntryId, logId, entryData, createdAt: Date.now() });
@@ -1260,18 +1454,28 @@ export default function PhotoLogEditor() {
                   </button>
                 );
               })}
-              <div className="ml-auto pr-2" />
+              <div className="ml-auto flex items-center pr-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="gap-1.5 text-primary hover:text-primary/80 hover:bg-primary/5"
+                  onClick={() => setAddRowOpen(true)}
+                >
+                  <Plus className="h-4 w-4" />
+                  <span className="hidden sm:inline">Add Row</span>
+                  <span className="sm:hidden">Add</span>
+                </Button>
+              </div>
             </div>
 
             <div className="flex-1 overflow-auto">
               <Table>
-                <TableHeader className="bg-card sticky top-0 z-10 shadow-sm">
+                <TableHeader className="hidden sm:table-header-group bg-card sticky top-0 z-10 shadow-sm">
                   <TableRow>
                     {activeTab === "defect" && !hiddenColumns?.defFua && <TableHead className="w-14 text-center">{fuaLabel}</TableHead>}
                     <TableHead className="w-8" />
                     <TableHead className="w-24">Photo # (Start)</TableHead>
                     {!hiddenColumns?.photoEnd && <TableHead className="w-24">Photo # (End)</TableHead>}
-                    <TableHead className="w-16 text-center" title="Default Sort Order — controls photo ordering in the Photos Working page">DSO</TableHead>
                     {activeTab === "defect" && <TableHead className="w-44">Category</TableHead>}
                     {!isNC && !(activeTab === "defect" ? hiddenColumns?.defLocation : hiddenColumns?.invLocation) && <TableHead className="w-40">Location</TableHead>}
                     <TableHead>Description</TableHead>
@@ -1284,177 +1488,6 @@ export default function PhotoLogEditor() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {/* Quick-add row — inventory tab */}
-                  {activeTab === "inventory" && (
-                    <TableRow className="bg-muted/20 border-b-2 border-dashed border-border/70">
-                      <TableCell className="w-8 p-1" />
-                      <TableCell className="p-1 w-24">
-                        <input
-                          value={newInventory.photoNumber}
-                          onChange={(e) => setNewInventory((p) => ({ ...p, photoNumber: e.target.value }))}
-                          placeholder="Start #"
-                          className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                        />
-                      </TableCell>
-                      {!hiddenColumns?.photoEnd && (
-                        <TableCell className="p-1 w-24">
-                          <input
-                            value={newInventory.photoEndNumber}
-                            onChange={(e) => setNewInventory((p) => ({ ...p, photoEndNumber: e.target.value }))}
-                            placeholder="End #"
-                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                          />
-                        </TableCell>
-                      )}
-                      <TableCell className="p-1 w-16 text-center text-xs text-muted-foreground/50">auto</TableCell>
-                      {!isNC && !hiddenColumns?.invLocation && (
-                        <TableCell className="p-1 w-40">
-                          <input
-                            value={newInventory.location}
-                            onChange={(e) => setNewInventory((p) => ({ ...p, location: e.target.value }))}
-                            placeholder="Location"
-                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                          />
-                        </TableCell>
-                      )}
-                      <TableCell className="p-1">
-                        <input
-                          value={newInventory.description}
-                          onChange={(e) => setNewInventory((p) => ({ ...p, description: e.target.value }))}
-                          onKeyDown={(e) => { if (e.key === "Enter") handleAddInventoryRow(); }}
-                          placeholder="Description"
-                          className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                        />
-                      </TableCell>
-                      {!isNC && !hiddenColumns?.invLooking && (
-                        <TableCell className="p-1 w-40">
-                          <input
-                            value={newInventory.looking}
-                            onChange={(e) => setNewInventory((p) => ({ ...p, looking: e.target.value }))}
-                            placeholder="Looking"
-                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                          />
-                        </TableCell>
-                      )}
-                      {isNC && !hiddenColumns?.invLooking && (
-                        <TableCell className="p-1 w-48">
-                          <input
-                            value={newInventory.looking}
-                            onChange={(e) => setNewInventory((p) => ({ ...p, looking: e.target.value }))}
-                            placeholder="Looking"
-                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                          />
-                        </TableCell>
-                      )}
-                      <TableCell className="p-1 w-20 text-right">
-                        <button
-                          onClick={handleAddInventoryRow}
-                          disabled={isAddingInventory}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-primary/80 disabled:opacity-50 whitespace-nowrap px-1 py-1"
-                        >
-                          <Plus className="h-3.5 w-3.5 shrink-0" />
-                          Add Row
-                        </button>
-                      </TableCell>
-                    </TableRow>
-                  )}
-                  {/* Quick-add row — defect tab only */}
-                  {activeTab === "defect" && (
-                    <TableRow className="bg-muted/20 border-b-2 border-dashed border-border/70">
-                      {!hiddenColumns?.defFua && (
-                        <TableCell className="p-1 w-14 text-center" title={fuaLabel}>
-                          <Checkbox
-                            checked={newDefect.fua}
-                            onCheckedChange={(c) => setNewDefect((p) => ({ ...p, fua: !!c }))}
-                            className="mx-auto"
-                          />
-                        </TableCell>
-                      )}
-                      <TableCell className="w-8 p-1" />
-                      <TableCell className="p-1 w-24">
-                        <input
-                          value={newDefect.photoNumber}
-                          onChange={(e) => setNewDefect((p) => ({ ...p, photoNumber: e.target.value }))}
-                          placeholder="Start #"
-                          className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                        />
-                      </TableCell>
-                      {!hiddenColumns?.photoEnd && (
-                        <TableCell className="p-1 w-24">
-                          <input
-                            value={newDefect.photoEndNumber}
-                            onChange={(e) => setNewDefect((p) => ({ ...p, photoEndNumber: e.target.value }))}
-                            placeholder="End #"
-                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                          />
-                        </TableCell>
-                      )}
-                      <TableCell className="p-1 w-16 text-center text-xs text-muted-foreground/50">auto</TableCell>
-                      <TableCell className="p-1 w-44">
-                        <input
-                          list="new-defect-cat-list"
-                          value={newDefect.category}
-                          onChange={(e) => setNewDefect((p) => ({ ...p, category: e.target.value }))}
-                          placeholder="Category…"
-                          className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                        />
-                        <datalist id="new-defect-cat-list">
-                          {Array.from(allDefectCategories.keys()).map((name) => (
-                            <option key={name} value={name} />
-                          ))}
-                        </datalist>
-                      </TableCell>
-                      {!isNC && !hiddenColumns?.defLocation && (
-                        <TableCell className="p-1 w-40">
-                          <input
-                            value={newDefect.location}
-                            onChange={(e) => setNewDefect((p) => ({ ...p, location: e.target.value }))}
-                            placeholder="Location"
-                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                          />
-                        </TableCell>
-                      )}
-                      <TableCell className="p-1">
-                        <input
-                          value={newDefect.description}
-                          onChange={(e) => setNewDefect((p) => ({ ...p, description: e.target.value }))}
-                          onKeyDown={(e) => { if (e.key === "Enter") handleAddDefectRow(); }}
-                          placeholder="Description"
-                          className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                        />
-                      </TableCell>
-                      {!isNC && !hiddenColumns?.defLooking && (
-                        <TableCell className="p-1 w-40">
-                          <input
-                            value={newDefect.looking}
-                            onChange={(e) => setNewDefect((p) => ({ ...p, looking: e.target.value }))}
-                            placeholder="Looking"
-                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                          />
-                        </TableCell>
-                      )}
-                      {isNC && !hiddenColumns?.defLooking && (
-                        <TableCell className="p-1 w-48">
-                          <input
-                            value={newDefect.looking}
-                            onChange={(e) => setNewDefect((p) => ({ ...p, looking: e.target.value }))}
-                            placeholder="Looking"
-                            className="w-full h-7 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                          />
-                        </TableCell>
-                      )}
-                      <TableCell className="p-1 w-20 text-right">
-                        <button
-                          onClick={handleAddDefectRow}
-                          disabled={isAddingDefect}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-primary/80 disabled:opacity-50 whitespace-nowrap px-1 py-1"
-                        >
-                          <Plus className="h-3.5 w-3.5 shrink-0" />
-                          Add Defect Row
-                        </button>
-                      </TableCell>
-                    </TableRow>
-                  )}
                   {entriesLoading ? (
                     <TableRow><TableCell colSpan={7} className="text-center py-8">Loading...</TableCell></TableRow>
                   ) : !filteredEntries || filteredEntries.length === 0 ? (
@@ -1501,6 +1534,18 @@ export default function PhotoLogEditor() {
         onToggleAll={handleToggleAllImportRows}
         onApply={handleApplyImport}
         applying={pdfApplying}
+      />
+
+      <AddRowDialog
+        open={addRowOpen}
+        onClose={() => setAddRowOpen(false)}
+        activeTab={activeTab}
+        isNC={isNC}
+        hiddenColumns={hiddenColumns}
+        fuaLabel={fuaLabel}
+        allDefectCategories={allDefectCategories}
+        onAddInventory={(form) => handleAddInventoryRow(form)}
+        onAddDefect={(form) => handleAddDefectRow(form)}
       />
     </div>
   );
