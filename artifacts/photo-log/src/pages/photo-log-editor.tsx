@@ -28,7 +28,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { exportPhotoLogToPDF } from "@/lib/pdf-export";
 import { parsePdfPhotoLog, normalizeDesc, type ParsedPhotoRow } from "@/lib/pdf-import";
-import { GripVertical, Trash2, Copy, FileEdit, Download, Plus, Upload, Loader2, ChevronDown, ChevronRight, EyeOff, Camera, Monitor, Smartphone, ImageIcon } from "lucide-react";
+import { GripVertical, Trash2, Copy, FileEdit, Download, Plus, Upload, Loader2, ChevronDown, ChevronRight, EyeOff, Monitor, Smartphone, ImageIcon } from "lucide-react";
 import {
   DndContext,
   closestCenter,
@@ -157,7 +157,7 @@ async function uploadFile(file: File): Promise<string> {
   return objectPath as string;
 }
 
-// ── Device camera cell ────────────────────────────────────────────────────────
+// ── Device gallery cell ───────────────────────────────────────────────────────
 function DeviceCameraCell({
   photoUrl,
   onSavePhotoUrl,
@@ -165,7 +165,6 @@ function DeviceCameraCell({
   photoUrl: string | null | undefined;
   onSavePhotoUrl: (objectPath: string) => void;
 }) {
-  const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
 
@@ -180,7 +179,6 @@ function DeviceCameraCell({
       alert("Photo upload failed. Please try again.");
     } finally {
       setUploading(false);
-      if (cameraInputRef.current) cameraInputRef.current.value = "";
       if (galleryInputRef.current) galleryInputRef.current.value = "";
     }
   };
@@ -189,60 +187,37 @@ function DeviceCameraCell({
 
   return (
     <div className="flex items-center gap-1">
-      {/* Camera input — forces live capture on mobile */}
-      <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={handleFile} className="hidden" />
-      {/* Gallery input — shows the file/photo picker */}
+      {/* Gallery input — opens photo library */}
       <input ref={galleryInputRef} type="file" accept="image/*" onChange={handleFile} className="hidden" />
 
       {imgSrc ? (
-        /* When a photo exists, show the thumbnail + two small retake/replace buttons */
-        <>
-          <button
-            onClick={(e) => { e.stopPropagation(); cameraInputRef.current?.click(); }}
-            disabled={uploading}
-            title="Retake photo with camera"
-            className="relative h-9 w-12 rounded overflow-hidden border border-border hover:border-primary/50 transition-colors flex-shrink-0"
-          >
-            <img src={imgSrc} alt="captured" className="w-full h-full object-cover" />
-            {uploading && (
-              <div className="absolute inset-0 bg-background/70 flex items-center justify-center">
-                <Loader2 className="h-3 w-3 animate-spin text-primary" />
-              </div>
-            )}
-          </button>
-          <button
-            onClick={(e) => { e.stopPropagation(); galleryInputRef.current?.click(); }}
-            disabled={uploading}
-            title="Replace from gallery"
-            className="flex items-center justify-center h-9 w-7 rounded border border-border hover:border-primary/50 hover:bg-primary/5 text-muted-foreground hover:text-primary transition-colors flex-shrink-0"
-          >
-            <ImageIcon className="h-3.5 w-3.5" />
-          </button>
-        </>
+        /* When a photo exists — thumbnail click opens gallery for replacement */
+        <button
+          onClick={(e) => { e.stopPropagation(); galleryInputRef.current?.click(); }}
+          disabled={uploading}
+          title="Replace photo from gallery"
+          className="relative h-9 w-12 rounded overflow-hidden border border-border hover:border-primary/50 transition-colors flex-shrink-0"
+        >
+          <img src={imgSrc} alt="photo" className="w-full h-full object-cover" />
+          {uploading && (
+            <div className="absolute inset-0 bg-background/70 flex items-center justify-center">
+              <Loader2 className="h-3 w-3 animate-spin text-primary" />
+            </div>
+          )}
+        </button>
       ) : (
-        /* When no photo — show Camera and Gallery buttons side by side */
-        <>
-          <button
-            onClick={(e) => { e.stopPropagation(); cameraInputRef.current?.click(); }}
-            disabled={uploading}
-            title="Take photo with camera"
-            className="flex items-center gap-1 h-7 px-2 rounded border border-dashed border-border hover:border-primary/60 hover:bg-primary/5 text-muted-foreground hover:text-primary transition-colors text-xs"
-          >
-            {uploading
-              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              : <Camera className="h-3.5 w-3.5" />}
-            {uploading ? "Uploading…" : "Capture"}
-          </button>
-          <button
-            onClick={(e) => { e.stopPropagation(); galleryInputRef.current?.click(); }}
-            disabled={uploading}
-            title="Choose from gallery"
-            className="flex items-center gap-1 h-7 px-2 rounded border border-dashed border-border hover:border-primary/60 hover:bg-primary/5 text-muted-foreground hover:text-primary transition-colors text-xs"
-          >
-            <ImageIcon className="h-3.5 w-3.5" />
-            Gallery
-          </button>
-        </>
+        /* When no photo — gallery button */
+        <button
+          onClick={(e) => { e.stopPropagation(); galleryInputRef.current?.click(); }}
+          disabled={uploading}
+          title="Choose from gallery"
+          className="flex items-center gap-1 h-7 px-2 rounded border border-dashed border-border hover:border-primary/60 hover:bg-primary/5 text-muted-foreground hover:text-primary transition-colors text-xs"
+        >
+          {uploading
+            ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            : <ImageIcon className="h-3.5 w-3.5" />}
+          {uploading ? "Uploading…" : "Gallery"}
+        </button>
       )}
     </div>
   );
@@ -1234,11 +1209,11 @@ export default function PhotoLogEditor() {
               />
               <Label htmlFor="input-method-switch" className={`flex items-center gap-1.5 text-sm cursor-pointer transition-colors ${inputMethod === "device" ? "text-foreground font-medium" : "text-muted-foreground"}`}>
                 <Smartphone className="h-4 w-4" />
-                Device Camera
+                Device Gallery
               </Label>
             </div>
             {inputMethod === "device" && (
-              <p className="text-xs text-muted-foreground ml-auto italic">Tap a row's camera button to capture and upload directly from your device</p>
+              <p className="text-xs text-muted-foreground ml-auto italic">Tap a row's gallery button to choose and upload photos from your device</p>
             )}
             {inputMethod === "digital" && (
               <p className="text-xs text-muted-foreground ml-auto italic">Enter photo file numbers manually or use the counter below</p>

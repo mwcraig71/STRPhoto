@@ -8,6 +8,30 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-28 (patch 17)
+
+### Changed — Photo upload flow: deferred batch upload
+
+Photos dropped or selected in Photos Working are no longer uploaded immediately. Instead they appear instantly as local previews with a subtle upload icon overlay, and EXIF/quality analysis runs client-side right away. A prominent **"Upload N photos"** button in the toolbar sends all pending photos to the server in one batch. The button shows a spinner and disabled state while any upload is in flight.
+
+- `handleFiles` no longer calls `uploadFile`; it only creates preview blobs and kicks off EXIF + quality tasks locally.
+- New `handleUploadAll` callback marks all pending photos as uploading, then fires `uploadFile` + `tryAutoAssign` for each.
+- `DropZone` gains an `onUploadAll` prop; the upload button renders only when there are pending or in-flight photos.
+- Pending-state thumbnails show a translucent Upload icon overlay so the user can see what hasn't been sent yet.
+- Crop button is now gated on `!!photo.objectPath` — can't crop before a photo is uploaded.
+
+### Changed — Device Camera → Device Gallery (photo-log-editor)
+
+The "Device Camera" input method in the Photo Log Editor is now gallery-only.
+
+- **Removed**: the "Capture" button and the `<input capture="environment">` hidden input that previously forced native camera access.
+- **Single "Gallery" button** shown when a row has no photo; tapping opens the device photo library.
+- When a photo is already assigned, tapping the thumbnail opens the gallery for replacement.
+- Input Method toggle label changed from "Device Camera" → **"Device Gallery"**.
+- Hint text updated: "Tap a row's gallery button to choose and upload photos from your device".
+
+---
+
 ## 2026-05-28 (patch 16)
 
 ### Added — Template Excel export / import

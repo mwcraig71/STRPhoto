@@ -809,7 +809,7 @@ function findSimilarPairs(photos: StagedPhoto[]): [StagedPhoto, StagedPhoto][] {
 // ─────────────────────────────────────────────────────────────────────────────
 function DropZone({
   staged, onFiles, onAssign, onRemove, onAutoSelect, onCropRequest,
-  onStampDates, onDownloadAll, onClearSession,
+  onStampDates, onDownloadAll, onClearSession, onUploadAll,
   showHidden, onToggleShowHidden, stampingProgress, downloadingAll,
   pendingAssign, maxFileSizeMB, onMaxFileSizeChange, resizingIds, onResizeRequest,
 }: {
@@ -822,6 +822,7 @@ function DropZone({
   onStampDates: () => void;
   onDownloadAll: () => void;
   onClearSession: () => void;
+  onUploadAll: () => void;
   showHidden: boolean;
   onToggleShowHidden: () => void;
   stampingProgress: { done: number; total: number } | null;
@@ -910,6 +911,19 @@ function DropZone({
         {/* Toolbar row 2 — actions */}
         {staged.length > 0 && (
           <div className="flex items-center gap-2 flex-wrap">
+            {(() => {
+              const pendingCount = staged.filter((p) => p.file && !p.objectPath && !p.uploading && !p.error).length;
+              const uploadingCount = staged.filter((p) => p.uploading).length;
+              if (pendingCount === 0 && uploadingCount === 0) return null;
+              return (
+                <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={onUploadAll} disabled={uploadingCount > 0}>
+                  {uploadingCount > 0
+                    ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Uploading {uploadingCount}…</>
+                    : <><Upload className="h-3.5 w-3.5" /> Upload {pendingCount} photo{pendingCount !== 1 ? "s" : ""}</>
+                  }
+                </Button>
+              );
+            })()}
             {similarPairs.length > 0 && (
               <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onAutoSelect}>
                 <Sparkles className="h-3.5 w-3.5" /> Auto-select best
@@ -1012,6 +1026,12 @@ function DropZone({
                         <Loader2 className="h-4 w-4 text-white animate-spin" />
                       </div>
                     )}
+                    {/* Pending-upload indicator — ready to upload but not yet sent */}
+                    {!photo.objectPath && !photo.uploading && !photo.error && !photo.analyzingQuality && (
+                      <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                        <Upload className="h-4 w-4 text-white/80" />
+                      </div>
+                    )}
                     {/* Assigned overlay */}
                     {photo.assigned && !photo.uploading && (
                       <div className="absolute inset-0 bg-green-500/20 flex items-center justify-center">
@@ -1062,7 +1082,7 @@ function DropZone({
                         <ImageIcon className="h-3 w-3" />
                       </button>
                     )}
-                    {!photo.uploading && !photo.analyzingQuality && !photo.assigned && !photo.error && (
+                    {!photo.uploading && !photo.analyzingQuality && !photo.assigned && !photo.error && !!photo.objectPath && (
                       <button onClick={() => onCropRequest(photo)}
                         className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
                         title="Crop">
@@ -2300,29 +2320,30 @@ export default function PhotosWorking() {
     }
   }, [selectedLogIds, queryClient, updateEntry]);
 
-  // ── Drop handler ──
-  const handleFiles = useCallback(async (files: File[]) => {
+  // ── Drop handler — creates local previews immediately, defers upload ──
+  const handleFiles = useCallback((files: File[]) => {
     const newPhotos: StagedPhoto[] = files.map((file) => ({
       id: `${Date.now()}-${Math.random()}`,
       file,
       fileName: file.name,
       lastModified: file.lastModified,
-      dateTaken: null,   // filled in after EXIF read below
+      dateTaken: null,
+      dateTakenSource: null,
       previewUrl: URL.createObjectURL(file),
       objectPath: null,
-      uploading: true,
+      uploading: false,
       error: false,
       assigned: false,
       hidden: false,
       quality: null,
-      analyzingQuality: false,
+      analyzingQuality: true,
       stamped: false,
       fileSize: file.size,
     }));
     setStaged((prev) => [...prev, ...newPhotos]);
 
     for (const photo of newPhotos) {
-      // Try EXIF first; fall back to filename parsing — both async, update state when resolved
+      // EXIF / filename date — runs on local file, no network needed
       readExifDateTaken(photo.file!).then((exifDate) => {
         if (exifDate) {
           setStaged((prev) =>
@@ -2331,7 +2352,6 @@ export default function PhotosWorking() {
               : p)
           );
         } else {
-          // No EXIF — try to extract date from the filename
           const fnDate = parseFilenameDate(photo.file!.name);
           if (fnDate) {
             setStaged((prev) =>
@@ -2343,20 +2363,35 @@ export default function PhotosWorking() {
         }
       });
 
-      uploadFile(photo.file!)
-        .then((objectPath) => {
-          setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, uploading: false, objectPath, analyzingQuality: true } : p));
-          // Auto-assign by matching filename against photo log entry numbers
-          void tryAutoAssign(photo.id, photo.fileName, objectPath);
-          return analyzeQuality(photo.previewUrl).then((quality) => {
-            setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: false, quality } : p));
-          });
+      // Quality analysis — runs on local blob, no network needed
+      analyzeQuality(photo.previewUrl)
+        .then((quality) => {
+          setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: false, quality } : p));
         })
         .catch(() => {
-          setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, uploading: false, analyzingQuality: false, error: true } : p));
+          setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: false } : p));
         });
     }
-  }, [tryAutoAssign]);
+  }, []);
+
+  // ── Upload all pending — sends locally-staged photos to the server ──
+  const handleUploadAll = useCallback(() => {
+    const pending = staged.filter((p) => p.file && !p.objectPath && !p.uploading && !p.error);
+    if (!pending.length) return;
+    setStaged((prev) =>
+      prev.map((p) => pending.some((x) => x.id === p.id) ? { ...p, uploading: true } : p)
+    );
+    for (const photo of pending) {
+      uploadFile(photo.file!)
+        .then((objectPath) => {
+          setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, uploading: false, objectPath } : p));
+          void tryAutoAssign(photo.id, photo.fileName, objectPath);
+        })
+        .catch(() => {
+          setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, uploading: false, error: true } : p));
+        });
+    }
+  }, [staged, tryAutoAssign]);
 
   // ── Auto-select ──
   // Only operates on photos that are very similar (taken within SIMILAR_WINDOW_MS
@@ -2516,6 +2551,7 @@ export default function PhotosWorking() {
           onStampDates={handleStampDates}
           onDownloadAll={handleDownloadAll}
           onClearSession={handleClearSession}
+          onUploadAll={handleUploadAll}
           showHidden={showHidden}
           onToggleShowHidden={() => setShowHidden((v) => !v)}
           stampingProgress={stampingProgress}
