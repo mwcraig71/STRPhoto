@@ -768,14 +768,14 @@ function PdfImportDialog({
                         <Badge variant="outline" className="text-xs text-blue-600 border-blue-300">Update</Badge>
                       ) : isBlankDesc && row.photoNumber ? (
                         <Select
-                          value={row.matchedEntryId?.toString() ?? ""}
-                          onValueChange={(v) => onRowMatchChange(idx, v ? Number(v) : null)}
+                          value={row.matchedEntryId?.toString() ?? "__none__"}
+                          onValueChange={(v) => onRowMatchChange(idx, v === "__none__" ? null : Number(v))}
                         >
                           <SelectTrigger className="h-6 text-xs px-2 w-40">
                             <SelectValue placeholder="Match to entry…" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="">New row</SelectItem>
+                            <SelectItem value="__none__">New row</SelectItem>
                             {safeEntries
                               .filter((e) => !claimedIds.has(e.id) || e.id === row.matchedEntryId)
                               .map((e) => (
