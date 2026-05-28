@@ -272,10 +272,12 @@ function parseFilenameDate(fileName: string): Date | null {
 // ─────────────────────────────────────────────────────────────────────────────
 function extractFilePhotoNums(fileName: string): number[] {
   const base = fileName.replace(/\.[^.]+$/, "");
-  // Collect all numeric runs, keep only "reasonable" photo numbers (1–5 digits, < 100000)
-  return (base.match(/\d+/g) || [])
-    .map(Number)
-    .filter((n) => n > 0 && n < 100000);
+  const all = base.match(/\d+/g);
+  if (!all || all.length === 0) return [];
+  // Photo numbers are typically the LAST numeric run in the filename
+  // (e.g. "12-102-0271-14-450_0048.jpg" → 48, "IMG_0048.jpg" → 48)
+  const last = parseInt(all[all.length - 1]);
+  return last > 0 && last < 100000 ? [last] : [];
 }
 
 function photoEntryMatchesFile(entryPhotoNum: string, fileNums: number[]): boolean {
@@ -2336,7 +2338,7 @@ export default function PhotosWorking() {
       assigned: false,
       hidden: false,
       quality: null,
-      analyzingQuality: true,
+      analyzingQuality: false,
       stamped: false,
       fileSize: file.size,
     }));
@@ -2363,14 +2365,6 @@ export default function PhotosWorking() {
         }
       });
 
-      // Quality analysis — runs on local blob, no network needed
-      analyzeQuality(photo.previewUrl)
-        .then((quality) => {
-          setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: false, quality } : p));
-        })
-        .catch(() => {
-          setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: false } : p));
-        });
     }
   }, []);
 
@@ -2383,9 +2377,18 @@ export default function PhotosWorking() {
     );
     for (const photo of pending) {
       uploadFile(photo.file!)
-        .then((objectPath) => {
+        .then(async (objectPath) => {
           setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, uploading: false, objectPath } : p));
-          void tryAutoAssign(photo.id, photo.fileName, objectPath);
+          await tryAutoAssign(photo.id, photo.fileName, objectPath);
+          // Score after assignment so quality is available for Auto-Select
+          setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: true } : p));
+          analyzeQuality(photo.previewUrl)
+            .then((quality) => {
+              setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: false, quality } : p));
+            })
+            .catch(() => {
+              setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: false } : p));
+            });
         })
         .catch(() => {
           setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, uploading: false, error: true } : p));

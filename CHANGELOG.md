@@ -8,6 +8,18 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-28 (patch 23)
+
+### Changed — Photos Working: deferred quality scoring + last-digit filename matching
+
+**Scoring deferred until after assignment:**
+Previously, `analyzeQuality` ran immediately when photos were dropped into the dropzone (blocking the UI with spinning score indicators). It now runs only after each photo has been uploaded *and* auto-assignment has been attempted — so the score appears as part of the upload flow rather than on every local preview.
+
+**Auto-match uses last numeric run in filename:**
+`extractFilePhotoNums` previously collected *all* numeric groups in the filename (e.g. `12-102-0271-14-450_0048.jpg` → [12, 102, 271, 14, 450, 48]), which could match the wrong entry or produce false positives against structure-ID digits. It now returns only the **last** numeric run (`48`), which is where photo numbers conventionally appear at the end of camera filenames.
+
+---
+
 ## 2026-05-28 (patch 22)
 
 ### Changed — Export PDF: redesigned to match current app layout
