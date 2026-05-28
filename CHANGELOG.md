@@ -8,6 +8,22 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-28 (patch 16)
+
+### Added — Template Excel export / import
+
+Templates can now be backed up and restored as `.xlsx` files directly from the Settings page.
+
+- **Export**: hover over any template pill and click the new download icon. Downloads `template_<Name>.xlsx` immediately — no dialog required.
+- **Import**: click "Import Excel" next to "New Template". Pick a previously exported file; a new template is created with the full name, FUA label, hidden-column settings, and all inventory + defect rows restored. Import never overwrites an existing template.
+- The workbook contains three sheets:
+  - **Info** — template name, FUA label, and the six hidden-column flags
+  - **Inventory** — DSO, Category, Description, Looking, Location, Required columns
+  - **Defects** — DSO, Category, Description, Location, FUA columns
+- Files exported from dev can be imported directly into production (or vice versa).
+
+---
+
 ## 2026-05-27 (patch 15)
 
 ### Added — Photo end # range guard

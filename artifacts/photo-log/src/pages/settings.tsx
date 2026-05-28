@@ -5,7 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Trash2, Save, Check, GripVertical, ChevronDown, ChevronRight, ChevronUp, EyeOff, Pencil, Copy, X, Loader2 } from "lucide-react";
+import { Plus, Trash2, Save, Check, GripVertical, ChevronDown, ChevronRight, ChevronUp, EyeOff, Pencil, Copy, X, Loader2, Download, Upload } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import {
   useCreateTemplate,
@@ -18,6 +18,7 @@ import type { Template, TemplateEntry } from "@workspace/api-client-react";
 import { useTemplates } from "@/lib/use-templates";
 import type { ColumnVisibility } from "@/lib/template-store";
 import { useQueryClient } from "@tanstack/react-query";
+import { exportTemplateToXlsx, importTemplateFromXlsx } from "@/lib/template-excel";
 import {
   DndContext,
   closestCenter,
@@ -222,6 +223,10 @@ export default function Settings() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const renameInputRef = useRef<HTMLInputElement>(null);
+
+  // Import state
+  const [importing, setImporting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   // New template dialog
   const [createOpen, setCreateOpen] = useState(false);
@@ -446,6 +451,67 @@ export default function Settings() {
     );
   };
 
+  // ── Export template ───────────────────────────────────────────────────────────
+  const handleExport = (id: string) => {
+    const tpl = templates?.find((t) => t.id === id);
+    if (!tpl) return;
+    exportTemplateToXlsx({
+      name: tpl.name,
+      fuaLabel: tpl.fuaLabel ?? undefined,
+      hiddenColumns: (tpl.hiddenColumns as ColumnVisibility) ?? {},
+      entries: (tpl.entries ?? []).map((e) => ({
+        entryType: (e.entryType as "inventory" | "defect") ?? "inventory",
+        category: e.category ?? undefined,
+        description: e.description ?? undefined,
+        looking: e.looking ?? undefined,
+        location: e.location ?? undefined,
+        sortOrder: e.dso ?? undefined,
+        fua: e.fua ?? undefined,
+        isRequired: e.isRequired ?? undefined,
+      })),
+    });
+  };
+
+  // ── Import template ───────────────────────────────────────────────────────────
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+    setImporting(true);
+    try {
+      const parsed = await importTemplateFromXlsx(file);
+      createTemplateMut.mutate(
+        { data: { name: parsed.name } },
+        {
+          onSuccess: async (newTpl) => {
+            const entries = parsed.entries.map((en) => ({
+              dso: en.sortOrder,
+              entryType: (en.entryType ?? "inventory") as "inventory" | "defect",
+              category: en.category || undefined,
+              description: en.description || undefined,
+              looking: en.looking || undefined,
+              location: en.location || undefined,
+              fua: en.fua,
+              isRequired: en.isRequired,
+            }));
+            await replaceEntriesMut.mutateAsync({ id: newTpl.id, data: { entries } });
+            await updateTemplateMut.mutateAsync({
+              id: newTpl.id,
+              data: { fuaLabel: parsed.fuaLabel, hiddenColumns: parsed.hiddenColumns },
+            });
+            invalidate();
+            setSelectedId(newTpl.id);
+            setImporting(false);
+          },
+          onError: () => setImporting(false),
+        }
+      );
+    } catch {
+      alert("Could not read the file. Make sure it's a template .xlsx exported from this app.");
+      setImporting(false);
+    }
+  };
+
   // ── Delete template ───────────────────────────────────────────────────────────
   const handleDelete = (id: string) => {
     const tplName = templates?.find((t) => t.id === id)?.name ?? id;
@@ -576,6 +642,13 @@ export default function Settings() {
                           <Copy className="h-3 w-3" />
                         </button>
                         <button
+                          onClick={() => handleExport(t.id)}
+                          className="p-0.5 text-muted-foreground hover:text-foreground"
+                          title="Export to Excel"
+                        >
+                          <Download className="h-3 w-3" />
+                        </button>
+                        <button
                           onClick={() => handleDelete(t.id)}
                           className="p-0.5 text-muted-foreground hover:text-destructive"
                           title="Delete"
@@ -594,6 +667,25 @@ export default function Settings() {
                 className="flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium border border-dashed border-border text-muted-foreground hover:border-primary/50 hover:text-primary transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" /> New Template
+              </button>
+
+              {/* Import from Excel */}
+              <input
+                ref={importInputRef}
+                type="file"
+                accept=".xlsx"
+                className="hidden"
+                onChange={handleImportFile}
+              />
+              <button
+                onClick={() => importInputRef.current?.click()}
+                disabled={importing}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-md text-sm font-medium border border-dashed border-border text-muted-foreground hover:border-primary/50 hover:text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {importing
+                  ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Importing…</>
+                  : <><Upload className="h-3.5 w-3.5" /> Import Excel</>
+                }
               </button>
             </div>
 
