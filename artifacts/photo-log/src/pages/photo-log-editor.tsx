@@ -665,6 +665,7 @@ interface ImportRow extends ParsedPhotoRow {
   matchedEntryId: number | null;
   matchedDesc: string;
   included: boolean;
+  entryType: "inventory" | "defect";
 }
 
 function buildImportRows(parsed: ParsedPhotoRow[], existingEntries: any[]): ImportRow[] {
@@ -683,7 +684,9 @@ function buildImportRows(parsed: ParsedPhotoRow[], existingEntries: any[]): Impo
         matchedDesc = match.description || "";
       }
     }
-    return { ...row, matchedEntryId, matchedDesc, included: true };
+    // Matched rows update existing inventory entries; unmatched new rows default to defect
+    const entryType: "inventory" | "defect" = matchedEntryId !== null ? "inventory" : "defect";
+    return { ...row, matchedEntryId, matchedDesc, included: true, entryType };
   });
 }
 
@@ -695,6 +698,8 @@ function PdfImportDialog({
   onToggle,
   onToggleAll,
   onRowMatchChange,
+  onTypeChange,
+  onSetAllNewType,
   onApply,
   applying,
 }: {
@@ -706,6 +711,8 @@ function PdfImportDialog({
   onToggle: (idx: number) => void;
   onToggleAll: (val: boolean) => void;
   onRowMatchChange: (idx: number, entryId: number | null) => void;
+  onTypeChange: (idx: number, type: "inventory" | "defect") => void;
+  onSetAllNewType: (type: "inventory" | "defect") => void;
   onApply: () => void;
   applying: boolean;
 }) {
@@ -716,6 +723,8 @@ function PdfImportDialog({
   const updates = safeRows.filter((r) => r.included && r.matchedEntryId !== null).length;
   const creates = safeRows.filter((r) => r.included && r.matchedEntryId === null && (r.description || r.photoNumber)).length;
   const allChecked = safeRows.length > 0 && safeRows.every((r) => r.included);
+  const newRows = safeRows.filter((r) => r.matchedEntryId === null && (r.description || r.photoNumber));
+  const allNewAreInventory = newRows.length > 0 && newRows.every((r) => r.entryType === "inventory");
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
@@ -723,7 +732,7 @@ function PdfImportDialog({
         <DialogHeader className="px-6 pt-5 pb-3 border-b">
           <DialogTitle>Import from PDF</DialogTitle>
           <DialogDescription>
-            Review the rows parsed from the PDF. Matched rows update an existing entry; unmatched rows are added as new. Use the match dropdown to manually link a row to an existing entry.
+            Unmatched rows default to <strong>Defect</strong>. Click the type badge to toggle a row, or use the bulk button to flip all new rows at once.
           </DialogDescription>
         </DialogHeader>
 
@@ -739,6 +748,20 @@ function PdfImportDialog({
                 <TableHead className="w-24">Looking</TableHead>
                 <TableHead>Description</TableHead>
                 <TableHead className="w-8 text-center">★</TableHead>
+                <TableHead className="w-24">
+                  <div className="flex flex-col gap-0.5">
+                    <span>Type</span>
+                    {newRows.length > 0 && (
+                      <button
+                        onClick={() => onSetAllNewType(allNewAreInventory ? "defect" : "inventory")}
+                        className="text-[10px] font-normal text-primary underline underline-offset-2 leading-none whitespace-nowrap"
+                        title="Toggle type for all new rows"
+                      >
+                        all → {allNewAreInventory ? "Defect" : "Inventory"}
+                      </button>
+                    )}
+                  </div>
+                </TableHead>
                 <TableHead className="w-44">Status / Match</TableHead>
                 <TableHead className="w-8" />
               </TableRow>
@@ -747,6 +770,7 @@ function PdfImportDialog({
               {safeRows.map((row, idx) => {
                 const isBlankDesc = !row.description;
                 const isMatched = row.matchedEntryId !== null;
+                const isNew = !isMatched && (row.description || row.photoNumber);
                 const photoLabel = row.photoNumber
                   ? row.photoEndNumber
                     ? `${row.photoNumber}–${row.photoEndNumber}`
@@ -763,6 +787,25 @@ function PdfImportDialog({
                     <TableCell className="py-1 text-sm">{row.looking || "—"}</TableCell>
                     <TableCell className="py-1 text-sm">{row.description || <span className="text-muted-foreground italic text-xs">no description</span>}</TableCell>
                     <TableCell className="py-1 text-center">{row.fpdFlag ? "★" : ""}</TableCell>
+                    <TableCell className="py-1">
+                      {isMatched ? (
+                        <Badge variant="outline" className="text-xs text-blue-500 border-blue-300">Inventory</Badge>
+                      ) : isNew ? (
+                        <button
+                          onClick={() => onTypeChange(idx, row.entryType === "defect" ? "inventory" : "defect")}
+                          title="Click to toggle type"
+                          className="focus:outline-none"
+                        >
+                          {row.entryType === "defect" ? (
+                            <Badge variant="outline" className="text-xs text-orange-600 border-orange-300 cursor-pointer hover:bg-orange-50">Defect</Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-xs text-green-600 border-green-300 cursor-pointer hover:bg-green-50">Inventory</Badge>
+                          )}
+                        </button>
+                      ) : (
+                        <span className="text-muted-foreground text-xs">—</span>
+                      )}
+                    </TableCell>
                     <TableCell className="py-1">
                       {isMatched ? (
                         <Badge variant="outline" className="text-xs text-blue-600 border-blue-300">Update</Badge>
@@ -1190,10 +1233,20 @@ export default function PhotoLogEditor() {
   const handleRowMatchChange = (idx: number, entryId: number | null) => {
     setImportRows((prev) => prev.map((r, i) => {
       if (i !== idx) return r;
-      if (!entryId) return { ...r, matchedEntryId: null, matchedDesc: "" };
+      if (!entryId) return { ...r, matchedEntryId: null, matchedDesc: "", entryType: "defect" as const };
       const entry = (entries || []).find((e) => e.id === entryId);
-      return { ...r, matchedEntryId: entryId, matchedDesc: entry?.description || "" };
+      return { ...r, matchedEntryId: entryId, matchedDesc: entry?.description || "", entryType: "inventory" as const };
     }));
+  };
+
+  const handleRowTypeChange = (idx: number, type: "inventory" | "defect") => {
+    setImportRows((prev) => prev.map((r, i) => i === idx ? { ...r, entryType: type } : r));
+  };
+
+  const handleSetAllNewType = (type: "inventory" | "defect") => {
+    setImportRows((prev) => prev.map((r) =>
+      r.matchedEntryId === null && (r.description || r.photoNumber) ? { ...r, entryType: type } : r
+    ));
   };
 
   const handleApplyImport = async () => {
@@ -1229,6 +1282,7 @@ export default function PhotoLogEditor() {
               logId,
               data: {
                 sortOrder: maxSort + i + 1,
+                entryType: row.entryType ?? "defect",
                 ...(row.photoNumber ? { photoNumber: row.photoNumber } : {}),
                 ...(row.photoEndNumber ? { photoEndNumber: row.photoEndNumber } : {}),
                 ...(row.location ? { location: row.location } : {}),
@@ -1603,6 +1657,8 @@ export default function PhotoLogEditor() {
         onToggle={handleToggleImportRow}
         onToggleAll={handleToggleAllImportRows}
         onRowMatchChange={handleRowMatchChange}
+        onTypeChange={handleRowTypeChange}
+        onSetAllNewType={handleSetAllNewType}
         onApply={handleApplyImport}
         applying={pdfApplying}
       />

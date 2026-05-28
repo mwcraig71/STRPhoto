@@ -8,6 +8,19 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-28 (patch 21)
+
+### Changed — PDF import: entry type (Defect/Inventory) per row
+
+Unmatched rows in the PDF import dialog now default to **Defect** (since they don't correspond to any pre-loaded inventory entry). Matched rows stay as Inventory.
+
+- A **Type** column is shown for each new row with a clickable badge — orange **Defect** or green **Inventory**. Click to toggle an individual row.
+- A **bulk link** under the Type column header ("all → Inventory" / "all → Defect") flips all new rows at once.
+- When a blank row is manually matched to an existing entry via the "Match to entry…" dropdown, its type automatically becomes Inventory. Clearing the match reverts it to Defect.
+- The resolved `entryType` is written to the database when entries are created, so they appear under the correct tab in the editor.
+
+---
+
 ## 2026-05-28 (patch 20)
 
 ### Changed — PDF import: dash splitting, skip button, manual entry matching
