@@ -28,7 +28,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { exportPhotoLogToPDF } from "@/lib/pdf-export";
 import { parsePdfPhotoLog, normalizeDesc, type ParsedPhotoRow } from "@/lib/pdf-import";
-import { GripVertical, Trash2, Copy, FileEdit, Download, Plus, Upload, Loader2, ChevronDown, ChevronRight, EyeOff, Monitor, Smartphone, ImageIcon } from "lucide-react";
+import { GripVertical, Trash2, Copy, FileEdit, Download, Plus, Upload, Loader2, ChevronDown, ChevronRight, EyeOff, Monitor, Smartphone, ImageIcon, X, RotateCcw } from "lucide-react";
 import {
   DndContext,
   closestCenter,
@@ -691,22 +691,31 @@ function PdfImportDialog({
   open,
   onClose,
   rows,
+  availableEntries,
   onToggle,
   onToggleAll,
+  onRowMatchChange,
   onApply,
   applying,
 }: {
   open: boolean;
   onClose: () => void;
   rows: ImportRow[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  availableEntries: any[];
   onToggle: (idx: number) => void;
   onToggleAll: (val: boolean) => void;
+  onRowMatchChange: (idx: number, entryId: number | null) => void;
   onApply: () => void;
   applying: boolean;
 }) {
-  const updates = rows.filter((r) => r.included && r.matchedEntryId !== null).length;
-  const creates = rows.filter((r) => r.included && r.matchedEntryId === null && (r.description || r.photoNumber)).length;
-  const allChecked = rows.every((r) => r.included);
+  const safeRows = rows ?? [];
+  const safeEntries = availableEntries ?? [];
+  const claimedIds = new Set(safeRows.map((r) => r.matchedEntryId).filter(Boolean));
+
+  const updates = safeRows.filter((r) => r.included && r.matchedEntryId !== null).length;
+  const creates = safeRows.filter((r) => r.included && r.matchedEntryId === null && (r.description || r.photoNumber)).length;
+  const allChecked = safeRows.length > 0 && safeRows.every((r) => r.included);
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
@@ -714,7 +723,7 @@ function PdfImportDialog({
         <DialogHeader className="px-6 pt-5 pb-3 border-b">
           <DialogTitle>Import from PDF</DialogTitle>
           <DialogDescription>
-            Review the rows parsed from the PDF. Rows matching existing entries will be updated; unmatched rows will be added as new entries.
+            Review the rows parsed from the PDF. Matched rows update an existing entry; unmatched rows are added as new. Use the match dropdown to manually link a row to an existing entry.
           </DialogDescription>
         </DialogHeader>
 
@@ -722,39 +731,88 @@ function PdfImportDialog({
           <Table>
             <TableHeader className="sticky top-0 bg-card z-10 shadow-sm">
               <TableRow>
-                <TableHead className="w-10">
+                <TableHead className="w-8">
                   <Checkbox checked={allChecked} onCheckedChange={(v) => onToggleAll(!!v)} className="h-3.5 w-3.5" />
                 </TableHead>
-                <TableHead className="w-20">Photo #</TableHead>
-                <TableHead className="w-40">Location</TableHead>
-                <TableHead className="w-28">Looking</TableHead>
+                <TableHead className="w-28">Photo #</TableHead>
+                <TableHead className="w-36">Location</TableHead>
+                <TableHead className="w-24">Looking</TableHead>
                 <TableHead>Description</TableHead>
-                <TableHead className="w-10 text-center">★</TableHead>
-                <TableHead className="w-32">Status</TableHead>
+                <TableHead className="w-8 text-center">★</TableHead>
+                <TableHead className="w-44">Status / Match</TableHead>
+                <TableHead className="w-8" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((row, idx) => (
-                <TableRow key={idx} className={row.included ? "" : "opacity-40"}>
-                  <TableCell className="py-1">
-                    <Checkbox checked={row.included} onCheckedChange={() => onToggle(idx)} className="h-3.5 w-3.5" />
-                  </TableCell>
-                  <TableCell className="py-1 font-mono text-sm">{row.photoNumber || "—"}</TableCell>
-                  <TableCell className="py-1 text-sm">{row.location || "—"}</TableCell>
-                  <TableCell className="py-1 text-sm">{row.looking || "—"}</TableCell>
-                  <TableCell className="py-1 text-sm">{row.description || "—"}</TableCell>
-                  <TableCell className="py-1 text-center">{row.fpdFlag ? "★" : ""}</TableCell>
-                  <TableCell className="py-1">
-                    {row.matchedEntryId !== null ? (
-                      <Badge variant="outline" className="text-xs text-blue-600 border-blue-300">Update</Badge>
-                    ) : (row.description || row.photoNumber) ? (
-                      <Badge variant="outline" className="text-xs text-green-600 border-green-300">New row</Badge>
-                    ) : (
-                      <Badge variant="outline" className="text-xs text-muted-foreground">Skip</Badge>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {safeRows.map((row, idx) => {
+                const isBlankDesc = !row.description;
+                const isMatched = row.matchedEntryId !== null;
+                const photoLabel = row.photoNumber
+                  ? row.photoEndNumber
+                    ? `${row.photoNumber}–${row.photoEndNumber}`
+                    : row.photoNumber
+                  : "—";
+
+                return (
+                  <TableRow key={idx} className={row.included ? "" : "opacity-35 bg-muted/30"}>
+                    <TableCell className="py-1">
+                      <Checkbox checked={row.included} onCheckedChange={() => onToggle(idx)} className="h-3.5 w-3.5" />
+                    </TableCell>
+                    <TableCell className="py-1 font-mono text-sm">{photoLabel}</TableCell>
+                    <TableCell className="py-1 text-sm">{row.location || "—"}</TableCell>
+                    <TableCell className="py-1 text-sm">{row.looking || "—"}</TableCell>
+                    <TableCell className="py-1 text-sm">{row.description || <span className="text-muted-foreground italic text-xs">no description</span>}</TableCell>
+                    <TableCell className="py-1 text-center">{row.fpdFlag ? "★" : ""}</TableCell>
+                    <TableCell className="py-1">
+                      {isMatched ? (
+                        <Badge variant="outline" className="text-xs text-blue-600 border-blue-300">Update</Badge>
+                      ) : isBlankDesc && row.photoNumber ? (
+                        <Select
+                          value={row.matchedEntryId?.toString() ?? ""}
+                          onValueChange={(v) => onRowMatchChange(idx, v ? Number(v) : null)}
+                        >
+                          <SelectTrigger className="h-6 text-xs px-2 w-40">
+                            <SelectValue placeholder="Match to entry…" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="">New row</SelectItem>
+                            {safeEntries
+                              .filter((e) => !claimedIds.has(e.id) || e.id === row.matchedEntryId)
+                              .map((e) => (
+                                <SelectItem key={e.id} value={e.id.toString()}>
+                                  {e.description || e.category || `#${e.sortOrder}`}
+                                </SelectItem>
+                              ))}
+                          </SelectContent>
+                        </Select>
+                      ) : row.description || row.photoNumber ? (
+                        <Badge variant="outline" className="text-xs text-green-600 border-green-300">New row</Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-xs text-muted-foreground">Skip</Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="py-1">
+                      {row.included ? (
+                        <button
+                          onClick={() => onToggle(idx)}
+                          className="text-muted-foreground hover:text-destructive transition-colors"
+                          title="Skip this row"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => onToggle(idx)}
+                          className="text-muted-foreground hover:text-foreground transition-colors"
+                          title="Restore this row"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </div>
@@ -1129,6 +1187,15 @@ export default function PhotoLogEditor() {
     setImportRows((prev) => prev.map((r) => ({ ...r, included: val })));
   };
 
+  const handleRowMatchChange = (idx: number, entryId: number | null) => {
+    setImportRows((prev) => prev.map((r, i) => {
+      if (i !== idx) return r;
+      if (!entryId) return { ...r, matchedEntryId: null, matchedDesc: "" };
+      const entry = (entries || []).find((e) => e.id === entryId);
+      return { ...r, matchedEntryId: entryId, matchedDesc: entry?.description || "" };
+    }));
+  };
+
   const handleApplyImport = async () => {
     setPdfApplying(true);
     const included = importRows.filter((r) => r.included);
@@ -1143,6 +1210,7 @@ export default function PhotoLogEditor() {
               id: row.matchedEntryId!,
               data: {
                 ...(row.photoNumber ? { photoNumber: row.photoNumber } : {}),
+                ...(row.photoEndNumber ? { photoEndNumber: row.photoEndNumber } : {}),
                 ...(row.location ? { location: row.location } : {}),
                 ...(row.looking ? { looking: row.looking } : {}),
                 ...(row.fpdFlag ? { isRequired: true } : {}),
@@ -1162,6 +1230,7 @@ export default function PhotoLogEditor() {
               data: {
                 sortOrder: maxSort + i + 1,
                 ...(row.photoNumber ? { photoNumber: row.photoNumber } : {}),
+                ...(row.photoEndNumber ? { photoEndNumber: row.photoEndNumber } : {}),
                 ...(row.location ? { location: row.location } : {}),
                 ...(row.looking ? { looking: row.looking } : {}),
                 ...(row.description ? { description: row.description } : {}),
@@ -1530,8 +1599,10 @@ export default function PhotoLogEditor() {
         open={pdfDialogOpen}
         onClose={() => { setPdfDialogOpen(false); setImportRows([]); }}
         rows={importRows}
+        availableEntries={entries || []}
         onToggle={handleToggleImportRow}
         onToggleAll={handleToggleAllImportRows}
+        onRowMatchChange={handleRowMatchChange}
         onApply={handleApplyImport}
         applying={pdfApplying}
       />

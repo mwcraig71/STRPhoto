@@ -8,6 +8,18 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-28 (patch 20)
+
+### Changed — PDF import: dash splitting, skip button, manual entry matching
+
+**Photo number dash splitting** — if a parsed photo number contains a dash (e.g. `008-012`), the left side is stored as Photo # Start and the right side as Photo # End. Both are applied when updating or creating entries.
+
+**Skip button** — each row in the import dialog now has an X button on the right. Clicking it marks the row as skipped (dimmed). If the row is already skipped, the button shows a restore/undo icon to bring it back. The header checkbox continues to work for bulk select/deselect.
+
+**Manual entry matching** — rows that have a photo number but no description (cannot be auto-matched) now show a "Match to entry…" dropdown in the Status column. Selecting an existing inventory entry from the dropdown links that row to it as an Update instead of a New row. The dropdown only shows entries not already claimed by another import row.
+
+---
+
 ## 2026-05-28 (patch 19)
 
 ### Changed — Import Excel: update existing template option

@@ -6,6 +6,7 @@ GlobalWorkerOptions.workerSrc = workerSrc;
 
 export interface ParsedPhotoRow {
   photoNumber: string;
+  photoEndNumber?: string;
   location: string;
   looking: string;
   description: string;
@@ -65,11 +66,21 @@ function buildRow(
   const descAndFpd = row.filter((i) => i.x > cols.lookingMaxX);
 
   const fpdFlag = descAndFpd.some((i) => i.isCheckbox || i.str === "★");
-  const photoNumber = photoItems
+  let photoNumber = photoItems
     .sort((a, b) => a.x - b.x)
     .map((i) => i.str)
     .join("")
     .replace(/\s/g, "");
+  let photoEndNumber: string | undefined;
+  const dashIdx = photoNumber.indexOf("-");
+  if (dashIdx > 0 && dashIdx < photoNumber.length - 1) {
+    const left = photoNumber.slice(0, dashIdx);
+    const right = photoNumber.slice(dashIdx + 1);
+    if (/^\d+$/.test(left) && /^\d+$/.test(right)) {
+      photoNumber = left;
+      photoEndNumber = right;
+    }
+  }
   const location = locItems
     .sort((a, b) => a.x - b.x)
     .map((i) => i.str)
@@ -87,7 +98,7 @@ function buildRow(
     .join(" ")
     .trim();
 
-  return { photoNumber, location, looking, description, fpdFlag };
+  return { photoNumber, ...(photoEndNumber ? { photoEndNumber } : {}), location, looking, description, fpdFlag };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
