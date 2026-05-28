@@ -275,10 +275,26 @@ function extractFilePhotoNums(fileName: string): number[] {
   const base = fileName.replace(/\.[^.]+$/, "");
   const all = base.match(/\d+/g);
   if (!all || all.length === 0) return [];
-  // Photo numbers are typically the LAST numeric run in the filename
-  // (e.g. "12-102-0271-14-450_0048.jpg" → 48, "IMG_0048.jpg" → 48)
-  const last = parseInt(all[all.length - 1]);
-  return last > 0 && last < 100000 ? [last] : [];
+  // Photo numbers are typically the LAST numeric run in the filename.
+  // Camera models embed them in a larger sequence with no separator,
+  // e.g. "P5260048.JPG" → last run is "5260048" (not 48).
+  // photoEntryMatchesFile handles the modular comparison.
+  const last = parseInt(all[all.length - 1], 10);
+  return last > 0 ? [last] : [];
+}
+
+// Returns true when fileNum could represent entryNum.
+// Handles direct equality (IMG_0048 → 48) AND camera-encoded filenames where
+// the photo number is embedded at the end of a larger run
+// (P5260048 → 5260048; 5260048 % 100 === 48).
+function numMatches(fileNum: number, entryNum: number): boolean {
+  if (fileNum === entryNum) return true;
+  if (fileNum > entryNum && entryNum > 0) {
+    // magnitude = smallest power-of-10 that is > entryNum
+    const mag = Math.pow(10, Math.ceil(Math.log10(entryNum + 1)));
+    if (fileNum % mag === entryNum) return true;
+  }
+  return false;
 }
 
 function photoEntryMatchesFile(entryPhotoNum: string, fileNums: number[]): boolean {
@@ -286,13 +302,14 @@ function photoEntryMatchesFile(entryPhotoNum: string, fileNums: number[]): boole
   // Range: "48-49" or "48–49"
   const range = entryPhotoNum.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);
   if (range) {
-    const lo = parseInt(range[1]);
-    const hi = parseInt(range[2]);
-    return fileNums.some((n) => n >= lo && n <= hi);
+    const lo = parseInt(range[1], 10);
+    const hi = parseInt(range[2], 10);
+    return fileNums.some((n) => numMatches(n, lo) || numMatches(n, hi) || (n >= lo && n <= hi));
   }
-  // Single number — any of the file's numbers must match exactly
-  const single = parseInt(entryPhotoNum.trim());
-  return !isNaN(single) && fileNums.includes(single);
+  // Single number
+  const single = parseInt(entryPhotoNum.trim(), 10);
+  if (isNaN(single) || single <= 0) return false;
+  return fileNums.some((n) => numMatches(n, single));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
