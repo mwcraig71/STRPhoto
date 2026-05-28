@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   Upload, ImageIcon, ExternalLink, Loader2,
-  X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil, FileText,
+  X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil, FileText, AlertCircle,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
@@ -46,6 +46,7 @@ interface StagedPhoto {
   hidden: boolean;
   quality: PhotoQuality | null;
   analyzingQuality: boolean;
+  preMatchLabel: string | null;
   stamped: boolean;
   fileSize: number | null; // bytes
 }
@@ -434,6 +435,7 @@ function loadSession(structureId: string): StagedPhoto[] {
       hidden: e.hidden,
       quality: e.quality,
       analyzingQuality: false,
+      preMatchLabel: null,
       stamped: e.stamped,
       fileSize: e.fileSize ?? null,
     }));
@@ -814,6 +816,7 @@ function DropZone({
   onStampDates, onDownloadAll, onClearSession, onUploadAll,
   showHidden, onToggleShowHidden, stampingProgress, downloadingAll,
   pendingAssign, maxFileSizeMB, onMaxFileSizeChange, resizingIds, onResizeRequest,
+  matchWarning, onDismissMatchWarning, autoSelecting,
 }: {
   staged: StagedPhoto[];
   onFiles: (files: File[]) => void;
@@ -834,6 +837,9 @@ function DropZone({
   onMaxFileSizeChange: (mb: number | null) => void;
   resizingIds: Set<string>;
   onResizeRequest: (photos: StagedPhoto[]) => void;
+  matchWarning: { entryNums: string[]; fileNames: string[] } | null;
+  onDismissMatchWarning: () => void;
+  autoSelecting: boolean;
 }) {
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -926,12 +932,26 @@ function DropZone({
                 </Button>
               );
             })()}
-            {similarPairs.length > 0 && (
-              <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onAutoSelect}>
-                <Sparkles className="h-3.5 w-3.5" /> Auto-select best
-                <span className="ml-0.5 text-muted-foreground">
-                  ({similarPairs.length} similar {similarPairs.length === 1 ? "pair" : "pairs"})
-                </span>
+            {staged.length >= 2 && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1.5 text-xs"
+                onClick={onAutoSelect}
+                disabled={autoSelecting}
+                title="Score all photos, then hide the lower-quality photo from each burst pair (shots taken within 15 seconds of each other)"
+              >
+                {autoSelecting
+                  ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Scoring…</>
+                  : <>
+                      <Sparkles className="h-3.5 w-3.5" /> Auto-select best
+                      {similarPairs.length > 0 && (
+                        <span className="ml-0.5 text-muted-foreground">
+                          ({similarPairs.length} burst {similarPairs.length === 1 ? "pair" : "pairs"})
+                        </span>
+                      )}
+                    </>
+                }
               </Button>
             )}
             {(() => {
@@ -1005,6 +1025,42 @@ function DropZone({
           )}
         </div>
 
+        {/* No-match warning */}
+        {matchWarning && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 flex flex-col gap-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <AlertCircle className="h-4 w-4 text-amber-600 flex-shrink-0" />
+                <span className="text-sm font-semibold text-amber-800">No matches found</span>
+              </div>
+              <button onClick={onDismissMatchWarning} className="text-amber-500 hover:text-amber-700 p-0.5 flex-shrink-0">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <p className="text-xs text-amber-700">
+              None of the dropped files matched a log entry by photo number. The matcher compares the <strong>last number</strong> in each filename to the Photo # column in the log entries below.
+            </p>
+            <div className="grid grid-cols-2 gap-4 mt-1">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 mb-1.5">Photo #s in log</div>
+                <div className="flex flex-wrap gap-1">
+                  {matchWarning.entryNums.map((n) => (
+                    <span key={n} className="font-mono text-[10px] bg-amber-100 border border-amber-200 text-amber-800 rounded px-1.5 py-0.5">{n}</span>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 mb-1.5">Dropped filenames</div>
+                <div className="flex flex-col gap-0.5">
+                  {matchWarning.fileNames.map((n) => (
+                    <span key={n} className="font-mono text-[10px] text-amber-700 truncate">{n}</span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Thumbnail strip */}
         {visible.length > 0 && (
           <div className="flex flex-wrap gap-2">
@@ -1073,6 +1129,12 @@ function DropZone({
                   <span className="text-[9px] font-mono text-muted-foreground text-center leading-tight w-full truncate px-0.5" title={photo.fileName}>
                     {photo.fileName}
                   </span>
+                  {/* Pre-match indicator */}
+                  {photo.preMatchLabel && !photo.assigned && (
+                    <span className="text-[8px] font-mono text-emerald-600 text-center leading-tight" title={`Will assign to photo #${photo.preMatchLabel}`}>
+                      → #{photo.preMatchLabel}
+                    </span>
+                  )}
                   {/* Per-photo action row */}
                   <div className="flex items-center gap-0.5">
                     {canAssign && (
@@ -2265,6 +2327,8 @@ export default function PhotosWorking() {
   const [downloadingAll, setDownloadingAll] = useState(false);
   const [maxFileSizeMB, setMaxFileSizeMB] = useState<number | null>(null);
   const [resizingIds, setResizingIds] = useState<Set<string>>(new Set());
+  const [matchWarning, setMatchWarning] = useState<{ entryNums: string[]; fileNames: string[] } | null>(null);
+  const [autoSelecting, setAutoSelecting] = useState(false);
 
   const activeLogs = allLogs?.filter((l) => selectedLogIds.has(l.id)) ?? [];
 
@@ -2322,27 +2386,61 @@ export default function PhotosWorking() {
     }
   }, [selectedLogIds, queryClient, updateEntry]);
 
-  // ── Drop handler — creates local previews immediately, defers upload ──
+  // ── Drop handler — creates local previews, immediately attempts pre-matching ──
   const handleFiles = useCallback((files: File[]) => {
-    const newPhotos: StagedPhoto[] = files.map((file) => ({
-      id: `${Date.now()}-${Math.random()}`,
-      file,
-      fileName: file.name,
-      lastModified: file.lastModified,
-      dateTaken: null,
-      dateTakenSource: null,
-      previewUrl: URL.createObjectURL(file),
-      objectPath: null,
-      uploading: false,
-      error: false,
-      assigned: false,
-      hidden: false,
-      quality: null,
-      analyzingQuality: false,
-      stamped: false,
-      fileSize: file.size,
-    }));
+    // Collect all unassigned entries from selected logs for pre-matching
+    const allEntries: { photoNumber: string }[] = [];
+    const entryNumSet = new Set<string>();
+    for (const logId of selectedLogIds) {
+      const logEntries = queryClient.getQueryData<any[]>(getListPhotoEntriesQueryKey(logId));
+      if (logEntries) {
+        for (const e of logEntries) {
+          if (e.photoNumber && !e.photoUrl) {
+            allEntries.push({ photoNumber: e.photoNumber });
+            entryNumSet.add(e.photoNumber);
+          }
+        }
+      }
+    }
+
+    let matchCount = 0;
+    const newPhotos: StagedPhoto[] = files.map((file) => {
+      const fileNums = extractFilePhotoNums(file.name);
+      const match = allEntries.find((e) => photoEntryMatchesFile(e.photoNumber, fileNums));
+      if (match) matchCount++;
+      return {
+        id: `${Date.now()}-${Math.random()}`,
+        file,
+        fileName: file.name,
+        lastModified: file.lastModified,
+        dateTaken: null,
+        dateTakenSource: null,
+        previewUrl: URL.createObjectURL(file),
+        objectPath: null,
+        uploading: false,
+        error: false,
+        assigned: false,
+        hidden: false,
+        quality: null,
+        analyzingQuality: false,
+        preMatchLabel: match?.photoNumber ?? null,
+        stamped: false,
+        fileSize: file.size,
+      };
+    });
+
     setStaged((prev) => [...prev, ...newPhotos]);
+
+    // Warn when no files matched any log entry
+    if (files.length > 0 && entryNumSet.size > 0 && matchCount === 0) {
+      setMatchWarning({
+        entryNums: Array.from(entryNumSet).sort((a, b) => {
+          const na = parseInt(a), nb = parseInt(b);
+          return isNaN(na) || isNaN(nb) ? a.localeCompare(b) : na - nb;
+        }),
+        fileNames: files.map((f) => f.name),
+      });
+    }
 
     for (const photo of newPhotos) {
       // EXIF / filename date — runs on local file, no network needed
@@ -2364,9 +2462,8 @@ export default function PhotosWorking() {
           }
         }
       });
-
     }
-  }, []);
+  }, [selectedLogIds, queryClient]);
 
   // ── Upload all pending — sends locally-staged photos to the server ──
   const handleUploadAll = useCallback(() => {
@@ -2380,15 +2477,6 @@ export default function PhotosWorking() {
         .then(async (objectPath) => {
           setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, uploading: false, objectPath } : p));
           await tryAutoAssign(photo.id, photo.fileName, objectPath);
-          // Score after assignment so quality is available for Auto-Select
-          setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: true } : p));
-          analyzeQuality(photo.previewUrl)
-            .then((quality) => {
-              setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: false, quality } : p));
-            })
-            .catch(() => {
-              setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, analyzingQuality: false } : p));
-            });
         })
         .catch(() => {
           setStaged((prev) => prev.map((p) => p.id === photo.id ? { ...p, uploading: false, error: true } : p));
@@ -2397,21 +2485,63 @@ export default function PhotosWorking() {
   }, [staged, tryAutoAssign]);
 
   // ── Auto-select ──
-  // Only operates on photos that are very similar (taken within SIMILAR_WINDOW_MS
-  // of each other). For each such pair, hides the lower-quality photo.
-  const handleAutoSelect = useCallback(() => {
-    setStaged((prev) => {
-      const pairs = findSimilarPairs(prev);
-      if (pairs.length === 0) return prev;
-      const toHide = new Set<string>();
-      for (const [a, b] of pairs) {
-        if (a.quality && b.quality) {
-          toHide.add(a.quality.score >= b.quality.score ? b.id : a.id);
-        }
+  // Scores all unscored photos first, then hides the lower-quality photo from
+  // each burst pair (two photos taken within SIMILAR_WINDOW_MS of each other).
+  const handleAutoSelect = useCallback(async () => {
+    setAutoSelecting(true);
+    try {
+      const snapshot = staged;
+      const unscored = snapshot.filter((p) => !p.quality && !p.error && !p.analyzingQuality);
+
+      // Step 1: score anything that hasn't been scored yet
+      if (unscored.length > 0) {
+        setStaged((prev) =>
+          prev.map((p) => unscored.some((u) => u.id === p.id) ? { ...p, analyzingQuality: true } : p)
+        );
+        const qualityResults = new Map<string, PhotoQuality | null>();
+        await Promise.all(
+          unscored.map(async (photo) => {
+            try {
+              qualityResults.set(photo.id, await analyzeQuality(photo.previewUrl));
+            } catch {
+              qualityResults.set(photo.id, null);
+            }
+          })
+        );
+
+        // Step 2: merge scores and run selection in a single state update
+        setStaged((prev) => {
+          const withQuality = prev.map((p) => {
+            if (!qualityResults.has(p.id)) return p;
+            const q = qualityResults.get(p.id) ?? null;
+            return { ...p, analyzingQuality: false, ...(q ? { quality: q } : {}) };
+          });
+          const pairs = findSimilarPairs(withQuality);
+          const toHide = new Set<string>();
+          for (const [a, b] of pairs) {
+            if (a.quality && b.quality) {
+              toHide.add(a.quality.score >= b.quality.score ? b.id : a.id);
+            }
+          }
+          return withQuality.map((p) => toHide.has(p.id) ? { ...p, hidden: true } : p);
+        });
+      } else {
+        // All already scored — just run selection
+        setStaged((prev) => {
+          const pairs = findSimilarPairs(prev);
+          const toHide = new Set<string>();
+          for (const [a, b] of pairs) {
+            if (a.quality && b.quality) {
+              toHide.add(a.quality.score >= b.quality.score ? b.id : a.id);
+            }
+          }
+          return prev.map((p) => toHide.has(p.id) ? { ...p, hidden: true } : p);
+        });
       }
-      return prev.map((p) => toHide.has(p.id) ? { ...p, hidden: true } : p);
-    });
-  }, []);
+    } finally {
+      setAutoSelecting(false);
+    }
+  }, [staged]);
 
   // ── Date stamp ──
   const executeStamp = useCallback(async (targets: StagedPhoto[], rejectFilenameDates: boolean) => {
@@ -2564,6 +2694,9 @@ export default function PhotosWorking() {
           onMaxFileSizeChange={setMaxFileSizeMB}
           resizingIds={resizingIds}
           onResizeRequest={handleResizePhotos}
+          matchWarning={matchWarning}
+          onDismissMatchWarning={() => setMatchWarning(null)}
+          autoSelecting={autoSelecting}
         />
 
         {/* Flat intermixed entries table */}

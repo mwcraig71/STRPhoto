@@ -8,6 +8,27 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-28 (patch 24)
+
+### Changed — Photos Working: drop-time matching, manual-only scoring, Auto Select Best overhaul
+
+**Match on drop (before upload):**
+When photos are dropped into the zone, the app immediately scans the selected log entries in the query cache and attempts to match each file by its last filename number to an entry's Photo #. No upload is needed for this step. Files that match show a small green `→ #N` label below their filename thumbnail.
+
+**No-match warning panel:**
+If none of the dropped files matched any log entry, an amber warning banner appears below the drop target. It shows two columns side-by-side — all Photo #s present in the log entries, and all dropped filenames — so the discrepancy is immediately visible. The banner can be dismissed with ✕.
+
+**Quality scoring is now fully manual:**
+`analyzeQuality` is no longer called automatically at any point (not on drop, not after upload). Scores only appear after the user clicks "Auto Select Best."
+
+**Auto Select Best — score first, then select:**
+Clicking "Auto Select Best" now:
+1. Scores all unscored photos in parallel (shows "Scoring…" spinner on the button while running).
+2. After all scores are in, finds "burst pairs" — photos with a capture timestamp within 15 seconds of each other (typical burst/multi-shot sequences) — and hides the lower-quality photo from each pair.
+The button is always visible when 2+ photos are staged (not gated on pre-existing scores). When burst pairs are detected (after scoring), the count is shown next to the button label.
+
+---
+
 ## 2026-05-28 (patch 23)
 
 ### Changed — Photos Working: deferred quality scoring + last-digit filename matching
