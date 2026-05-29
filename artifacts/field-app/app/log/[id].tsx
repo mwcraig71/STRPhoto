@@ -50,7 +50,7 @@ export default function LogDetailScreen() {
   const invCount = entries.filter((e) => e.entry_type === "inventory").length;
   const defCount = entries.filter((e) => e.entry_type === "defect").length;
   const withPhoto = entries.filter((e) => e.local_photo || e.photo_url).length;
-  const needsSync = log.dirty && !log.synced;
+  const needsSync = !!log.dirty && !log.synced;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>

@@ -8,6 +8,16 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-28 (patch 28)
+
+### Fixed — Expo field app: "Text strings must be rendered within a `<Text>` component" crash + template picker
+
+**Crash fix (`[id].tsx`):** `log.dirty` is a SQLite integer (`0` or `1`), not a boolean. `log.dirty && !log.synced` evaluates to `0` when the log is clean, and `{0 && (...)}` renders the number as a bare text string in a View — which React Native rejects. Fixed by casting: `!!log.dirty && !log.synced`.
+
+**Template selection (`NewLogSheet`):** Replaced the plain "State" text input with a 2×2 grid of tappable template cards (NCDOT, TxDOT, TxDOT NSTM, SCDOT). Tapping a card selects it (highlighted border + tint), tapping again deselects. The "Create Log" button is greyed out with "Select a template to continue" until a template is chosen, then shows the template name. Title placeholder also updates to hint at a sensible log title for the selected template.
+
+---
+
 ## 2026-05-28 (patch 27)
 
 ### Fixed — Expo field app: DB not initialized crash on LogsScreen (and useLog)
