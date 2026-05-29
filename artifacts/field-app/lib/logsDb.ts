@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import { getDb } from "./db";
 import { localId, now } from "./localId";
 import { enqueue } from "./syncQueue";
+import { TEMPLATE_ENTRIES } from "./templateData";
 
 export interface LocalLog {
   id: string;
@@ -60,6 +61,33 @@ export function getEntries(logId: string): LocalEntry[] {
   );
 }
 
+export function seedEntriesFromTemplate(logLocalId: string, templateId: string): void {
+  if (Platform.OS === "web") return;
+  const entries = TEMPLATE_ENTRIES[templateId];
+  if (!entries || entries.length === 0) return;
+  const db = getDb();
+  const ts = now();
+  for (const e of entries) {
+    const entryId = localId();
+    db.runSync(
+      `INSERT INTO photo_entries
+        (id,server_id,log_id,sort_order,dso,entry_type,photo_number,category,location,looking,description,fua,is_required,photo_url,local_photo,synced,dirty,created_at,updated_at)
+       VALUES (?,NULL,?,?,NULL,?,NULL,?,?,?,?,0,0,NULL,NULL,0,1,?,?)`,
+      [entryId, logLocalId, e.sortOrder, e.entryType, e.category, e.location ?? null, e.looking ?? null, e.description, ts, ts]
+    );
+    enqueue("create_entry", {
+      localEntryId: entryId,
+      localLogId: logLocalId,
+      sortOrder: e.sortOrder,
+      entryType: e.entryType,
+      category: e.category,
+      location: e.location ?? null,
+      looking: e.looking ?? null,
+      description: e.description,
+    });
+  }
+}
+
 export function createLog(data: {
   title?: string;
   state?: string;
@@ -77,6 +105,7 @@ export function createLog(data: {
     [id, data.title ?? null, data.state ?? null, data.structure_id ?? null, data.team ?? null, data.date ?? null, ts, ts]
   );
   enqueue("create_log", { localId: id, ...data });
+  if (data.state) seedEntriesFromTemplate(id, data.state);
   return getLog(id);
 }
 

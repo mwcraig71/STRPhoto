@@ -61,6 +61,20 @@ export async function flushQueue(): Promise<{ flushed: number; errors: number }>
         });
         dequeue(op.id);
         flushed++;
+      } else if (op.op_type === "create_entry") {
+        const { localEntryId, localLogId, ...entryData } = op.payload as any;
+        const log = getLog(localLogId);
+        if (!log?.server_id) { continue; }
+        const created = await apiFetch(`/api/photo-logs/${log.server_id}/entries`, {
+          method: "POST",
+          body: JSON.stringify(entryData),
+        });
+        db.runSync(
+          `UPDATE photo_entries SET server_id=?, synced=1, dirty=0 WHERE id=?`,
+          [created.id, localEntryId]
+        );
+        dequeue(op.id);
+        flushed++;
       } else if (op.op_type === "update_entry") {
         const { serverId, ...data } = op.payload as any;
         if (!serverId) { dequeue(op.id); continue; }

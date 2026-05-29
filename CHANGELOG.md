@@ -8,6 +8,22 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-29 (patch 29)
+
+### Fixed — Expo field app: template selection now seeds entries immediately
+
+**Root cause:** `createLog` only inserted the log row; it never inserted any entries. Choosing a template stored a `state` string but nothing was written to `photo_entries`, so the log detail screen was always empty.
+
+**Template data (`lib/templateData.ts`):** Added a new file embedding the same NCDOT (64 entries), TxDOT (9), TxDOT NSTM (20), and SCDOT (7) template definitions used by the web app. Each entry carries `category`, `description`, `looking`, `location`, `sortOrder`, and `entryType`.
+
+**Entry seeding (`lib/logsDb.ts` — `seedEntriesFromTemplate`):** After inserting the log row, `createLog` immediately calls `seedEntriesFromTemplate(id, data.state)`, which writes every template row to `photo_entries` (marked `dirty=1, synced=0`) and enqueues a `create_entry` sync op for each one.
+
+**Entry sync (`lib/sync.ts` — `create_entry` handler):** Added a handler for the `create_entry` op type. It looks up the log's `server_id`; if the log hasn't synced yet it skips and retries next cycle (ordering is automatic). Once the log has a server ID it POSTs to `POST /api/photo-logs/:logId/entries` and writes the returned server ID back to the local row.
+
+**NewLogSheet UI:** Simplified template selection from the 2×2 card grid to compact rounded pill buttons (`flexWrap` row). Selected pill fills with primary color; unselected is card background. "Create Log" button is disabled (muted) until a template is chosen.
+
+---
+
 ## 2026-05-28 (patch 28)
 
 ### Fixed — Expo field app: "Text strings must be rendered within a `<Text>` component" crash + template picker

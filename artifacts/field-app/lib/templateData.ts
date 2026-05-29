@@ -1,0 +1,134 @@
+export interface TemplateEntryDef {
+  category: string;
+  description: string;
+  looking?: string;
+  location?: string;
+  sortOrder: number;
+  entryType: "inventory" | "defect";
+}
+
+const NC: TemplateEntryDef[] = [
+  { category: "Looking From Deck", description: "SA, LN — South Approach", looking: "Looking North", location: "South Approach", sortOrder: 1, entryType: "inventory" },
+  { category: "Looking From Deck", description: "WA, LE — West Approach", looking: "Looking East", location: "West Approach", sortOrder: 2, entryType: "inventory" },
+  { category: "Looking From Deck", description: "NA, LS — North Approach", looking: "Looking South", location: "North Approach", sortOrder: 3, entryType: "inventory" },
+  { category: "Looking From Deck", description: "EA, LW — East Approach", looking: "Looking West", location: "East Approach", sortOrder: 4, entryType: "inventory" },
+  { category: "Misc. & Signs", description: "West/North Bridge Rail — Looking Upstream/North or West from Deck", looking: "Looking Upstream", location: "West/North Bridge Rail", sortOrder: 5, entryType: "inventory" },
+  { category: "Misc. & Signs", description: "East/South Bridge Rail — Looking Downstream/South or East from Deck", looking: "Looking Downstream", location: "East/South Bridge Rail", sortOrder: 6, entryType: "inventory" },
+  { category: "Misc. & Signs", description: "Bridge Plaque or #", location: "Bridge Plaque", sortOrder: 7, entryType: "inventory" },
+  { category: "Misc. & Signs", description: "Posting Sign", location: "Posting Sign", sortOrder: 8, entryType: "inventory" },
+  { category: "Misc. & Signs", description: "Snooper / Platform", location: "Snooper/Platform", sortOrder: 9, entryType: "inventory" },
+  { category: "Misc. & Signs", description: "Deck Drain", location: "Deck", sortOrder: 10, entryType: "inventory" },
+  { category: "Misc. & Signs", description: "Narrow / One Lane BR Sign (West/North)", location: "West/North", sortOrder: 11, entryType: "inventory" },
+  { category: "Misc. & Signs", description: "Narrow / One Lane BR Sign (East/South)", location: "East/South", sortOrder: 12, entryType: "inventory" },
+  { category: "Deck and Joints", description: "Approach Slab & Joint / End", location: "Approach Slab", sortOrder: 13, entryType: "inventory" },
+  { category: "Deck and Joints", description: "Approach Slab & Joint", location: "Approach Slab", sortOrder: 14, entryType: "inventory" },
+  { category: "Deck and Joints", description: "Bridge Deck / AWS", location: "Bridge Deck", sortOrder: 15, entryType: "inventory" },
+  { category: "Deck and Joints", description: "WS / Joint over EB1", location: "EB1", sortOrder: 16, entryType: "inventory" },
+  { category: "Deck and Joints", description: "WS / Joint over B1", location: "B1", sortOrder: 17, entryType: "inventory" },
+  { category: "Deck and Joints", description: "WS / Joint over B2", location: "B2", sortOrder: 18, entryType: "inventory" },
+  { category: "Deck and Joints", description: "WS / Joint over B3", location: "B3", sortOrder: 19, entryType: "inventory" },
+  { category: "Deck and Joints", description: "WS / Joint over EB2", location: "EB2", sortOrder: 20, entryType: "inventory" },
+  { category: "Guard Rail", description: "SW Guard Rail ATM", location: "SW Guard Rail", sortOrder: 21, entryType: "inventory" },
+  { category: "Guard Rail", description: "SW Guard Rail & Post Spacing", location: "SW Guard Rail", sortOrder: 22, entryType: "inventory" },
+  { category: "Guard Rail", description: "SW Guard Rail Term", location: "SW Guard Rail", sortOrder: 23, entryType: "inventory" },
+  { category: "Guard Rail", description: "NW Guard Rail ATM", location: "NW Guard Rail", sortOrder: 24, entryType: "inventory" },
+  { category: "Guard Rail", description: "NW Guard Rail & Post Spacing", location: "NW Guard Rail", sortOrder: 25, entryType: "inventory" },
+  { category: "Guard Rail", description: "NW Guard Rail Term", location: "NW Guard Rail", sortOrder: 26, entryType: "inventory" },
+  { category: "Guard Rail", description: "SE Guard Rail ATM", location: "SE Guard Rail", sortOrder: 27, entryType: "inventory" },
+  { category: "Guard Rail", description: "SE Guard Rail & Post Spacing", location: "SE Guard Rail", sortOrder: 28, entryType: "inventory" },
+  { category: "Guard Rail", description: "SE Guard Rail Term", location: "SE Guard Rail", sortOrder: 29, entryType: "inventory" },
+  { category: "Guard Rail", description: "NE Guard Rail ATM", location: "NE Guard Rail", sortOrder: 30, entryType: "inventory" },
+  { category: "Guard Rail", description: "NE Guard Rail & Post Spacing", location: "NE Guard Rail", sortOrder: 31, entryType: "inventory" },
+  { category: "Guard Rail", description: "NE Guard Rail Term", location: "NE Guard Rail", sortOrder: 32, entryType: "inventory" },
+  { category: "Profiles / Lookings Thru", description: "West or North / Upstream Profile", looking: "Looking Upstream", location: "West/North Profile", sortOrder: 33, entryType: "inventory" },
+  { category: "Profiles / Lookings Thru", description: "East or South / Downstream Profile", looking: "Looking Downstream", location: "East/South Profile", sortOrder: 34, entryType: "inventory" },
+  { category: "Profiles / Lookings Thru", description: "Str Underview — Looking Upstream", looking: "Looking Upstream", location: "Structure Underview", sortOrder: 35, entryType: "inventory" },
+  { category: "Profiles / Lookings Thru", description: "Str Underview — Looking Downstream", looking: "Looking Downstream", location: "Structure Underview", sortOrder: 36, entryType: "inventory" },
+  { category: "Superstructure", description: "Underside of Deck / Slabs", location: "Deck Underside", sortOrder: 37, entryType: "inventory" },
+  { category: "Superstructure", description: "Int Diaphragm (INTD DPHR)", location: "Interior Diaphragm", sortOrder: 38, entryType: "inventory" },
+  { category: "Superstructure", description: "End Diaphragm (END DPHR)", location: "End Diaphragm", sortOrder: 39, entryType: "inventory" },
+  { category: "Superstructure", description: "End Bearing ASB (EBA)", location: "End Bearing", sortOrder: 40, entryType: "inventory" },
+  { category: "Superstructure", description: "Int Bearing ASB (IBA)", location: "Interior Bearing", sortOrder: 41, entryType: "inventory" },
+  { category: "Superstructure", description: "Bridge Rail ATM to BM", location: "Bridge Rail", sortOrder: 42, entryType: "inventory" },
+  { category: "Superstructure", description: "Splice / Connection", location: "Splice", sortOrder: 43, entryType: "inventory" },
+  { category: "Superstructure", description: "BOB 1 (or SOB)", location: "BOB 1", sortOrder: 44, entryType: "inventory" },
+  { category: "Superstructure", description: "BOB 2", location: "BOB 2", sortOrder: 45, entryType: "inventory" },
+  { category: "Superstructure", description: "BOB 3", location: "BOB 3", sortOrder: 46, entryType: "inventory" },
+  { category: "Superstructure", description: "BOB 4", location: "BOB 4", sortOrder: 47, entryType: "inventory" },
+  { category: "Superstructure", description: "BOB 5", location: "BOB 5", sortOrder: 48, entryType: "inventory" },
+  { category: "Superstructure", description: "BOB 6", location: "BOB 6", sortOrder: 49, entryType: "inventory" },
+  { category: "Wings", description: "SW Wingwall (SW WW)", location: "SW Wingwall", sortOrder: 50, entryType: "inventory" },
+  { category: "Wings", description: "SE Wingwall (SE WW)", location: "SE Wingwall", sortOrder: 51, entryType: "inventory" },
+  { category: "Wings", description: "NW Wingwall (NW WW)", location: "NW Wingwall", sortOrder: 52, entryType: "inventory" },
+  { category: "Wings", description: "NE Wingwall (NE WW)", location: "NE Wingwall", sortOrder: 53, entryType: "inventory" },
+  { category: "Bents", description: "EB1 (w/ SPR)", location: "EB1", sortOrder: 54, entryType: "inventory" },
+  { category: "Bents", description: "B1", location: "B1", sortOrder: 55, entryType: "inventory" },
+  { category: "Bents", description: "B2", location: "B2", sortOrder: 56, entryType: "inventory" },
+  { category: "Bents", description: "B3", location: "B3", sortOrder: 57, entryType: "inventory" },
+  { category: "Bents", description: "B4", location: "B4", sortOrder: 58, entryType: "inventory" },
+  { category: "Bents", description: "B5", location: "B5", sortOrder: 59, entryType: "inventory" },
+  { category: "Bents", description: "B6", location: "B6", sortOrder: 60, entryType: "inventory" },
+  { category: "Bents", description: "EB2 (w/ SPR)", location: "EB2", sortOrder: 61, entryType: "inventory" },
+  { category: "Other", description: "Ladder on Bent (LOB)", location: "Bent", sortOrder: 62, entryType: "inventory" },
+  { category: "Other", description: "Utilities", location: "Utilities", sortOrder: 63, entryType: "inventory" },
+  { category: "Other", description: "Vertical Clearance Sign", location: "Vertical Clearance", sortOrder: 64, entryType: "inventory" },
+];
+
+const TX: TemplateEntryDef[] = [
+  { category: "Roadway View", description: "Roadway view, looking", sortOrder: 1, entryType: "inventory" },
+  { category: "Elevation View", description: "XXXX bridge elevation, looking", sortOrder: 2, entryType: "inventory" },
+  { category: "Superstructure", description: "Underside of", sortOrder: 3, entryType: "inventory" },
+  { category: "Stream Under View", description: "Channel under view in Span X, looking XXX", sortOrder: 4, entryType: "inventory" },
+  { category: "Roadway Underview", description: "Under View", sortOrder: 5, entryType: "inventory" },
+  { category: "Upstream View", description: "Upstream channel, looking XXX.", sortOrder: 8, entryType: "inventory" },
+  { category: "Downstream View", description: "Downstream channel, looking XXX.", sortOrder: 9, entryType: "inventory" },
+  { category: "Load Posting Sign", description: "Load Posting Sign", sortOrder: 16, entryType: "inventory" },
+  { category: "Load Posting Sign", description: "Load Posting Sign", sortOrder: 17, entryType: "inventory" },
+];
+
+const TX_NSTM: TemplateEntryDef[] = [
+  { category: "", description: "Roadway View 1:", sortOrder: 1, entryType: "inventory" },
+  { category: "", description: "Roadway View 2:", sortOrder: 2, entryType: "inventory" },
+  { category: "", description: "Load Posting Sign 1:", sortOrder: 3, entryType: "inventory" },
+  { category: "", description: "Load Posting Sign 2:", sortOrder: 4, entryType: "inventory" },
+  { category: "", description: "Advanced Load Posting Sign 1:", sortOrder: 5, entryType: "inventory" },
+  { category: "", description: "Advanced Load Posting Sign 2:", sortOrder: 6, entryType: "inventory" },
+  { category: "", description: "Elevation View 1:", sortOrder: 7, entryType: "inventory" },
+  { category: "", description: "Elevation View 2:", sortOrder: 8, entryType: "inventory" },
+  { category: "", description: "Superstructure Underside View (Type 1):", sortOrder: 9, entryType: "inventory" },
+  { category: "", description: "Superstructure Underside View (Type 2):", sortOrder: 10, entryType: "inventory" },
+  { category: "", description: "Superstructure Underside View (Type 3):", sortOrder: 11, entryType: "inventory" },
+  { category: "", description: "Fracture Critical Bent Cap Elevation: Bent #", looking: "North", sortOrder: 12, entryType: "inventory" },
+  { category: "", description: "Fracture Critical Bent Cap Elevation: Bent #", looking: "North", sortOrder: 13, entryType: "inventory" },
+  { category: "", description: "Fracture Critical Bent Cap Elevation: Bent #", sortOrder: 14, entryType: "inventory" },
+  { category: "", description: "", sortOrder: 15, entryType: "inventory" },
+  { category: "", description: "", sortOrder: 16, entryType: "inventory" },
+  { category: "", description: "", sortOrder: 17, entryType: "inventory" },
+  { category: "", description: "", sortOrder: 18, entryType: "inventory" },
+  { category: "", description: "", sortOrder: 19, entryType: "inventory" },
+  { category: "", description: "", sortOrder: 20, entryType: "inventory" },
+];
+
+const SC: TemplateEntryDef[] = [
+  { category: "Deck",          description: "", sortOrder: 10, entryType: "defect" },
+  { category: "Beams",         description: "", sortOrder: 15, entryType: "defect" },
+  { category: "Piles/Columns", description: "", sortOrder: 20, entryType: "defect" },
+  { category: "Pier Caps",     description: "", sortOrder: 23, entryType: "defect" },
+  { category: "Bearings",      description: "", sortOrder: 30, entryType: "defect" },
+  { category: "Joints",        description: "", sortOrder: 31, entryType: "defect" },
+  { category: "Railings",      description: "", sortOrder: 33, entryType: "defect" },
+];
+
+export const TEMPLATE_ENTRIES: Record<string, TemplateEntryDef[]> = {
+  NC,
+  TX,
+  "TX-NSTM": TX_NSTM,
+  SC,
+};
+
+export const TEMPLATE_OPTIONS = [
+  { id: "NC",      label: "NCDOT" },
+  { id: "TX",      label: "TxDOT" },
+  { id: "TX-NSTM", label: "TxDOT NSTM" },
+  { id: "SC",      label: "SCDOT" },
+] as const;
