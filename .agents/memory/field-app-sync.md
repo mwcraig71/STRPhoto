@@ -24,3 +24,10 @@ Log `state` values and template ids can differ in spacing/casing for the NSTM te
 Any Expo package imported in field-app code (`expo-file-system`, `expo-image-manipulator`, etc.) MUST be declared in `artifacts/field-app/package.json`, even if it already resolves transitively. Under pnpm's isolated `node_modules`, transitive-only packages can fail Metro resolution at runtime.
 
 **Why:** `expo-file-system` was used but undeclared, which is what broke photo uploads. Install with `expo install` (for SDK-compatible versions), then run `pnpm install` to restore any workspace deps the expo install disturbs.
+
+## Pin Expo native deps to the EXACT bundled version (Expo Go crash)
+For native modules used via Expo Go, pin the package to the exact version in `expo/bundledNativeModules.json` — do NOT use a `~`/`^` range. A range can resolve to a newer patch than the native side compiled into the Expo Go binary, and the app crashes instantly at launch (native module registry init), with NO JS error and a clean Metro bundle.
+
+**Why:** Adding `expo-file-system` via a `~19.0.23` range resolved to `19.0.23` while Expo Go SDK 54 ships native `19.0.22`. `expo-file-system` v19 is the new native rewrite, so even a patch JS↔native mismatch crashed on launch. Fix was pinning to `19.0.22`.
+
+**How to apply:** When a launch crash appears only on-device (Metro bundles fine, no red screen, no JS stack), suspect a native version mismatch first. Compare installed versions against `expo/bundledNativeModules.json` and pin exact.

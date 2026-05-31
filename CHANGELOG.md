@@ -27,6 +27,10 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 `expo-file-system` was used by `lib/sync.ts` but not declared in `artifacts/field-app/package.json` (only present transitively), which can break Metro resolution under pnpm's isolated `node_modules`. Declared `expo-file-system` and added `expo-image-manipulator` as proper dependencies.
 
+### Fixed — Expo Go crash on launch (native version mismatch)
+
+After adding the two deps above, the field app crashed instantly on launch in Expo Go. Root cause: `expo-file-system` had resolved to `19.0.23`, but the native module compiled into the Expo Go SDK 54 binary is exactly `19.0.22` (per `expo/bundledNativeModules.json`). `expo-file-system` v19 is the new native rewrite, so a JS↔native patch mismatch fails when the native module registry initializes at startup. Pinned both new deps to the exact bundled versions Expo Go ships (`expo-file-system` `19.0.22`, `expo-image-manipulator` `14.0.8`).
+
 ---
 
 ## 2026-05-31 (patch 31)
