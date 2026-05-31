@@ -27,9 +27,11 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 `expo-file-system` was used by `lib/sync.ts` but not declared in `artifacts/field-app/package.json` (only present transitively), which can break Metro resolution under pnpm's isolated `node_modules`. Declared `expo-file-system` and added `expo-image-manipulator` as proper dependencies.
 
-### Fixed — Expo Go crash on launch (native version mismatch)
+### Fixed — Expo Go crash on launch (expo package set out of sync)
 
-After adding the two deps above, the field app crashed instantly on launch in Expo Go. Root cause: `expo-file-system` had resolved to `19.0.23`, but the native module compiled into the Expo Go SDK 54 binary is exactly `19.0.22` (per `expo/bundledNativeModules.json`). `expo-file-system` v19 is the new native rewrite, so a JS↔native patch mismatch fails when the native module registry initializes at startup. Pinned both new deps to the exact bundled versions Expo Go ships (`expo-file-system` `19.0.22`, `expo-image-manipulator` `14.0.8`).
+After adding the two deps above, the field app crashed instantly on launch in Expo Go. Root cause was **cross-package version skew**, not a single bad pin: declaring `expo-file-system` pulled it to `19.0.23` while `expo` itself stayed at `54.0.34`, and `expo-font`/`expo-router` were also a patch behind. Mixing native modules from different SDK 54 patch sets crashes at startup. (An interim attempt to pin `expo-file-system` down to `19.0.22` did not help and only deepened the skew.)
+
+Fix: ran `expo install --fix` in `artifacts/field-app` to align the **entire** expo package set to one consistent SDK 54 patch (`expo` `54.0.35`, `expo-file-system` `19.0.23`, `expo-image-manipulator` `14.0.8`, `expo-font` `14.0.12`, `expo-router` `6.0.24`), then killed the stale Metro process, cleared its caches, and restarted so the dev server rebundles against the corrected tree. `expo-doctor`'s "packages should be updated" warning is now gone.
 
 ---
 
