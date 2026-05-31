@@ -174,19 +174,32 @@ export async function flushQueue(): Promise<{ flushed: number; errors: number }>
 
 async function uploadPhoto(localUri: string): Promise<string | null> {
   try {
-    const { File } = await import("expo-file-system/next" as any);
-    const { fetch: expoFetch } = await import("expo/fetch" as any);
+    const FileSystem = await import("expo-file-system" as any);
     const fileName = localUri.split("/").pop() ?? "photo.jpg";
-    const file = new File([localUri], fileName, { type: "image/jpeg" });
-    const formData = new FormData();
-    formData.append("file", file as any);
-    const res = await expoFetch(`${BASE}/api/storage/upload`, {
+
+    // 1. Get file size so the server can issue a correctly-sized presigned URL
+    const info = await FileSystem.getInfoAsync(localUri, { size: true });
+    if (!info?.exists) return null;
+    const fileSize = typeof info.size === "number" ? info.size : 0;
+
+    // 2. Request a presigned upload URL from our API
+    const urlRes = await fetch(`${BASE}/api/storage/uploads/request-url`, {
       method: "POST",
-      body: formData,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: fileName, size: fileSize, contentType: "image/jpeg" }),
     });
-    if (!res.ok) return null;
-    const json = await res.json();
-    return json.objectPath ?? null;
+    if (!urlRes.ok) return null;
+    const { uploadURL, objectPath } = await urlRes.json() as { uploadURL: string; objectPath: string };
+
+    // 3. PUT the actual file bytes directly to the presigned URL
+    const result = await FileSystem.uploadAsync(uploadURL, localUri, {
+      httpMethod: "PUT",
+      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+      headers: { "Content-Type": "image/jpeg" },
+    });
+    if (result.status < 200 || result.status >= 300) return null;
+
+    return objectPath;
   } catch {
     return null;
   }

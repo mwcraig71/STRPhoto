@@ -8,6 +8,20 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-31 (patch 31)
+
+### Fixed — Expo field app: photo uploads
+
+**Root cause:** `uploadPhoto` in `lib/sync.ts` called `POST /api/storage/upload` (endpoint does not exist) and constructed `new File([localUri], ...)` which embeds the path string as file content instead of the actual image bytes.
+
+**Fix:** Rewrote `uploadPhoto` to use the correct two-step presigned-URL flow:
+1. `POST /api/storage/uploads/request-url` with `{ name, size, contentType }` — uses `expo-file-system` `getInfoAsync` for the real file size.
+2. PUT the actual file bytes to the returned `uploadURL` using `expo-file-system` `uploadAsync` with `BINARY_CONTENT` upload type.
+
+The 5 stuck `upload_photo` sync ops will retry automatically on the next sync.
+
+---
+
 ## 2026-05-31 (patch 30)
 
 ### Fixed — Expo field app: entry sync, icons, and full entry management
