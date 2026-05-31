@@ -219,6 +219,9 @@ export default function Settings() {
   const [fuaLabelEditing, setFuaLabelEditing] = useState(false);
   const [fuaLabelDraft, setFuaLabelDraft] = useState("");
 
+  // Max photo size (KB) editing state — agency compression target for the field app
+  const [maxPhotoSizeDraft, setMaxPhotoSizeDraft] = useState("");
+
   // Rename state
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -288,6 +291,12 @@ export default function Settings() {
   const fuaLabel = selectedTemplate?.fuaLabel ?? "FUA?";
   const hiddenColumns: ColumnVisibility = (selectedTemplate?.hiddenColumns as ColumnVisibility) ?? {};
 
+  useEffect(() => {
+    setMaxPhotoSizeDraft(
+      selectedTemplate?.maxPhotoSizeKb != null ? String(selectedTemplate.maxPhotoSizeKb) : ""
+    );
+  }, [selectedId, selectedTemplate?.maxPhotoSizeKb]);
+
   const commitFuaLabel = () => {
     if (!selectedId) return;
     const label = fuaLabelDraft.trim() || "FUA?";
@@ -302,6 +311,18 @@ export default function Settings() {
     const current = (selectedTemplate.hiddenColumns as ColumnVisibility) ?? {};
     updateTemplateMut.mutate(
       { id: selectedId, data: { hiddenColumns: { ...current, [col]: !current[col] } } },
+      { onSuccess: () => invalidate() }
+    );
+  };
+
+  const commitMaxPhotoSize = () => {
+    if (!selectedId) return;
+    const trimmed = maxPhotoSizeDraft.trim();
+    const parsed = trimmed === "" ? null : Math.round(Number(trimmed));
+    const value = parsed != null && Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    if (value === (selectedTemplate?.maxPhotoSizeKb ?? null)) return;
+    updateTemplateMut.mutate(
+      { id: selectedId, data: { maxPhotoSizeKb: value } },
       { onSuccess: () => invalidate() }
     );
   };
@@ -826,6 +847,33 @@ export default function Settings() {
                   </label>
                 </>
               )}
+            </div>
+
+            {/* Agency photo size target (field app compression) */}
+            <div className="flex items-center gap-3 px-4 py-2 border-b bg-muted/10 flex-wrap">
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider shrink-0">
+                Max photo size
+              </span>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min={1}
+                  step={50}
+                  inputMode="numeric"
+                  value={maxPhotoSizeDraft}
+                  placeholder="No limit"
+                  onChange={(e) => setMaxPhotoSizeDraft(e.target.value)}
+                  onBlur={commitMaxPhotoSize}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                  }}
+                  className="w-28 h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus:border-primary"
+                />
+                <span className="text-sm text-muted-foreground">KB</span>
+              </div>
+              <span className="text-xs text-muted-foreground">
+                Field crews can shrink photos to this size at sync time. Leave blank for full quality.
+              </span>
             </div>
 
             <div className="overflow-x-auto">

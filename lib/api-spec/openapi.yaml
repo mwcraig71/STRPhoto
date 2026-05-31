@@ -846,6 +846,9 @@ components:
         version:
           type: integer
           description: Incremented each time the template or its entries are saved
+        maxPhotoSizeKb:
+          type: ["integer", "null"]
+          description: Agency-required max photo size in KB; used as the field app compression target
         entries:
           type: array
           items:
@@ -870,4 +873,7 @@ components:
           type: string
         hiddenColumns:
           $ref: "#/components/schemas/ColumnVisibility"
+        maxPhotoSizeKb:
+          type: ["integer", "null"]
+          description: Agency-required max photo size in KB; used as the field app compression target
 

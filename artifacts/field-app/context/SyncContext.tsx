@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import NetInfo from "@react-native-community/netinfo";
-import { pullLogs, flushQueue } from "@/lib/sync";
+import { pullLogs, flushQueue, type SyncOptions } from "@/lib/sync";
 import { getPendingCount } from "@/lib/syncQueue";
 import { useDb } from "@/context/DbContext";
 
@@ -10,7 +10,9 @@ interface SyncContextValue {
   pendingCount: number;
   lastSyncAt: Date | null;
   lastError: string | null;
-  triggerSync: () => void;
+  /** Manual sync only — nothing leaves the device until this is called. */
+  triggerSync: (opts?: SyncOptions) => void;
+  refreshPending: () => void;
 }
 
 const SyncContext = createContext<SyncContextValue>({
@@ -20,6 +22,7 @@ const SyncContext = createContext<SyncContextValue>({
   lastSyncAt: null,
   lastError: null,
   triggerSync: () => {},
+  refreshPending: () => {},
 });
 
 export function SyncProvider({ children }: { children: React.ReactNode }) {
@@ -36,51 +39,61 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     setPendingCount(getPendingCount());
   }, [ready]);
 
-  const doSync = useCallback(async () => {
-    if (!ready) return;
-    if (syncingRef.current) return;
-    syncingRef.current = true;
-    setIsSyncing(true);
-    setLastError(null);
-    try {
-      await pullLogs();
-      await flushQueue();
-      setLastSyncAt(new Date());
-    } catch (err) {
-      setLastError(String(err));
-    } finally {
-      syncingRef.current = false;
-      setIsSyncing(false);
-      refreshPending();
-    }
-  }, [ready, refreshPending]);
+  const doSync = useCallback(
+    async (opts?: SyncOptions) => {
+      if (!ready) return;
+      if (syncingRef.current) return;
+      syncingRef.current = true;
+      setIsSyncing(true);
+      setLastError(null);
+      try {
+        await pullLogs();
+        const res = await flushQueue(opts);
+        setLastSyncAt(new Date());
+        if (res.errors > 0) {
+          setLastError(`${res.errors} item${res.errors === 1 ? "" : "s"} failed to sync — tap Sync to retry.`);
+        }
+      } catch (err) {
+        setLastError(String(err));
+      } finally {
+        syncingRef.current = false;
+        setIsSyncing(false);
+        refreshPending();
+      }
+    },
+    [ready, refreshPending]
+  );
 
-  const triggerSync = useCallback(() => {
-    if (isOnline) doSync();
-  }, [isOnline, doSync]);
+  // Manual sync only. We never auto-sync — field crews often have no service
+  // and want to control exactly when (and how much) data is uploaded.
+  const triggerSync = useCallback(
+    (opts?: SyncOptions) => {
+      if (isOnline) doSync(opts);
+    },
+    [isOnline, doSync]
+  );
 
+  // Track connectivity for display only; do NOT trigger sync on reconnect.
   useEffect(() => {
     const unsub = NetInfo.addEventListener((state) => {
       const online = !!(state.isConnected && state.isInternetReachable !== false);
       setIsOnline(online);
-      if (online) doSync();
     });
     return () => unsub();
-  }, [doSync]);
+  }, []);
 
+  // Keep the pending badge fresh, but never sync on a timer.
   useEffect(() => {
     if (!ready) return;
     refreshPending();
-    doSync();
-    const interval = setInterval(() => {
-      refreshPending();
-      if (isOnline) doSync();
-    }, 30_000);
+    const interval = setInterval(refreshPending, 5_000);
     return () => clearInterval(interval);
-  }, [ready]);
+  }, [ready, refreshPending]);
 
   return (
-    <SyncContext.Provider value={{ isOnline, isSyncing, pendingCount, lastSyncAt, lastError, triggerSync }}>
+    <SyncContext.Provider
+      value={{ isOnline, isSyncing, pendingCount, lastSyncAt, lastError, triggerSync, refreshPending }}
+    >
       {children}
     </SyncContext.Provider>
   );

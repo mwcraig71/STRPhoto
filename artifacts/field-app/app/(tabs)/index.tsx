@@ -26,7 +26,7 @@ export default function LogsScreen() {
   const insets = useSafeAreaInsets();
   const { ready } = useDb();
   const { logs, addLog, refresh } = useLogs();
-  const { isSyncing, triggerSync } = useSyncContext();
+  const { isSyncing } = useSyncContext();
   const [showNew, setShowNew] = useState(false);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -66,7 +66,7 @@ export default function LogsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isSyncing}
-            onRefresh={() => { triggerSync(); refresh(); }}
+            onRefresh={() => { refresh(); }}
             tintColor={colors.primary}
           />
         }

@@ -1,12 +1,14 @@
 import { Feather } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import React from "react";
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSyncContext } from "@/context/SyncContext";
 import { useColors } from "@/hooks/useColors";
 
 export function SyncBanner() {
-  const { isOnline, isSyncing, pendingCount, triggerSync } = useSyncContext();
+  const { isOnline, isSyncing, pendingCount } = useSyncContext();
   const colors = useColors();
+  const router = useRouter();
 
   if (isOnline && !isSyncing && pendingCount === 0) return null;
 
@@ -31,7 +33,7 @@ export function SyncBanner() {
           : `${pendingCount} pending — tap to sync`}
       </Text>
       {isOnline && !isSyncing && pendingCount > 0 && (
-        <TouchableOpacity onPress={triggerSync}>
+        <TouchableOpacity onPress={() => router.push("/sync")}>
           <Feather name="refresh-cw" size={14} color="#fff" />
         </TouchableOpacity>
       )}

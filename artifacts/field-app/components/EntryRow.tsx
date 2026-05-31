@@ -2,7 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import React, { useState } from "react";
-import { Alert, Image, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Image, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useColors } from "@/hooks/useColors";
 import { LocalEntry } from "@/lib/logsDb";
 import { getDb } from "@/lib/db";
@@ -18,6 +18,7 @@ interface Props {
 export function EntryRow({ entry, onRefresh, onEdit }: Props) {
   const colors = useColors();
   const [picking, setPicking] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const hasPhoto = !!(entry.local_photo || entry.photo_url);
   const photoSrc = entry.local_photo
@@ -117,13 +118,16 @@ export function EntryRow({ entry, onRefresh, onEdit }: Props) {
 
       <View style={styles.right}>
         {photoSrc ? (
-          <TouchableOpacity onPress={pickPhoto} activeOpacity={0.8}>
+          <TouchableOpacity onPress={() => setPreviewOpen(true)} activeOpacity={0.8}>
             <Image source={photoSrc} style={[styles.thumb, { borderColor: colors.border }]} />
             {!entry.photo_url && entry.local_photo && (
               <View style={styles.pendingBadge}>
                 <Feather name="upload" size={10} color="#fff" />
               </View>
             )}
+            <View style={[styles.zoomBadge, { borderColor: colors.border }]}>
+              <Feather name="maximize-2" size={9} color="#fff" />
+            </View>
           </TouchableOpacity>
         ) : (
           <View style={styles.actions}>
@@ -146,6 +150,44 @@ export function EntryRow({ entry, onRefresh, onEdit }: Props) {
           </View>
         )}
       </View>
+
+      {photoSrc && (
+        <Modal
+          visible={previewOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setPreviewOpen(false)}
+        >
+          <View style={styles.previewBackdrop}>
+            <TouchableOpacity
+              style={styles.previewClose}
+              onPress={() => setPreviewOpen(false)}
+            >
+              <Feather name="x" size={26} color="#fff" />
+            </TouchableOpacity>
+
+            <Image source={photoSrc} style={styles.previewImage} resizeMode="contain" />
+
+            {(entry.category || entry.dso != null) && (
+              <Text style={styles.previewCaption} numberOfLines={2}>
+                {entry.dso != null ? `#${entry.dso} · ` : ""}
+                {entry.category ?? ""}
+              </Text>
+            )}
+
+            <TouchableOpacity
+              style={styles.previewReplace}
+              onPress={() => {
+                setPreviewOpen(false);
+                pickPhoto();
+              }}
+            >
+              <Feather name="refresh-cw" size={16} color="#fff" />
+              <Text style={styles.previewReplaceText}>Replace photo</Text>
+            </TouchableOpacity>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }
@@ -190,6 +232,56 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.55)",
     borderRadius: 4,
     padding: 2,
+  },
+  zoomBadge: {
+    position: "absolute",
+    top: 2,
+    right: 2,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    borderRadius: 4,
+    borderWidth: 0.5,
+    padding: 2,
+  },
+  previewBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.92)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+  },
+  previewClose: {
+    position: "absolute",
+    top: 48,
+    right: 20,
+    zIndex: 2,
+    padding: 6,
+  },
+  previewImage: {
+    width: "100%",
+    height: "70%",
+  },
+  previewCaption: {
+    color: "#fff",
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    textAlign: "center",
+    marginTop: 16,
+    paddingHorizontal: 24,
+  },
+  previewReplace: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 20,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 10,
+    backgroundColor: "rgba(255,255,255,0.15)",
+  },
+  previewReplaceText: {
+    color: "#fff",
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
   },
   actions: { flexDirection: "row", gap: 6 },
   iconBtn: {

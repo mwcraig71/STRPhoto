@@ -330,6 +330,11 @@ export interface Template {
   sortOrder: number;
   /** Incremented each time the template or its entries are saved */
   version: number;
+  /**
+   * Agency-required max photo size in KB; used as the field app compression target
+   * @nullable
+   */
+  maxPhotoSizeKb?: number | null;
   entries: TemplateEntry[];
 }
 
@@ -343,4 +348,9 @@ export interface TemplateUpdate {
   name?: string;
   fuaLabel?: string;
   hiddenColumns?: ColumnVisibility;
+  /**
+   * Agency-required max photo size in KB; used as the field app compression target
+   * @nullable
+   */
+  maxPhotoSizeKb?: number | null;
 }

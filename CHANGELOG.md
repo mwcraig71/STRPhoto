@@ -8,6 +8,27 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-31 (patch 32)
+
+### Added — Manual photo sync with size control (Expo field app)
+
+**Manual-only sync.** Removed all auto-sync from `context/SyncContext.tsx` — no sync on reconnect, on mount, or on a timer. Nothing leaves the device until the user taps **Sync Now**. Connectivity is still tracked for display, and the pending-count badge still refreshes on a timer.
+
+**Pre-sync size confirmation.** The Sync tab (`app/(tabs)/sync.tsx`) now computes the total size of all queued photos (`getPendingPhotoStats` in `lib/sync.ts`) and, when photos are pending, shows a confirmation modal with the total data size, a Wi-Fi suggestion, and two choices: **Reduce to agency size & sync** or **Sync at full quality**. The pending-badge banner (`components/SyncBanner.tsx`) now routes to the Sync tab instead of triggering a raw sync, so the confirmation always runs.
+
+**Per-template photo size target.** Added `maxPhotoSizeKb` to the template:
+- DB column `max_photo_size_kb` on `photo_log_templates` (`lib/db/src/schema/templates.ts`).
+- Added to `Template` + `TemplateUpdate` in the OpenAPI spec and accepted by `PUT /api/templates/:id`.
+- New **Max photo size (KB)** input in the web Settings template editor (`artifacts/photo-log/src/pages/settings.tsx`). Blank = full quality.
+
+**Compression at sync time.** When the user chooses "reduce", `lib/sync.ts` fetches `/api/templates`, maps each log's `state` (template id, normalized so `TX-NSTM`/`TX - NSTM` match) to its `maxPhotoSizeKb`, and compresses each photo toward that target (stepping JPEG quality and dimensions, never upscaling) via `expo-image-manipulator` before upload. Falls back to a 1500 KB default when no template target is found.
+
+### Fixed — Undeclared Expo dependency
+
+`expo-file-system` was used by `lib/sync.ts` but not declared in `artifacts/field-app/package.json` (only present transitively), which can break Metro resolution under pnpm's isolated `node_modules`. Declared `expo-file-system` and added `expo-image-manipulator` as proper dependencies.
+
+---
+
 ## 2026-05-31 (patch 31)
 
 ### Fixed — Expo field app: photo uploads

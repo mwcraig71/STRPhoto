@@ -6,6 +6,21 @@ import { localId, now } from "./localId";
 
 const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 
+export interface SyncOptions {
+  /** When true, photos are compressed to the per-template size target before upload. */
+  reduceSize?: boolean;
+}
+
+export interface PendingPhotoStats {
+  count: number;
+  totalBytes: number;
+}
+
+/** Normalize a template id so "TX - NSTM" and "TX-NSTM" match. */
+function normalizeTemplateId(id: string | null | undefined): string {
+  return (id ?? "").toUpperCase().replace(/[\s-]+/g, "");
+}
+
 async function apiFetch(path: string, opts?: RequestInit) {
   const res = await fetch(`${BASE}${path}`, {
     ...opts,
@@ -57,12 +72,45 @@ export async function pullLogs(): Promise<void> {
   }
 }
 
-export async function flushQueue(): Promise<{ flushed: number; errors: number }> {
+/** Build a map of normalized template id -> agency max photo size (KB). */
+async function fetchTemplateMaxKbMap(): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  try {
+    const templates = await apiFetch("/api/templates");
+    for (const tpl of templates as any[]) {
+      const kb = tpl?.maxPhotoSizeKb;
+      if (typeof kb === "number" && kb > 0) {
+        map.set(normalizeTemplateId(tpl.id), kb);
+      }
+    }
+  } catch {
+    // Best-effort: a missing map entry means "no agency target" → full quality.
+  }
+  return map;
+}
+
+/**
+ * Resolve the compression target (KB) for a photo entry's owning log.
+ * Returns undefined when the template has no configured size (blank = full quality).
+ */
+function targetKbForEntry(entryLocalId: string, maxKbMap: Map<string, number>): number | undefined {
+  const db = getDb();
+  const row = db.getFirstSync<{ state: string | null }>(
+    `SELECT l.state as state FROM photo_entries e JOIN photo_logs l ON e.log_id = l.id WHERE e.id = ?`,
+    [entryLocalId]
+  );
+  const kb = maxKbMap.get(normalizeTemplateId(row?.state));
+  return kb && kb > 0 ? kb : undefined;
+}
+
+export async function flushQueue(opts?: SyncOptions): Promise<{ flushed: number; errors: number }> {
   if (Platform.OS === "web") return { flushed: 0, errors: 0 };
   const db = getDb();
   const ops = getPendingOps();
   let flushed = 0;
   let errors = 0;
+
+  const maxKbMap = opts?.reduceSize ? await fetchTemplateMaxKbMap() : new Map<string, number>();
 
   for (const op of ops) {
     try {
@@ -135,32 +183,37 @@ export async function flushQueue(): Promise<{ flushed: number; errors: number }>
         flushed++;
       } else if (op.op_type === "upload_photo") {
         const { entryLocalId, localUri } = op.payload as any;
-        const uploadRes = await uploadPhoto(localUri);
-        if (uploadRes) {
-          db.runSync(
-            `UPDATE photo_entries SET photo_url=?, local_photo=NULL, dirty=1, updated_at=? WHERE id=?`,
-            [uploadRes, now(), entryLocalId]
-          );
-          const entry = db.getFirstSync<any>(
-            `SELECT * FROM photo_entries WHERE id=?`,
-            [entryLocalId]
-          );
-          if (entry?.server_id && entry?.log_id) {
-            const log = getLog(entry.log_id);
-            if (log?.server_id) {
-              await apiFetch(`/api/photo-logs/${log.server_id}/entries/${entry.server_id}`, {
-                method: "PATCH",
-                body: JSON.stringify({ photoUrl: uploadRes }),
-              });
-              db.runSync(
-                `UPDATE photo_entries SET dirty=0, synced=1 WHERE id=?`,
-                [entryLocalId]
-              );
-            }
-          }
-          dequeue(op.id);
-          flushed++;
+        const targetKb = opts?.reduceSize ? targetKbForEntry(entryLocalId, maxKbMap) : undefined;
+        const uploadRes = await uploadPhoto(localUri, targetKb);
+        if (!uploadRes) {
+          // Upload failed (network, presign, or PUT) — keep the op queued and surface it.
+          markAttempt(op.id, "photo upload failed");
+          errors++;
+          continue;
         }
+        db.runSync(
+          `UPDATE photo_entries SET photo_url=?, local_photo=NULL, dirty=1, updated_at=? WHERE id=?`,
+          [uploadRes, now(), entryLocalId]
+        );
+        const entry = db.getFirstSync<any>(
+          `SELECT * FROM photo_entries WHERE id=?`,
+          [entryLocalId]
+        );
+        if (entry?.server_id && entry?.log_id) {
+          const log = getLog(entry.log_id);
+          if (log?.server_id) {
+            await apiFetch(`/api/photo-logs/${log.server_id}/entries/${entry.server_id}`, {
+              method: "PATCH",
+              body: JSON.stringify({ photoUrl: uploadRes }),
+            });
+            db.runSync(
+              `UPDATE photo_entries SET dirty=0, synced=1 WHERE id=?`,
+              [entryLocalId]
+            );
+          }
+        }
+        dequeue(op.id);
+        flushed++;
       } else {
         dequeue(op.id);
       }
@@ -172,13 +225,54 @@ export async function flushQueue(): Promise<{ flushed: number; errors: number }>
   return { flushed, errors };
 }
 
-async function uploadPhoto(localUri: string): Promise<string | null> {
+/**
+ * Compress an image down toward a target size in KB by stepping quality and
+ * dimensions. Returns a new local file URI (or the original on failure).
+ */
+async function compressToTarget(uri: string, targetKb: number): Promise<string> {
+  try {
+    const ImageManipulator = await import("expo-image-manipulator" as any);
+    const FileSystem = await import("expo-file-system" as any);
+    const targetBytes = targetKb * 1024;
+
+    // Probe original dimensions (no-op manipulation) so we never upscale.
+    const probe = await ImageManipulator.manipulateAsync(uri, [], {});
+    const origWidth = probe.width || 2400;
+    // Never request a width larger than the original.
+    const minDim = Math.min(640, origWidth);
+    let maxDim = Math.min(2400, origWidth);
+    let quality = 0.8;
+    let lastUri = uri;
+
+    for (let i = 0; i < 5; i++) {
+      const result = await ImageManipulator.manipulateAsync(
+        uri,
+        [{ resize: { width: maxDim } }],
+        { compress: quality, format: ImageManipulator.SaveFormat.JPEG }
+      );
+      lastUri = result.uri;
+      const info = await FileSystem.getInfoAsync(result.uri, { size: true });
+      const size = typeof info.size === "number" ? info.size : 0;
+      if (size > 0 && size <= targetBytes) return result.uri;
+      quality = Math.max(0.2, quality - 0.15);
+      maxDim = Math.max(minDim, Math.round(maxDim * 0.8));
+    }
+    return lastUri;
+  } catch {
+    return uri;
+  }
+}
+
+async function uploadPhoto(localUri: string, targetKb?: number): Promise<string | null> {
   try {
     const FileSystem = await import("expo-file-system" as any);
-    const fileName = localUri.split("/").pop() ?? "photo.jpg";
+
+    // Optionally shrink to the agency-required size before uploading.
+    const uploadUri = targetKb && targetKb > 0 ? await compressToTarget(localUri, targetKb) : localUri;
+    const fileName = uploadUri.split("/").pop() ?? "photo.jpg";
 
     // 1. Get file size so the server can issue a correctly-sized presigned URL
-    const info = await FileSystem.getInfoAsync(localUri, { size: true });
+    const info = await FileSystem.getInfoAsync(uploadUri, { size: true });
     if (!info?.exists) return null;
     const fileSize = typeof info.size === "number" ? info.size : 0;
 
@@ -192,7 +286,7 @@ async function uploadPhoto(localUri: string): Promise<string | null> {
     const { uploadURL, objectPath } = await urlRes.json() as { uploadURL: string; objectPath: string };
 
     // 3. PUT the actual file bytes directly to the presigned URL
-    const result = await FileSystem.uploadAsync(uploadURL, localUri, {
+    const result = await FileSystem.uploadAsync(uploadURL, uploadUri, {
       httpMethod: "PUT",
       uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
       headers: { "Content-Type": "image/jpeg" },
@@ -203,4 +297,26 @@ async function uploadPhoto(localUri: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Compute how many photos are queued for upload and their total on-disk size.
+ * Used to warn the user before a (potentially large) manual sync.
+ */
+export async function getPendingPhotoStats(): Promise<PendingPhotoStats> {
+  if (Platform.OS === "web") return { count: 0, totalBytes: 0 };
+  const FileSystem = await import("expo-file-system" as any);
+  const ops = getPendingOps().filter((op) => op.op_type === "upload_photo");
+  let totalBytes = 0;
+  for (const op of ops) {
+    const uri = (op.payload as any)?.localUri as string | undefined;
+    if (!uri) continue;
+    try {
+      const info = await FileSystem.getInfoAsync(uri, { size: true });
+      if (info?.exists && typeof info.size === "number") totalBytes += info.size;
+    } catch {
+      // ignore unreadable files
+    }
+  }
+  return { count: ops.length, totalBytes };
 }

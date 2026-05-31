@@ -130,10 +130,23 @@ Bridge inspectors currently manage photo logs using spreadsheets, paper forms, o
 **Description:** Core functionality must work without an internet connection for field use.
 
 **Requirements:**
-- TanStack Query cache persisted to localStorage
+- TanStack Query cache persisted to localStorage (web)
+- Expo field app stores all logs, entries, and photos in on-device SQLite
 - Log and entry data readable and editable offline
-- Mutations queued and replayed when connectivity is restored
+- Mutations queued and replayed when the user manually syncs
 - Photo uploads queued offline with status indicators
+
+### 3.8 Manual Sync (Expo field app)
+
+**Description:** The field app never uploads automatically — the inspector controls exactly when and how much data leaves the device.
+
+**Requirements:**
+- Nothing syncs on reconnect, on app launch, or on a timer; sync only runs when the user taps "Sync Now"
+- Before uploading queued photos, show a confirmation dialog with the total pending photo size and a Wi-Fi suggestion
+- The dialog offers two paths: upload at full quality, or reduce each photo to its agency-required size first
+- The per-photo size target is configured per template (Max photo size, in KB) in the web Settings template editor; blank means full quality
+- Reduction compresses each photo toward the target via JPEG quality/dimension stepping (never upscaling) at sync time
+- Loaded photos are reviewable from each log row: tap a row's thumbnail to open a full-screen preview, with an option to replace the photo
 
 ---
 

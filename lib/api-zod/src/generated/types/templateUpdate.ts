@@ -11,4 +11,9 @@ export interface TemplateUpdate {
   name?: string;
   fuaLabel?: string;
   hiddenColumns?: ColumnVisibility;
+  /**
+   * Agency-required max photo size in KB; used as the field app compression target
+   * @nullable
+   */
+  maxPhotoSizeKb?: number | null;
 }

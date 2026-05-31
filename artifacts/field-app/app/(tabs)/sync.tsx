@@ -1,8 +1,9 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -14,6 +15,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSyncContext } from "@/context/SyncContext";
 import { useColors } from "@/hooks/useColors";
 import { getPendingOps } from "@/lib/syncQueue";
+import { getPendingPhotoStats, type PendingPhotoStats } from "@/lib/sync";
+
+function formatBytes(bytes: number): string {
+  if (bytes <= 0) return "0 KB";
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1) return `${mb.toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
 
 export default function SyncScreen() {
   const colors = useColors();
@@ -23,9 +32,40 @@ export default function SyncScreen() {
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const ops = getPendingOps();
 
+  const [confirmVisible, setConfirmVisible] = useState(false);
+  const [stats, setStats] = useState<PendingPhotoStats | null>(null);
+  const [checking, setChecking] = useState(false);
+
   const statusColor = !isOnline ? colors.mutedForeground : pendingCount > 0 ? colors.warning : colors.success;
   const statusLabel = !isOnline ? "Offline" : pendingCount > 0 ? `${pendingCount} pending` : "Up to date";
   const statusIcon = !isOnline ? "wifi-off" : pendingCount > 0 ? "upload-cloud" : "check-circle";
+
+  const onSyncPress = async () => {
+    if (!isOnline || isSyncing) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setChecking(true);
+    try {
+      const s = await getPendingPhotoStats();
+      if (s.count > 0) {
+        // There are photos to upload — always confirm size first.
+        setStats(s);
+        setConfirmVisible(true);
+      } else {
+        // No photos queued; just push the metadata changes.
+        triggerSync();
+      }
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const runSync = (reduceSize: boolean) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setConfirmVisible(false);
+    triggerSync({ reduceSize });
+  };
+
+  const busy = isSyncing || checking;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -36,14 +76,14 @@ export default function SyncScreen() {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomPad + 80 }]}>
         <View style={[styles.statusCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <View style={styles.statusRow}>
-            {isSyncing ? (
+            {busy ? (
               <ActivityIndicator color={colors.primary} size="small" />
             ) : (
               <Feather name={statusIcon as any} size={28} color={statusColor} />
             )}
             <View style={styles.statusText}>
               <Text style={[styles.statusLabel, { color: colors.foreground }]}>
-                {isSyncing ? "Syncing…" : statusLabel}
+                {isSyncing ? "Syncing…" : checking ? "Checking…" : statusLabel}
               </Text>
               {lastSyncAt && (
                 <Text style={[styles.statusSub, { color: colors.mutedForeground }]}>
@@ -59,18 +99,15 @@ export default function SyncScreen() {
           </View>
 
           <TouchableOpacity
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              triggerSync();
-            }}
-            disabled={!isOnline || isSyncing}
+            onPress={onSyncPress}
+            disabled={!isOnline || busy}
             style={[
               styles.syncBtn,
-              { backgroundColor: isOnline && !isSyncing ? colors.primary : colors.muted },
+              { backgroundColor: isOnline && !busy ? colors.primary : colors.muted },
             ]}
           >
-            <Feather name="refresh-cw" size={16} color={isOnline && !isSyncing ? "#fff" : colors.mutedForeground} />
-            <Text style={[styles.syncBtnText, { color: isOnline && !isSyncing ? "#fff" : colors.mutedForeground }]}>
+            <Feather name="upload-cloud" size={16} color={isOnline && !busy ? "#fff" : colors.mutedForeground} />
+            <Text style={[styles.syncBtnText, { color: isOnline && !busy ? "#fff" : colors.mutedForeground }]}>
               {isSyncing ? "Syncing…" : "Sync Now"}
             </Text>
           </TouchableOpacity>
@@ -109,12 +146,62 @@ export default function SyncScreen() {
         <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>How it works</Text>
           <Text style={[styles.howto, { color: colors.mutedForeground }]}>
-            All edits and photos are saved locally on this device first. When connected to the internet,
-            changes sync automatically to the server every 30 seconds, or tap "Sync Now" to push immediately.{"\n\n"}
-            You can work entirely offline — logs, entries, and photos will all queue up and sync when you're back online.
+            All edits and photos are saved locally on this device first and stay there until you choose to
+            sync — nothing is uploaded automatically.{"\n\n"}
+            Tap "Sync Now" when you're ready. Before uploading photos you'll see the total size and can
+            optionally shrink them to your agency's required size to save data on cellular.
           </Text>
         </View>
       </ScrollView>
+
+      <Modal
+        visible={confirmVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.modalHeader}>
+              <Feather name="upload-cloud" size={22} color={colors.primary} />
+              <Text style={[styles.modalTitle, { color: colors.foreground }]}>Ready to sync</Text>
+            </View>
+
+            <Text style={[styles.modalBody, { color: colors.foreground }]}>
+              {stats?.count ?? 0} photo{(stats?.count ?? 0) !== 1 ? "s" : ""} ready to upload —{" "}
+              <Text style={{ fontFamily: "Inter_700Bold" }}>{formatBytes(stats?.totalBytes ?? 0)}</Text> total
+              at full quality.
+            </Text>
+
+            <View style={[styles.wifiNote, { backgroundColor: colors.muted }]}>
+              <Feather name="wifi" size={15} color={colors.warning} />
+              <Text style={[styles.wifiText, { color: colors.mutedForeground }]}>
+                Connect to Wi-Fi before uploading at full quality to avoid using cellular data.
+              </Text>
+            </View>
+
+            <TouchableOpacity
+              onPress={() => runSync(true)}
+              style={[styles.modalBtn, { backgroundColor: colors.primary }]}
+            >
+              <Feather name="minimize-2" size={16} color="#fff" />
+              <Text style={[styles.modalBtnText, { color: "#fff" }]}>Reduce to agency size & sync</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => runSync(false)}
+              style={[styles.modalBtnOutline, { borderColor: colors.border }]}
+            >
+              <Feather name="maximize-2" size={16} color={colors.foreground} />
+              <Text style={[styles.modalBtnText, { color: colors.foreground }]}>Sync at full quality</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => setConfirmVisible(false)} style={styles.modalCancel}>
+              <Text style={[styles.modalCancelText, { color: colors.mutedForeground }]}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -160,4 +247,41 @@ const styles = StyleSheet.create({
   opType: { fontSize: 14, fontFamily: "Inter_500Medium", textTransform: "capitalize" },
   opAttempts: { fontSize: 12, fontFamily: "Inter_400Regular" },
   howto: { fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 22 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    padding: 24,
+  },
+  modalCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 20,
+    gap: 14,
+  },
+  modalHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
+  modalTitle: { fontSize: 19, fontFamily: "Inter_700Bold" },
+  modalBody: { fontSize: 15, fontFamily: "Inter_400Regular", lineHeight: 22 },
+  wifiNote: { flexDirection: "row", gap: 10, alignItems: "center", borderRadius: 10, padding: 12 },
+  wifiText: { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
+  modalBtn: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+    paddingVertical: 13,
+  },
+  modalBtnOutline: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingVertical: 13,
+  },
+  modalBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  modalCancel: { alignItems: "center", paddingVertical: 6 },
+  modalCancelText: { fontSize: 14, fontFamily: "Inter_500Medium" },
 });

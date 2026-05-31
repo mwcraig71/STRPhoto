@@ -225,6 +225,7 @@ const templateUpdateSchema = z.object({
     defFua: z.boolean().optional(),
     photoEnd: z.boolean().optional(),
   }).optional(),
+  maxPhotoSizeKb: z.number().int().positive().nullable().optional(),
 });
 
 const templateEntryInputSchema = z.object({
@@ -359,6 +360,7 @@ router.put("/templates/:id", async (req, res) => {
   if (parsed.data.name !== undefined) updates.name = parsed.data.name;
   if (parsed.data.fuaLabel !== undefined) updates.fuaLabel = parsed.data.fuaLabel;
   if (parsed.data.hiddenColumns !== undefined) updates.hiddenColumns = parsed.data.hiddenColumns;
+  if (parsed.data.maxPhotoSizeKb !== undefined) updates.maxPhotoSizeKb = parsed.data.maxPhotoSizeKb;
 
   await db
     .update(photoLogTemplatesTable)

@@ -415,6 +415,12 @@ export const ListTemplatesResponseItem = zod.object({
   version: zod
     .number()
     .describe("Incremented each time the template or its entries are saved"),
+  maxPhotoSizeKb: zod
+    .number()
+    .nullish()
+    .describe(
+      "Agency-required max photo size in KB; used as the field app compression target",
+    ),
   entries: zod.array(
     zod.object({
       id: zod.number(),
@@ -464,6 +470,12 @@ export const UpdateTemplateBody = zod.object({
       photoEnd: zod.boolean().optional(),
     })
     .optional(),
+  maxPhotoSizeKb: zod
+    .number()
+    .nullish()
+    .describe(
+      "Agency-required max photo size in KB; used as the field app compression target",
+    ),
 });
 
 export const UpdateTemplateResponse = zod.object({
@@ -485,6 +497,12 @@ export const UpdateTemplateResponse = zod.object({
   version: zod
     .number()
     .describe("Incremented each time the template or its entries are saved"),
+  maxPhotoSizeKb: zod
+    .number()
+    .nullish()
+    .describe(
+      "Agency-required max photo size in KB; used as the field app compression target",
+    ),
   entries: zod.array(
     zod.object({
       id: zod.number(),
@@ -550,6 +568,12 @@ export const ReplaceTemplateEntriesResponse = zod.object({
   version: zod
     .number()
     .describe("Incremented each time the template or its entries are saved"),
+  maxPhotoSizeKb: zod
+    .number()
+    .nullish()
+    .describe(
+      "Agency-required max photo size in KB; used as the field app compression target",
+    ),
   entries: zod.array(
     zod.object({
       id: zod.number(),
