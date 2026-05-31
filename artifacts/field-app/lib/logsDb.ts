@@ -61,6 +61,12 @@ export function getEntries(logId: string): LocalEntry[] {
   );
 }
 
+export function getEntry(id: string): LocalEntry | null {
+  if (Platform.OS === "web") return null;
+  const db = getDb();
+  return db.getFirstSync<LocalEntry>(`SELECT * FROM photo_entries WHERE id = ?`, [id]) ?? null;
+}
+
 export function seedEntriesFromTemplate(logLocalId: string, templateId: string): void {
   if (Platform.OS === "web") return;
   const entries = TEMPLATE_ENTRIES[templateId];
@@ -75,16 +81,7 @@ export function seedEntriesFromTemplate(logLocalId: string, templateId: string):
        VALUES (?,NULL,?,?,NULL,?,NULL,?,?,?,?,0,0,NULL,NULL,0,1,?,?)`,
       [entryId, logLocalId, e.sortOrder, e.entryType, e.category, e.location ?? null, e.looking ?? null, e.description, ts, ts]
     );
-    enqueue("create_entry", {
-      localEntryId: entryId,
-      localLogId: logLocalId,
-      sortOrder: e.sortOrder,
-      entryType: e.entryType,
-      category: e.category,
-      location: e.location ?? null,
-      looking: e.looking ?? null,
-      description: e.description,
-    });
+    enqueue("create_entry", { localEntryId: entryId, localLogId: logLocalId });
   }
 }
 
@@ -249,4 +246,92 @@ export function markEntryPhotoSynced(entryId: string, serverUrl: string): void {
     `UPDATE photo_entries SET photo_url=?, local_photo=NULL, dirty=0, synced=1, updated_at=? WHERE id=?`,
     [serverUrl, now(), entryId]
   );
+}
+
+export function createEntry(
+  logId: string,
+  entryType: "inventory" | "defect",
+  data?: { category?: string; description?: string; location?: string | null; looking?: string | null },
+): LocalEntry | null {
+  if (Platform.OS === "web") return null;
+  const db = getDb();
+  const ts = now();
+  const entryId = localId();
+  const row = db.getFirstSync<{ m: number | null }>(
+    `SELECT MAX(sort_order) AS m FROM photo_entries WHERE log_id = ?`,
+    [logId]
+  );
+  const sortOrder = (row?.m ?? 0) + 1;
+  db.runSync(
+    `INSERT INTO photo_entries
+      (id,server_id,log_id,sort_order,dso,entry_type,photo_number,category,location,looking,description,fua,is_required,photo_url,local_photo,synced,dirty,created_at,updated_at)
+     VALUES (?,NULL,?,?,NULL,?,NULL,?,?,?,?,0,0,NULL,NULL,0,1,?,?)`,
+    [entryId, logId, sortOrder, entryType, data?.category ?? "", data?.location ?? null, data?.looking ?? null, data?.description ?? "", ts, ts]
+  );
+  enqueue("create_entry", { localEntryId: entryId, localLogId: logId });
+  return getEntry(entryId);
+}
+
+export function duplicateEntry(entryId: string): LocalEntry | null {
+  const src = getEntry(entryId);
+  if (!src) return null;
+  return createEntry(src.log_id, src.entry_type as "inventory" | "defect", {
+    category: src.category ?? "",
+    description: src.description ?? "",
+    location: src.location,
+    looking: src.looking,
+  });
+}
+
+export function updateEntry(
+  entryId: string,
+  data: {
+    category?: string;
+    description?: string;
+    location?: string | null;
+    looking?: string | null;
+    dso?: number | null;
+    is_required?: boolean;
+  },
+): void {
+  if (Platform.OS === "web") return;
+  const db = getDb();
+  const e = getEntry(entryId);
+  if (!e) return;
+  const next = {
+    category: data.category !== undefined ? data.category : e.category ?? "",
+    description: data.description !== undefined ? data.description : e.description ?? "",
+    location: data.location !== undefined ? (data.location ?? "") : (e.location ?? ""),
+    looking: data.looking !== undefined ? (data.looking ?? "") : (e.looking ?? ""),
+    dso: data.dso !== undefined ? data.dso : e.dso,
+    is_required: data.is_required !== undefined ? (data.is_required ? 1 : 0) : (e.is_required ?? 0),
+  };
+  db.runSync(
+    `UPDATE photo_entries SET category=?,description=?,location=?,looking=?,dso=?,is_required=?,dirty=1,updated_at=? WHERE id=?`,
+    [next.category, next.description, next.location, next.looking, next.dso, next.is_required, now(), entryId]
+  );
+  if (e.server_id != null) {
+    const body: Record<string, unknown> = {
+      serverId: e.server_id,
+      category: next.category,
+      description: next.description,
+      location: next.location,
+      looking: next.looking,
+      isRequired: !!next.is_required,
+    };
+    if (next.dso != null) body.dso = next.dso;
+    enqueue("update_entry", body);
+  }
+}
+
+export function deleteEntry(entryId: string): void {
+  if (Platform.OS === "web") return;
+  const db = getDb();
+  const e = getEntry(entryId);
+  if (!e) return;
+  const log = getLog(e.log_id);
+  db.runSync(`DELETE FROM photo_entries WHERE id=?`, [entryId]);
+  if (e.server_id != null && log?.server_id != null) {
+    enqueue("delete_entry", { serverId: e.server_id, logServerId: log.server_id });
+  }
 }

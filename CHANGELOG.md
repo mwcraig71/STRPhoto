@@ -8,6 +8,22 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-05-31 (patch 30)
+
+### Fixed — Expo field app: entry sync, icons, and full entry management
+
+**Sync failures (`lib/sync.ts`, `lib/logsDb.ts`):** `POST /entries` was returning 400 because the mobile client sent `location: null` / `looking: null`, but the OpenAPI contract types those fields as required strings (not nullable). The `create_entry` sync op now stores only `{ localEntryId, localLogId }` and reads the live entry from the DB at flush time via a new `entryToInput` helper that omits any null `location` / `looking` / `dso` fields. This also makes sync resilient to edits made between entry creation and sync (no stale snapshot). `apiFetch` now returns `null` on `204 No Content` instead of throwing on an empty body.
+
+**Icons rendering as rectangles with an X (`app/_layout.tsx`):** The Feather glyph font was never loaded. Added `...Feather.font` to the `useFonts` call so icons render before first paint.
+
+**Missing photo-log functionality (`app/log/[id].tsx`, new `components/EntryEditSheet.tsx`, `components/EntryRow.tsx`, `lib/logsDb.ts`, `lib/syncQueue.ts`):**
+- **Add blank entries** — a floating "Add Entry" button creates a blank row in the active tab and opens the edit sheet to fill it in.
+- **Grouping by category** — the detail screen now uses a `SectionList` grouped by category with sticky headers, matching the desktop layout.
+- **Edit / duplicate / delete** — tapping a row opens an edit sheet (category, description, location, looking, required). The sheet includes Duplicate (copy an existing entry) and Delete actions.
+- New `logsDb` mutations: `getEntry`, `createEntry`, `duplicateEntry`, `updateEntry`, `deleteEntry`. Added a `delete_entry` sync op type with a handler that calls `DELETE /photo-logs/:logId/entries/:id`; deleting an unsynced entry cleans itself up because the pending `create_entry` op self-dequeues when its entry no longer exists.
+
+---
+
 ## 2026-05-29 (patch 29)
 
 ### Fixed — Expo field app: template selection now seeds entries immediately

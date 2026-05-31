@@ -4,9 +4,9 @@ import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
   Platform,
   RefreshControl,
+  SectionList,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -14,10 +14,12 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EntryRow } from "@/components/EntryRow";
+import { EntryEditSheet, EntryEditValues } from "@/components/EntryEditSheet";
 import { SyncBanner } from "@/components/SyncBanner";
 import { useSyncContext } from "@/context/SyncContext";
 import { useColors } from "@/hooks/useColors";
 import { useLog } from "@/hooks/useLogs";
+import { LocalEntry, createEntry, updateEntry, duplicateEntry, deleteEntry } from "@/lib/logsDb";
 
 type Tab = "inventory" | "defect";
 
@@ -28,6 +30,8 @@ export default function LogDetailScreen() {
   const { log, entries, refresh } = useLog(id);
   const { isSyncing } = useSyncContext();
   const [tab, setTab] = useState<Tab>("inventory");
+  const [editing, setEditing] = useState<LocalEntry | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const filtered = useMemo(
@@ -35,9 +39,63 @@ export default function LogDetailScreen() {
     [entries, tab]
   );
 
+  const sections = useMemo(() => {
+    const order: string[] = [];
+    const groups = new Map<string, LocalEntry[]>();
+    for (const e of filtered) {
+      const key = e.category?.trim() || "Uncategorized";
+      if (!groups.has(key)) {
+        groups.set(key, []);
+        order.push(key);
+      }
+      groups.get(key)!.push(e);
+    }
+    return order.map((title) => ({ title, data: groups.get(title)! }));
+  }, [filtered]);
+
   const onRefresh = useCallback(() => {
     refresh();
   }, [refresh]);
+
+  const openEditor = useCallback((entry: LocalEntry) => {
+    Haptics.selectionAsync();
+    setEditing(entry);
+    setSheetOpen(true);
+  }, []);
+
+  const handleAdd = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const created = createEntry(id, tab);
+    refresh();
+    if (created) {
+      setEditing(created);
+      setSheetOpen(true);
+    }
+  }, [id, tab, refresh]);
+
+  const handleSave = useCallback((values: EntryEditValues) => {
+    if (!editing) return;
+    updateEntry(editing.id, {
+      category: values.category,
+      description: values.description,
+      location: values.location,
+      looking: values.looking,
+      is_required: values.is_required,
+    });
+    refresh();
+  }, [editing, refresh]);
+
+  const handleDuplicate = useCallback(() => {
+    if (!editing) return;
+    duplicateEntry(editing.id);
+    refresh();
+  }, [editing, refresh]);
+
+  const handleDelete = useCallback(() => {
+    if (!editing) return;
+    deleteEntry(editing.id);
+    refresh();
+  }, [editing, refresh]);
 
   if (!log) {
     return (
@@ -120,15 +178,21 @@ export default function LogDetailScreen() {
         })}
       </View>
 
-      <FlatList
-        data={filtered}
+      <SectionList
+        sections={sections}
         keyExtractor={(e) => e.id}
-        renderItem={({ item }) => <EntryRow entry={item} onRefresh={onRefresh} />}
-        scrollEnabled={!!filtered.length}
+        renderItem={({ item }) => <EntryRow entry={item} onRefresh={onRefresh} onEdit={openEditor} />}
+        renderSectionHeader={({ section }) => (
+          <View style={[styles.sectionHeader, { backgroundColor: colors.background, borderColor: colors.border }]}>
+            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>{section.title}</Text>
+            <Text style={[styles.sectionCount, { color: colors.mutedForeground }]}>{section.data.length}</Text>
+          </View>
+        )}
+        stickySectionHeadersEnabled
         refreshControl={
           <RefreshControl refreshing={isSyncing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
-        contentContainerStyle={filtered.length === 0 ? styles.emptyContainer : { paddingBottom: 120 }}
+        contentContainerStyle={sections.length === 0 ? styles.emptyContainer : { paddingBottom: 140 }}
         ListEmptyComponent={
           <View style={styles.empty}>
             <Feather name="camera-off" size={40} color={colors.mutedForeground} />
@@ -136,12 +200,28 @@ export default function LogDetailScreen() {
               No {tab} entries
             </Text>
             <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-              {log.server_id
-                ? "This log has no entries yet. Add them from the web app."
-                : "This log hasn't synced yet. Connect to the internet to pull entries."}
+              Tap the + button below to add your first {tab} entry, or pull down to sync entries from the server.
             </Text>
           </View>
         }
+      />
+
+      <TouchableOpacity
+        style={[styles.fab, { backgroundColor: colors.primary, bottom: insets.bottom + 20 }]}
+        onPress={handleAdd}
+        activeOpacity={0.85}
+      >
+        <Feather name="plus" size={22} color={colors.primaryForeground} />
+        <Text style={[styles.fabText, { color: colors.primaryForeground }]}>Add Entry</Text>
+      </TouchableOpacity>
+
+      <EntryEditSheet
+        visible={sheetOpen}
+        entry={editing}
+        onClose={() => setSheetOpen(false)}
+        onSave={handleSave}
+        onDuplicate={handleDuplicate}
+        onDelete={handleDelete}
       />
     </View>
   );
@@ -185,6 +265,16 @@ const styles = StyleSheet.create({
     borderBottomColor: "transparent",
   },
   tabBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  sectionTitle: { fontSize: 13, fontFamily: "Inter_700Bold", textTransform: "uppercase", letterSpacing: 0.5 },
+  sectionCount: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   emptyContainer: { flex: 1 },
   empty: {
     alignItems: "center",
@@ -194,4 +284,20 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_700Bold", textAlign: "center" },
   emptyText: { fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 22 },
+  fab: {
+    position: "absolute",
+    right: 20,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderRadius: 28,
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 5,
+  },
+  fabText: { fontSize: 15, fontFamily: "Inter_700Bold" },
 });

@@ -1,0 +1,242 @@
+import { Feather } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
+import React, { useEffect, useState } from "react";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useColors } from "@/hooks/useColors";
+import { LocalEntry } from "@/lib/logsDb";
+
+export interface EntryEditValues {
+  category: string;
+  description: string;
+  location: string;
+  looking: string;
+  is_required: boolean;
+}
+
+interface Props {
+  visible: boolean;
+  entry: LocalEntry | null;
+  onClose: () => void;
+  onSave: (values: EntryEditValues) => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+}
+
+export function EntryEditSheet({ visible, entry, onClose, onSave, onDuplicate, onDelete }: Props) {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const [category, setCategory] = useState("");
+  const [description, setDescription] = useState("");
+  const [location, setLocation] = useState("");
+  const [looking, setLooking] = useState("");
+  const [required, setRequired] = useState(false);
+
+  useEffect(() => {
+    if (entry) {
+      setCategory(entry.category ?? "");
+      setDescription(entry.description ?? "");
+      setLocation(entry.location ?? "");
+      setLooking(entry.looking ?? "");
+      setRequired(!!entry.is_required);
+    }
+  }, [entry]);
+
+  const handleSave = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onSave({
+      category: category.trim(),
+      description: description.trim(),
+      location: location.trim(),
+      looking: looking.trim(),
+      is_required: required,
+    });
+    onClose();
+  };
+
+  const handleDelete = () => {
+    Alert.alert("Delete entry", "This entry will be removed. This cannot be undone.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          onDelete();
+          onClose();
+        },
+      },
+    ]);
+  };
+
+  const handleDuplicate = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    onDuplicate();
+    onClose();
+  };
+
+  const inputStyle = [styles.input, { borderColor: colors.border, backgroundColor: colors.card, color: colors.foreground }];
+  const labelStyle = [styles.label, { color: colors.mutedForeground }];
+  const isDefect = entry?.entry_type === "defect";
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={[styles.sheet, { backgroundColor: colors.background }]}
+      >
+        <View style={[styles.handle, { backgroundColor: colors.border }]} />
+
+        <View style={styles.topRow}>
+          <View style={styles.titleWrap}>
+            <View style={[styles.typeDot, { backgroundColor: isDefect ? "#f59e0b" : colors.primary }]} />
+            <Text style={[styles.sheetTitle, { color: colors.foreground }]}>
+              {isDefect ? "Defect Entry" : "Inventory Entry"}
+            </Text>
+          </View>
+          <TouchableOpacity onPress={onClose} hitSlop={12}>
+            <Feather name="x" size={22} color={colors.mutedForeground} />
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+          <Text style={labelStyle}>Category</Text>
+          <TextInput
+            style={inputStyle}
+            value={category}
+            onChangeText={setCategory}
+            placeholder="e.g. Deck and Joints"
+            placeholderTextColor={colors.mutedForeground}
+          />
+
+          <Text style={labelStyle}>Description</Text>
+          <TextInput
+            style={[inputStyle, styles.multiline]}
+            value={description}
+            onChangeText={setDescription}
+            placeholder="What the photo shows"
+            placeholderTextColor={colors.mutedForeground}
+            multiline
+          />
+
+          <Text style={labelStyle}>Location</Text>
+          <TextInput
+            style={inputStyle}
+            value={location}
+            onChangeText={setLocation}
+            placeholder="e.g. South Approach"
+            placeholderTextColor={colors.mutedForeground}
+          />
+
+          <Text style={labelStyle}>Looking / Direction</Text>
+          <TextInput
+            style={inputStyle}
+            value={looking}
+            onChangeText={setLooking}
+            placeholder="e.g. Looking North"
+            placeholderTextColor={colors.mutedForeground}
+          />
+
+          <TouchableOpacity
+            style={[styles.toggleRow, { borderColor: colors.border, backgroundColor: colors.card }]}
+            onPress={() => { Haptics.selectionAsync(); setRequired((r) => !r); }}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.toggleLabel, { color: colors.foreground }]}>Required photo</Text>
+            <View style={[styles.checkbox, { borderColor: required ? colors.primary : colors.border, backgroundColor: required ? colors.primary : "transparent" }]}>
+              {required && <Feather name="check" size={14} color={colors.primaryForeground} />}
+            </View>
+          </TouchableOpacity>
+
+          <View style={styles.secondaryActions}>
+            <TouchableOpacity style={[styles.secondaryBtn, { borderColor: colors.border }]} onPress={handleDuplicate}>
+              <Feather name="copy" size={16} color={colors.foreground} />
+              <Text style={[styles.secondaryBtnText, { color: colors.foreground }]}>Duplicate</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.secondaryBtn, { borderColor: colors.destructive }]} onPress={handleDelete}>
+              <Feather name="trash-2" size={16} color={colors.destructive} />
+              <Text style={[styles.secondaryBtnText, { color: colors.destructive }]}>Delete</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+
+        <View style={[styles.footer, { paddingBottom: insets.bottom + 12, borderTopColor: colors.border }]}>
+          <TouchableOpacity onPress={handleSave} style={[styles.saveBtn, { backgroundColor: colors.primary }]}>
+            <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>Save Entry</Text>
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: { flex: 1, paddingTop: 8 },
+  handle: { width: 36, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 12 },
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+  },
+  titleWrap: { flexDirection: "row", alignItems: "center", gap: 8 },
+  typeDot: { width: 10, height: 10, borderRadius: 5 },
+  sheetTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
+  form: { paddingHorizontal: 20, gap: 8, paddingBottom: 24 },
+  label: { fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginTop: 8 },
+  input: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    fontFamily: "Inter_400Regular",
+  },
+  multiline: { minHeight: 72, textAlignVertical: "top" },
+  toggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    marginTop: 16,
+  },
+  toggleLabel: { fontSize: 15, fontFamily: "Inter_500Medium" },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  secondaryActions: { flexDirection: "row", gap: 10, marginTop: 20 },
+  secondaryBtn: {
+    flex: 1,
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 12,
+  },
+  secondaryBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  footer: { paddingHorizontal: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  saveBtn: { borderRadius: 10, paddingVertical: 15, alignItems: "center" },
+  saveBtnText: { fontSize: 16, fontFamily: "Inter_700Bold" },
+});

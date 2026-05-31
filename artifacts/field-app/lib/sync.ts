@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import { getDb } from "./db";
 import { getPendingOps, dequeue, markAttempt } from "./syncQueue";
-import { upsertLogFromServer, upsertEntryFromServer, getLog } from "./logsDb";
+import { upsertLogFromServer, upsertEntryFromServer, getLog, getEntry } from "./logsDb";
 import { localId, now } from "./localId";
 
 const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
@@ -12,7 +12,33 @@ async function apiFetch(path: string, opts?: RequestInit) {
     headers: { "Content-Type": "application/json", ...(opts?.headers ?? {}) },
   });
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  if (res.status === 204) return null;
   return res.json();
+}
+
+function entryToInput(e: {
+  sort_order: number;
+  entry_type: string;
+  dso: number | null;
+  category: string | null;
+  location: string | null;
+  looking: string | null;
+  description: string | null;
+  fua: number | null;
+  is_required: number | null;
+}): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    sortOrder: e.sort_order,
+    entryType: e.entry_type,
+    category: e.category ?? "",
+    description: e.description ?? "",
+    fua: !!e.fua,
+    isRequired: !!e.is_required,
+  };
+  if (e.dso != null) body.dso = e.dso;
+  if (e.location != null) body.location = e.location;
+  if (e.looking != null) body.looking = e.looking;
+  return body;
 }
 
 export async function pullLogs(): Promise<void> {
@@ -62,17 +88,28 @@ export async function flushQueue(): Promise<{ flushed: number; errors: number }>
         dequeue(op.id);
         flushed++;
       } else if (op.op_type === "create_entry") {
-        const { localEntryId, localLogId, ...entryData } = op.payload as any;
+        const { localEntryId, localLogId } = op.payload as any;
         const log = getLog(localLogId);
         if (!log?.server_id) { continue; }
+        const entry = getEntry(localEntryId);
+        if (!entry) { dequeue(op.id); continue; }
+        if (entry.server_id != null) { dequeue(op.id); continue; }
         const created = await apiFetch(`/api/photo-logs/${log.server_id}/entries`, {
           method: "POST",
-          body: JSON.stringify(entryData),
+          body: JSON.stringify(entryToInput(entry)),
         });
         db.runSync(
           `UPDATE photo_entries SET server_id=?, synced=1, dirty=0 WHERE id=?`,
           [created.id, localEntryId]
         );
+        dequeue(op.id);
+        flushed++;
+      } else if (op.op_type === "delete_entry") {
+        const { serverId, logServerId } = op.payload as any;
+        if (!serverId || !logServerId) { dequeue(op.id); continue; }
+        await apiFetch(`/api/photo-logs/${logServerId}/entries/${serverId}`, {
+          method: "DELETE",
+        });
         dequeue(op.id);
         flushed++;
       } else if (op.op_type === "update_entry") {

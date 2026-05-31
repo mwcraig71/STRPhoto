@@ -7,6 +7,7 @@ export type OpType =
   | "update_log"
   | "create_entry"
   | "update_entry"
+  | "delete_entry"
   | "upload_photo";
 
 export interface SyncOp {

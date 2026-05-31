@@ -12,9 +12,10 @@ import { now } from "@/lib/localId";
 interface Props {
   entry: LocalEntry;
   onRefresh: () => void;
+  onEdit?: (entry: LocalEntry) => void;
 }
 
-export function EntryRow({ entry, onRefresh }: Props) {
+export function EntryRow({ entry, onRefresh, onEdit }: Props) {
   const colors = useColors();
   const [picking, setPicking] = useState(false);
 
@@ -83,7 +84,12 @@ export function EntryRow({ entry, onRefresh }: Props) {
 
   return (
     <View style={[styles.row, { borderColor: colors.border, backgroundColor: colors.card }]}>
-      <View style={styles.left}>
+      <TouchableOpacity
+        style={styles.left}
+        activeOpacity={onEdit ? 0.6 : 1}
+        onPress={onEdit ? () => onEdit(entry) : undefined}
+        disabled={!onEdit}
+      >
         <View style={[styles.dot, { backgroundColor: dotColor }]} />
         <View style={styles.info}>
           {entry.dso != null && (
@@ -98,12 +104,16 @@ export function EntryRow({ entry, onRefresh }: Props) {
             <Text style={[styles.desc, { color: colors.mutedForeground }]} numberOfLines={2}>
               {entry.description}
             </Text>
-          ) : null}
+          ) : (
+            <Text style={[styles.desc, { color: colors.mutedForeground, fontStyle: "italic" }]} numberOfLines={1}>
+              Tap to add details
+            </Text>
+          )}
           {!!entry.is_required && (
             <Text style={[styles.req, { color: colors.primary }]}>Required</Text>
           )}
         </View>
-      </View>
+      </TouchableOpacity>
 
       <View style={styles.right}>
         {photoSrc ? (
