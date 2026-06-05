@@ -28,7 +28,9 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { exportPhotoLogToPDF } from "@/lib/pdf-export";
 import { parsePdfPhotoLog, normalizeDesc, type ParsedPhotoRow } from "@/lib/pdf-import";
-import { GripVertical, Trash2, Copy, FileEdit, Download, Plus, Upload, Loader2, ChevronDown, ChevronRight, EyeOff, Monitor, Smartphone, ImageIcon, X, RotateCcw } from "lucide-react";
+import { exportPhotoLogToXlsx, parseXlsxPhotoLog } from "@/lib/photo-log-excel";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { GripVertical, Trash2, Copy, FileEdit, Download, Plus, Upload, Loader2, ChevronDown, ChevronRight, EyeOff, Monitor, Smartphone, ImageIcon, X, RotateCcw, FileSpreadsheet, FileText } from "lucide-react";
 import {
   DndContext,
   closestCenter,
@@ -1218,9 +1220,11 @@ export default function PhotoLogEditor() {
     });
   };
 
-  // PDF import state
+  // PDF / Excel import state
   const pdfInputRef = useRef<HTMLInputElement>(null);
+  const xlsxInputRef = useRef<HTMLInputElement>(null);
   const [pdfParsing, setPdfParsing] = useState(false);
+  const [xlsxParsing, setXlsxParsing] = useState(false);
   const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
   const [importRows, setImportRows] = useState<ImportRow[]>([]);
   const [pdfApplying, setPdfApplying] = useState(false);
@@ -1240,6 +1244,31 @@ export default function PhotoLogEditor() {
       alert("Failed to parse PDF. Make sure it is a valid TxDOT photo log PDF.");
     } finally {
       setPdfParsing(false);
+    }
+  };
+
+  const handleXlsxFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = "";
+    setXlsxParsing(true);
+    try {
+      const parsed = await parseXlsxPhotoLog(file);
+      const rows = buildImportRows(parsed, entries || []);
+      // For Excel, preserve the extra fields on the row so handleApplyImport can write them
+      const enriched = rows.map((r, i) => ({
+        ...r,
+        category: (parsed[i] as any)?.category,
+        dso: (parsed[i] as any)?.dso,
+        entryType: (parsed[i] as any)?.entryType ?? r.entryType,
+      }));
+      setImportRows(enriched);
+      setPdfDialogOpen(true);
+    } catch (err) {
+      console.error("XLSX parse error", err);
+      alert(err instanceof Error ? err.message : "Failed to parse Excel file.");
+    } finally {
+      setXlsxParsing(false);
     }
   };
 
@@ -1288,6 +1317,8 @@ export default function PhotoLogEditor() {
                 ...(row.location ? { location: row.location } : {}),
                 ...(row.looking ? { looking: row.looking } : {}),
                 ...(row.fpdFlag ? { isRequired: true } : {}),
+                ...((row as any).category ? { category: (row as any).category } : {}),
+                ...((row as any).dso != null ? { dso: (row as any).dso } : {}),
               },
             },
             { onSuccess: () => resolve(), onError: (err) => reject(err) }
@@ -1310,6 +1341,8 @@ export default function PhotoLogEditor() {
                 ...(row.looking ? { looking: row.looking } : {}),
                 ...(row.description ? { description: row.description } : {}),
                 isRequired: row.fpdFlag,
+                ...((row as any).category ? { category: (row as any).category } : {}),
+                ...((row as any).dso != null ? { dso: (row as any).dso } : {}),
               },
             },
             { onSuccess: () => resolve(), onError: (err) => reject(err) }
@@ -1480,20 +1513,45 @@ export default function PhotoLogEditor() {
               <FileEdit className="h-4 w-4" /> Rename Files
             </Button>
           </Link>
-          <Button
-            variant="outline"
-            size="sm"
-            className="hidden sm:inline-flex gap-2"
-            disabled={pdfParsing}
-            onClick={() => pdfInputRef.current?.click()}
-          >
-            {pdfParsing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-            Import PDF
-          </Button>
-          <Button variant="default" size="sm" className="gap-2" onClick={() => exportPhotoLogToPDF(log, entries || [], { hiddenColumns, fuaLabel, isNC })}>
-            <Download className="h-4 w-4" />
-            <span className="hidden sm:inline">Export PDF</span>
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="hidden sm:inline-flex gap-2" disabled={pdfParsing || xlsxParsing}>
+                {(pdfParsing || xlsxParsing) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                Import
+                <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => pdfInputRef.current?.click()}>
+                <FileText className="h-4 w-4 mr-2 opacity-70" />
+                Import PDF
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => xlsxInputRef.current?.click()}>
+                <FileSpreadsheet className="h-4 w-4 mr-2 opacity-70" />
+                Import Excel
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="default" size="sm" className="gap-2">
+                <Download className="h-4 w-4" />
+                <span className="hidden sm:inline">Export</span>
+                <ChevronDown className="h-3.5 w-3.5 opacity-80" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => exportPhotoLogToPDF(log, entries || [], { hiddenColumns, fuaLabel, isNC })}>
+                <FileText className="h-4 w-4 mr-2 opacity-70" />
+                Export PDF
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => exportPhotoLogToXlsx(log, entries || [])}>
+                <FileSpreadsheet className="h-4 w-4 mr-2 opacity-70" />
+                Export Excel
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </header>
       <input
@@ -1502,6 +1560,13 @@ export default function PhotoLogEditor() {
         accept=".pdf,application/pdf"
         className="hidden"
         onChange={handlePdfFileChange}
+      />
+      <input
+        ref={xlsxInputRef}
+        type="file"
+        accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+        className="hidden"
+        onChange={handleXlsxFileChange}
       />
 
       <main className="flex-1 p-3 sm:p-6 flex flex-col gap-4 max-w-[1400px] mx-auto w-full">

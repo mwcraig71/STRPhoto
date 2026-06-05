@@ -11,6 +11,10 @@ export interface ParsedPhotoRow {
   looking: string;
   description: string;
   fpdFlag: boolean;
+  /** Optional — populated by Excel import, not PDF import */
+  category?: string;
+  /** Optional — populated by Excel import, not PDF import */
+  dso?: number;
 }
 
 interface RawItem {
