@@ -297,52 +297,25 @@ function parseFilenameDate(fileName: string): Date | null {
 // ─────────────────────────────────────────────────────────────────────────────
 // Photo number → filename matching helpers
 // ─────────────────────────────────────────────────────────────────────────────
-function extractFilePhotoNums(fileName: string): number[] {
-  const base = fileName.replace(/\.[^.]+$/, "");
-  const all = base.match(/\d+/g);
-  if (!all || all.length === 0) return [];
-  // Photo numbers are typically the LAST numeric run in the filename.
-  // Camera models embed them in a larger sequence with no separator,
-  // e.g. "P5260048.JPG" → last run is "5260048" (not 48).
-  // photoEntryMatchesFile handles the modular comparison.
-  const last = parseInt(all[all.length - 1], 10);
-  return last > 0 ? [last] : [];
-}
-
-// Returns true when fileNum could represent entryNum.
-// Handles direct equality (IMG_0048 → 48) AND camera-encoded filenames where
-// the photo number is embedded at the end of a larger run
-// (P5260048 → 5260048; 5260048 % 100 === 48).
-function numMatches(fileNum: number, entryNum: number): boolean {
-  if (fileNum === entryNum) return true;
-  if (fileNum > entryNum && entryNum > 0) {
-    // magnitude = smallest power-of-10 that is > entryNum
-    const mag = Math.pow(10, Math.ceil(Math.log10(entryNum + 1)));
-    if (fileNum % mag === entryNum) return true;
-  }
-  return false;
+/** Returns the filename without its extension (e.g. "N-815.JPG" → "N-815"). */
+function filenameStem(fileName: string): string {
+  return fileName.replace(/\.[^.]+$/, "");
 }
 
 /** Extracts the leading alphabetic prefix from a filename (e.g. "CER0188.JPG" → "CER", "N-010.JPG" → "N"). */
 function extractFilePrefix(fileName: string): string {
-  const base = fileName.replace(/\.[^.]+$/, "");
+  const base = filenameStem(fileName);
   const m = base.match(/^([A-Za-z]+)/);
   return m ? m[1].toUpperCase() : "";
 }
 
-function photoEntryMatchesFile(entryPhotoNum: string, fileNums: number[]): boolean {
-  if (!entryPhotoNum.trim() || fileNums.length === 0) return false;
-  // Range: "48-49" or "48–49"
-  const range = entryPhotoNum.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);
-  if (range) {
-    const lo = parseInt(range[1], 10);
-    const hi = parseInt(range[2], 10);
-    return fileNums.some((n) => numMatches(n, lo) || numMatches(n, hi) || (n >= lo && n <= hi));
-  }
-  // Single number
-  const single = parseInt(entryPhotoNum.trim(), 10);
-  if (isNaN(single) || single <= 0) return false;
-  return fileNums.some((n) => numMatches(n, single));
+/**
+ * Returns true when the filename stem matches the entry's Photo # directly
+ * (case-insensitive). E.g. "N-815.JPG" stem "N-815" matches photoNumber "N-815".
+ */
+function photoEntryMatchesFileStem(entryPhotoNum: string, stem: string): boolean {
+  if (!entryPhotoNum.trim() || !stem) return false;
+  return entryPhotoNum.trim().toLowerCase() === stem.toLowerCase();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1293,7 +1266,7 @@ function DropZone({
               </button>
             </div>
             <p className="text-xs text-amber-700">
-              None of the dropped files matched a log entry by photo number. The matcher compares the <strong>last number</strong> in each filename to the Photo # column in the log entries below.
+              None of the dropped files matched a log entry by photo number. The matcher compares the <strong>filename (without extension)</strong> directly to the Photo # column in the log entries below.
             </p>
             <div className="grid grid-cols-2 gap-4 mt-1">
               <div>
@@ -2770,8 +2743,7 @@ export default function PhotosWorking() {
     objectPath: string,
   ) => {
     if (selectedLogIds.size === 0) return;
-    const fileNums = extractFilePhotoNums(fileName);
-    if (fileNums.length === 0) return;
+    const stem = filenameStem(fileName);
     const filePrefix = extractFilePrefix(fileName);
 
     for (const logId of selectedLogIds) {
@@ -2783,7 +2755,7 @@ export default function PhotosWorking() {
       const entries = queryClient.getQueryData<any[]>(getListPhotoEntriesQueryKey(logId));
       if (!entries) continue;
       const match = entries.find(
-        (e) => e.photoNumber && !e.photoUrl && photoEntryMatchesFile(e.photoNumber, fileNums)
+        (e) => e.photoNumber && !e.photoUrl && photoEntryMatchesFileStem(e.photoNumber, stem)
       );
       if (!match) continue;
 
@@ -2827,12 +2799,12 @@ export default function PhotosWorking() {
 
     let matchCount = 0;
     const newPhotos: StagedPhoto[] = files.map((file) => {
-      const fileNums = extractFilePhotoNums(file.name);
+      const stem = filenameStem(file.name);
       const filePrefix = extractFilePrefix(file.name);
       // Only match if: no log prefix set, OR the file's alphabetic prefix matches the log prefix.
       const match = entriesByLog.find((e) => {
         if (e.logPrefix && filePrefix && filePrefix !== e.logPrefix) return false;
-        return photoEntryMatchesFile(e.photoNumber, fileNums);
+        return photoEntryMatchesFileStem(e.photoNumber, stem);
       });
       if (match) matchCount++;
       return {
