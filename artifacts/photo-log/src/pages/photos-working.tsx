@@ -331,21 +331,36 @@ function photoEntryMatchesStem(
   prefix: string,
   pad: number
 ): boolean {
-  if (!entryPhotoNum.trim() || !stem) return false;
+  return findMatchingPhotoNumber(entryPhotoNum, photoEndNumber, stem, prefix, pad) !== null;
+}
+
+/**
+ * Returns the specific photo number (as a string) within the entry's range that matches
+ * the given filename stem, or null if no match. For single-number entries, returns
+ * entryPhotoNum itself if it matches.
+ */
+function findMatchingPhotoNumber(
+  entryPhotoNum: string,
+  photoEndNumber: string | null | undefined,
+  stem: string,
+  prefix: string,
+  pad: number
+): string | null {
+  if (!entryPhotoNum.trim() || !stem) return null;
   const stemLower = stem.toLowerCase();
   const start = parseInt(entryPhotoNum, 10);
   const end = photoEndNumber ? parseInt(photoEndNumber, 10) : NaN;
   if (!isNaN(start) && !isNaN(end) && end > start && end - start < 500) {
     for (let n = start; n <= end; n++) {
       const f = formatPhotoName(String(n), prefix, pad);
-      if (f && f.toLowerCase() === stemLower) return true;
+      if (f && f.toLowerCase() === stemLower) return String(n);
     }
-    return false;
+    return null;
   }
   const f = formatPhotoName(entryPhotoNum, prefix, pad);
-  if (f && f.toLowerCase() === stemLower) return true;
+  if (f && f.toLowerCase() === stemLower) return entryPhotoNum;
   // Fallback: also accept a direct raw match (e.g. photoNumber already has prefix)
-  return entryPhotoNum.trim().toLowerCase() === stemLower;
+  return entryPhotoNum.trim().toLowerCase() === stemLower ? entryPhotoNum : null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1395,8 +1410,8 @@ function DropZone({
                     {photo.fileName}
                   </span>
                   {photo.preMatchLabel && !photo.assigned && (
-                    <span className="text-[8px] font-mono text-emerald-600 text-center leading-tight" title={`Will assign to photo #${photo.preMatchLabel}`}>
-                      → {formatPhotoName(photo.preMatchLabel, logPrefix, logPad) ?? `#${photo.preMatchLabel}`}
+                    <span className="text-[8px] font-mono text-emerald-600 text-center leading-tight" title={`Will assign to: ${photo.preMatchLabel}`}>
+                      → {photo.preMatchLabel}
                     </span>
                   )}
                   <div className="flex items-center gap-0.5">
@@ -2899,22 +2914,75 @@ export default function PhotosWorking() {
       );
       if (!match) continue;
 
+      const matchedNum = findMatchingPhotoNumber(match.photoNumber, match.photoEndNumber, stem, logPrefix, logPad)
+        ?? match.photoNumber;
+
+      const rangeStart = parseInt(match.photoNumber, 10);
+      const rangeEnd = match.photoEndNumber ? parseInt(match.photoEndNumber, 10) : NaN;
+      const isRange = !isNaN(rangeStart) && !isNaN(rangeEnd) && rangeEnd > rangeStart;
+
+      // Update the matched entry — if it's a range, collapse it to just the matched number.
       await new Promise<void>((resolve) => {
         updateEntry.mutate(
-          { logId, id: match.id, data: { photoUrl: objectPath } },
+          {
+            logId,
+            id: match.id,
+            data: {
+              photoUrl: objectPath,
+              ...(isRange ? { photoNumber: matchedNum, photoEndNumber: null } : {}),
+            },
+          },
           {
             onSuccess: () => {
               queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
-              setStaged((prev) => prev.map((p) => (p.id === photoId ? { ...p, assigned: true } : p)));
               resolve();
             },
             onError: () => resolve(),
           }
         );
       });
+
+      // If it was a range, create a sibling entry for every other number in the range.
+      if (isRange) {
+        const matchedInt = parseInt(matchedNum, 10);
+        const siblings: number[] = [];
+        for (let n = rangeStart; n <= rangeEnd; n++) {
+          if (n !== matchedInt) siblings.push(n);
+        }
+        for (const n of siblings) {
+          await new Promise<void>((resolve) => {
+            createEntry.mutate(
+              {
+                logId,
+                data: {
+                  sortOrder: match.sortOrder ?? 0,
+                  dso: match.dso ?? 0,
+                  entryType: match.entryType ?? "inventory",
+                  photoNumber: String(n),
+                  ...(match.category ? { category: match.category } : {}),
+                  ...(match.description ? { description: match.description } : {}),
+                  ...(match.location ? { location: match.location } : {}),
+                  ...(match.looking ? { looking: match.looking } : {}),
+                  ...(match.fua != null ? { fua: match.fua } : {}),
+                  ...(match.isRequired != null ? { isRequired: match.isRequired } : {}),
+                },
+              },
+              {
+                onSuccess: () => {
+                  queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
+                  resolve();
+                },
+                onError: () => resolve(),
+              }
+            );
+          });
+        }
+      }
+
+      setStaged((prev) => prev.map((p) => (p.id === photoId ? { ...p, assigned: true } : p)));
       return; // stop after first successful assignment
     }
-  }, [selectedLogIds, queryClient, updateEntry, activeLogs]);
+  }, [selectedLogIds, queryClient, updateEntry, createEntry, activeLogs]);
 
   // ── Drop handler — creates local previews, immediately attempts pre-matching ──
   const handleFiles = useCallback((files: File[]) => {
@@ -2970,7 +3038,13 @@ export default function PhotosWorking() {
         hidden: false,
         quality: null,
         analyzingQuality: false,
-        preMatchLabel: match?.photoNumber ?? null,
+        preMatchLabel: match
+        ? (() => {
+            const stem = filenameStem(file.name);
+            const matchedNum = findMatchingPhotoNumber(match.photoNumber, match.photoEndNumber, stem, match.logPrefix, match.logPad);
+            return formatPhotoName(matchedNum ?? match.photoNumber, match.logPrefix, match.logPad) ?? matchedNum ?? match.photoNumber;
+          })()
+        : null,
         stamped: false,
         fileSize: file.size,
         width: null,
