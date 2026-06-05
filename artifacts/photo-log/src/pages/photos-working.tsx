@@ -1505,14 +1505,14 @@ function PhotoDetailModal({
         </DialogHeader>
 
         {/* Photo preview */}
-        <div className="relative rounded-lg overflow-hidden bg-muted/30 border flex items-center justify-center" style={{ minHeight: 180, maxHeight: 420 }}>
+        <div className="relative w-full rounded-lg overflow-hidden bg-muted/30 border flex items-center justify-center min-h-[180px] max-h-[420px]">
           {uploading ? (
             <div className="flex items-center gap-2 text-muted-foreground py-12">
               <Loader2 className="h-5 w-5 animate-spin" />
               <span className="text-sm">Uploading…</span>
             </div>
           ) : previewSrc ? (
-            <img src={previewSrc} alt={entry.description || "photo"} className="max-w-full max-h-[420px] w-full object-contain" />
+            <img src={previewSrc} alt={entry.description || "photo"} className="max-w-full max-h-[420px] object-contain" />
           ) : (
             <div className="flex flex-col items-center gap-2 text-muted-foreground py-12">
               <ImageIcon className="h-10 w-10 opacity-30" />
