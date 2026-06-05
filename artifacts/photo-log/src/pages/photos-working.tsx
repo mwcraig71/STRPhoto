@@ -20,7 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   Upload, ImageIcon, ExternalLink, Loader2,
   X, Check, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil, FileText, AlertCircle,
-  Wand2, AlertTriangle,
+  Wand2, AlertTriangle, ChevronDown,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
@@ -1028,6 +1028,7 @@ function DropZone({
   logPad?: number | null;
 }) {
   const [dragging, setDragging] = useState(false);
+  const [requirementsOpen, setRequirementsOpen] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
@@ -1108,48 +1109,35 @@ function DropZone({
           </div>
         )}
 
-        {/* 4-panel requirements bar: Drop Zone / Aspect Ratio / Max Size / Date & Time Stamp */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-
-          {/* Panel 1 — Drop Zone */}
-          <div className="rounded-lg border border-border bg-muted/5 flex flex-col gap-2 p-3">
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Photo Drop Zone</span>
+        {/* Photo Drop Zone — full width */}
+        <div
+          className={`rounded-lg border-2 border-dashed transition-colors cursor-pointer
+            ${dragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/10"}`}
+          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={handleDrop}
+          onClick={() => inputRef.current?.click()}
+        >
+          <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleInputChange} />
+          <div className="flex items-center justify-between px-4 py-3 gap-3">
+            <div className="flex items-center gap-2 text-muted-foreground select-none">
+              <Upload className="h-5 w-5 opacity-50 shrink-0" />
+              <span className="text-sm">{staged.length === 0 ? "Drop photos or click to browse" : "Drop more photos"}</span>
+            </div>
+            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
               {(() => {
                 const pendingCount = staged.filter((p) => p.file && !p.objectPath && !p.uploading && !p.error).length;
                 const uploadingCount = staged.filter((p) => p.uploading).length;
                 if (pendingCount === 0 && uploadingCount === 0) return null;
                 return (
-                  <Button size="sm" className="h-6 gap-1 text-[10px] px-2" onClick={onUploadAll} disabled={uploadingCount > 0}>
+                  <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={onUploadAll} disabled={uploadingCount > 0}>
                     {uploadingCount > 0
-                      ? <><Loader2 className="h-3 w-3 animate-spin" /> {uploadingCount}…</>
-                      : <><Upload className="h-3 w-3" /> {pendingCount}</>}
+                      ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> {uploadingCount} uploading…</>
+                      : <><Upload className="h-3.5 w-3.5" /> Upload {pendingCount}</>}
                   </Button>
                 );
               })()}
-            </div>
-            <div
-              className={`flex-1 flex items-center justify-center rounded border-2 border-dashed transition-colors cursor-pointer min-h-[60px]
-                ${dragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/20"}`}
-              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={handleDrop}
-              onClick={() => inputRef.current?.click()}
-            >
-              <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleInputChange} />
-              {staged.length === 0 ? (
-                <div className="flex flex-col items-center gap-1 py-4 text-muted-foreground select-none">
-                  <Upload className="h-5 w-5 opacity-50" />
-                  <span className="text-xs text-center">Drop photos or click to browse</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-1 py-2 text-xs text-muted-foreground select-none">
-                  <Upload className="h-3 w-3" /> <span>Drop more</span>
-                </div>
-              )}
-            </div>
-            {staged.length > 0 && (
-              <div className="flex items-center justify-between gap-1 mt-auto">
+              {staged.length > 0 && (
                 <button
                   className="text-xs font-medium text-primary hover:text-primary/70 transition-colors"
                   onClick={onImportBelow}
@@ -1157,129 +1145,158 @@ function DropZone({
                 >
                   import below
                 </button>
-                <div className="flex items-center gap-1">
-                  {readyToDownload.length > 0 && (
-                    <Button size="sm" variant="outline" className="h-6 gap-1 text-[10px] px-2" onClick={onDownloadAll} disabled={downloadingAll}>
-                      {downloadingAll
-                        ? <Loader2 className="h-3 w-3 animate-spin" />
-                        : <><Download className="h-3 w-3" /> {readyToDownload.length}</>}
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost" className="h-6 gap-1 text-[10px] px-2 text-muted-foreground hover:text-destructive" onClick={onClearSession}>
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
+              )}
+              {readyToDownload.length > 0 && (
+                <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onDownloadAll} disabled={downloadingAll}>
+                  {downloadingAll
+                    ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    : <><Download className="h-3.5 w-3.5" /> {readyToDownload.length}</>}
+                </Button>
+              )}
+              {staged.length > 0 && (
+                <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" onClick={onClearSession}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Photo Requirements — collapsible */}
+        <div className="rounded-lg border border-border bg-muted/5">
+          <button
+            className="w-full flex items-center justify-between px-3 py-2.5 text-left"
+            onClick={() => setRequirementsOpen((o) => !o)}
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Photo Requirements</span>
+              {!requirementsOpen && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  {requirements.aspectRatio && <span className="bg-muted rounded px-1.5 py-0.5">{requirements.aspectRatio}</span>}
+                  {requirements.maxSizeMB && <span className="bg-muted rounded px-1.5 py-0.5">{requirements.maxSizeMB} MB</span>}
+                  {requirements.stampRequired && <span className="bg-muted rounded px-1.5 py-0.5">stamp</span>}
                 </div>
+              )}
+              {requirementsOpen && anyToFix && (
+                <span className="text-xs text-orange-600">
+                  {[
+                    cropNeeded.length > 0 && `${cropNeeded.length} to crop`,
+                    oversized.length > 0 && `${oversized.length} oversized`,
+                    stampNeeded.length > 0 && `${stampNeeded.length} to stamp`,
+                  ].filter(Boolean).join(" · ")}
+                </span>
+              )}
+            </div>
+            <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${requirementsOpen ? "rotate-180" : ""}`} />
+          </button>
+
+          {requirementsOpen && (
+            <div className="px-3 pb-3 grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-border pt-3">
+
+              {/* Required Aspect Ratio (CROP) */}
+              <div className="flex flex-col gap-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Required Aspect Ratio</div>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={requirements.aspectRatio ?? ""}
+                    onChange={(e) => onRequirementsChange({ ...requirements, aspectRatio: e.target.value || null })}
+                    className="h-7 rounded border border-border bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    <option value="">No requirement</option>
+                    {RATIOS.map((r) => (
+                      <option key={r.label} value={r.label}>{r.label}</option>
+                    ))}
+                  </select>
+                  {reqRatio != null && (
+                    <span className={`text-xs ${cropNeeded.length > 0 ? "text-orange-600" : "text-green-600"}`}>
+                      {cropNeeded.length > 0 ? `${cropNeeded.length} to crop` : "✓ all match"}
+                    </span>
+                  )}
+                </div>
+                {orientationWarn.length > 0 && (
+                  <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-1 flex items-center justify-between gap-1">
+                    <span className="flex items-center gap-1"><AlertTriangle className="h-3 w-3 shrink-0" /> {orientationWarn.length} sideways</span>
+                    <button
+                      className="underline hover:no-underline disabled:opacity-50"
+                      disabled={busy}
+                      onClick={async () => { for (const p of orientationWarn) await onRotate(p); }}
+                      title="Rotate sideways photos 90° before cropping"
+                    >Rotate all</button>
+                  </div>
+                )}
+                <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs mt-auto"
+                  disabled={cropNeeded.length === 0 || busy}
+                  onClick={() => onAutoCrop(cropNeeded)}
+                  title="Auto center-crop all non-compliant photos to the required ratio">
+                  {correcting?.phase === "Cropping"
+                    ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Cropping…</>
+                    : <><Crop className="h-3.5 w-3.5" /> Crop photo{cropNeeded.length > 0 ? ` (${cropNeeded.length})` : ""}</>}
+                </Button>
               </div>
-            )}
-          </div>
 
-          {/* Panel 2 — Required Aspect Ratio (CROP) */}
-          <div className="rounded-lg border border-border bg-muted/20 p-3 flex flex-col gap-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Required Aspect Ratio
-            </div>
-            <div className="flex items-center gap-1.5">
-              <select
-                value={requirements.aspectRatio ?? ""}
-                onChange={(e) => onRequirementsChange({ ...requirements, aspectRatio: e.target.value || null })}
-                className="h-7 rounded border border-border bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-              >
-                <option value="">No requirement</option>
-                {RATIOS.map((r) => (
-                  <option key={r.label} value={r.label}>{r.label}</option>
-                ))}
-              </select>
-              {reqRatio != null && (
-                <span className={`text-xs ${cropNeeded.length > 0 ? "text-orange-600" : "text-green-600"}`}>
-                  {cropNeeded.length > 0 ? `${cropNeeded.length} to crop` : "✓ all match"}
-                </span>
-              )}
-            </div>
-            {orientationWarn.length > 0 && (
-              <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-1 flex items-center justify-between gap-1">
-                <span className="flex items-center gap-1"><AlertTriangle className="h-3 w-3 shrink-0" /> {orientationWarn.length} sideways</span>
-                <button
-                  className="underline hover:no-underline disabled:opacity-50"
-                  disabled={busy}
-                  onClick={async () => { for (const p of orientationWarn) await onRotate(p); }}
-                  title="Rotate sideways photos 90° before cropping"
-                >Rotate all</button>
+              {/* Max Size (RESIZE) */}
+              <div className="flex flex-col gap-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Max Size</div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min="0.1"
+                    step="0.1"
+                    placeholder="MB"
+                    value={requirements.maxSizeMB ?? ""}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      onRequirementsChange({ ...requirements, maxSizeMB: isNaN(v) || v <= 0 ? null : v });
+                    }}
+                    className="w-16 h-7 px-1.5 text-xs rounded border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                  <span className="text-xs text-muted-foreground">MB</span>
+                  {maxFileSizeBytes != null && (
+                    <span className={`text-xs ${oversized.length > 0 ? "text-orange-600" : "text-green-600"}`}>
+                      {oversized.length > 0 ? `${oversized.length} oversized` : "✓ all OK"}
+                    </span>
+                  )}
+                </div>
+                <Button size="sm" variant="outline"
+                  className="h-7 gap-1.5 text-xs mt-auto border-orange-400/60 text-orange-600 hover:bg-orange-50 hover:border-orange-500 disabled:border-border disabled:text-muted-foreground"
+                  disabled={oversized.length === 0 || !resizeUnlocked || busy}
+                  onClick={() => onResizeRequest(oversized)}
+                  title={!resizeUnlocked ? "Crop photos to the required ratio first" : "Resize oversized photos under the max size"}>
+                  {resizingIds.size > 0
+                    ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Resizing…</>
+                    : <><Minimize2 className="h-3.5 w-3.5" /> Resize oversized{oversized.length > 0 ? ` (${oversized.length})` : ""}</>}
+                </Button>
               </div>
-            )}
-            <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs mt-auto"
-              disabled={cropNeeded.length === 0 || busy}
-              onClick={() => onAutoCrop(cropNeeded)}
-              title="Auto center-crop all non-compliant photos to the required ratio">
-              {correcting?.phase === "Cropping"
-                ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Cropping…</>
-                : <><Crop className="h-3.5 w-3.5" /> Crop photo{cropNeeded.length > 0 ? ` (${cropNeeded.length})` : ""}</>}
-            </Button>
-          </div>
 
-          {/* Panel 3 — Max Size (RESIZE) */}
-          <div className="rounded-lg border border-border bg-muted/20 p-3 flex flex-col gap-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Max Size
-            </div>
-            <div className="flex items-center gap-1.5">
-              <input
-                type="number"
-                min="0.1"
-                step="0.1"
-                placeholder="MB"
-                value={requirements.maxSizeMB ?? ""}
-                onChange={(e) => {
-                  const v = parseFloat(e.target.value);
-                  onRequirementsChange({ ...requirements, maxSizeMB: isNaN(v) || v <= 0 ? null : v });
-                }}
-                className="w-16 h-7 px-1.5 text-xs rounded border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-              <span className="text-xs text-muted-foreground">MB</span>
-              {maxFileSizeBytes != null && (
-                <span className={`text-xs ${oversized.length > 0 ? "text-orange-600" : "text-green-600"}`}>
-                  {oversized.length > 0 ? `${oversized.length} oversized` : "✓ all OK"}
-                </span>
-              )}
-            </div>
-            <Button size="sm" variant="outline"
-              className="h-7 gap-1.5 text-xs mt-auto border-orange-400/60 text-orange-600 hover:bg-orange-50 hover:border-orange-500 disabled:border-border disabled:text-muted-foreground"
-              disabled={oversized.length === 0 || !resizeUnlocked || busy}
-              onClick={() => onResizeRequest(oversized)}
-              title={!resizeUnlocked ? "Crop photos to the required ratio first" : "Resize oversized photos under the max size"}>
-              {resizingIds.size > 0
-                ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Resizing…</>
-                : <><Minimize2 className="h-3.5 w-3.5" /> Resize oversized{oversized.length > 0 ? ` (${oversized.length})` : ""}</>}
-            </Button>
-          </div>
+              {/* Date & Time Stamp (STAMP) */}
+              <div className="flex flex-col gap-2">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Date &amp; Time Stamp</div>
+                <label className="flex items-center gap-1.5 cursor-pointer select-none text-xs text-foreground">
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 rounded accent-primary cursor-pointer"
+                    checked={requirements.stampRequired}
+                    onChange={(e) => onRequirementsChange({ ...requirements, stampRequired: e.target.checked })}
+                  />
+                  Stamp required
+                  {requirements.stampRequired && (
+                    <span className={`ml-1 ${stampNeeded.length > 0 ? "text-orange-600" : "text-green-600"}`}>
+                      {stampNeeded.length > 0 ? `${stampNeeded.length} to stamp` : "✓ all stamped"}
+                    </span>
+                  )}
+                </label>
+                <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs mt-auto"
+                  disabled={stampNeeded.length === 0 || !stampUnlocked || busy}
+                  onClick={onStampDates}
+                  title={!stampUnlocked ? "Crop and resize photos first" : "Apply date/time stamp to photos"}>
+                  {stampingProgress
+                    ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Stamping {stampingProgress.done}/{stampingProgress.total}…</>
+                    : <><Clock className="h-3.5 w-3.5" /> Apply stamp{stampNeeded.length > 0 ? ` (${stampNeeded.length})` : ""}</>}
+                </Button>
+              </div>
 
-          {/* Panel 4 — Date & Time Stamp (STAMP) */}
-          <div className="rounded-lg border border-border bg-muted/20 p-3 flex flex-col gap-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Date &amp; Time Stamp
             </div>
-            <label className="flex items-center gap-1.5 cursor-pointer select-none text-xs text-foreground">
-              <input
-                type="checkbox"
-                className="h-3.5 w-3.5 rounded accent-primary cursor-pointer"
-                checked={requirements.stampRequired}
-                onChange={(e) => onRequirementsChange({ ...requirements, stampRequired: e.target.checked })}
-              />
-              Stamp required
-              {requirements.stampRequired && (
-                <span className={`ml-1 ${stampNeeded.length > 0 ? "text-orange-600" : "text-green-600"}`}>
-                  {stampNeeded.length > 0 ? `${stampNeeded.length} to stamp` : "✓ all stamped"}
-                </span>
-              )}
-            </label>
-            <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs mt-auto"
-              disabled={stampNeeded.length === 0 || !stampUnlocked || busy}
-              onClick={onStampDates}
-              title={!stampUnlocked ? "Crop and resize photos first" : "Apply date/time stamp to photos"}>
-              {stampingProgress
-                ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Stamping {stampingProgress.done}/{stampingProgress.total}…</>
-                : <><Clock className="h-3.5 w-3.5" /> Apply stamp{stampNeeded.length > 0 ? ` (${stampNeeded.length})` : ""}</>}
-            </Button>
-          </div>
+          )}
         </div>
 
         {/* No-match warning */}
