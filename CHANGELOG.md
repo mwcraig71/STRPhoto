@@ -6,9 +6,19 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Changed — Drop zone UX refinements (Photos Working)
+
+**Collapsible requirements panel.** The PHOTO REQUIREMENTS card now has a chevron toggle button; clicking collapses/expands the 3-panel grid while the Fix all / show-hidden / unassigned-count controls stay visible in the header row.
+
+**Removed toolbar clutter.** "Auto-select best" (burst-pair scoring) and "Crop selected" buttons removed from the drop zone header — the per-panel Crop and Fix all controls cover these workflows more clearly.
+
+**Import photos below creates entries.** Clicking **import photos below** now calls `useCreatePhotoEntry` once per staged photo (with `photoUrl` set, `entryType: "inventory"`, `sortOrder` after the current max), then removes each photo from the drop zone. Previously it tried to pattern-match filenames to existing rows; now it always produces new rows in the first selected log.
+
+---
+
 ### Added — Photo Requirements bar + order-enforced corrections (Photos Working)
 
-**4-panel requirements header.** The `/photos/:structureId` page header is now a **Photo Requirements** bar with four panels: (1) Photo Drop Zone, (2) Required Aspect Ratio + Crop, (3) Max Size (MB) + Resize, (4) Date & Time Stamp Required + Apply Stamp (`artifacts/photo-log/src/pages/photos-working.tsx`, `DropZone`).
+**3-panel requirements header.** The `/photos/:structureId` page now has a collapsible **Photo Requirements** card with three correction panels: (1) Required Aspect Ratio + Crop, (2) Max Size (MB) + Resize, (3) Date & Time Stamp Required + Apply Stamp, followed by a full-width **Photo Drop Zone** below.
 
 **Per-template presets + last-used memory.** Requirements seed from the structure's template preset (per state) and are remembered across sessions in localStorage (`photo-log:requirements:last`). Changes persist immediately.
 

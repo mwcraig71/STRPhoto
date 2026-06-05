@@ -7,6 +7,7 @@ import {
   useListPhotoEntries,
   useUpdatePhotoEntry,
   useDeletePhotoEntry,
+  useCreatePhotoEntry,
   getListPhotoEntriesQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -18,8 +19,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   Upload, ImageIcon, ExternalLink, Loader2,
-  X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil, FileText, AlertCircle,
-  Wand2, AlertTriangle,
+  X, Check, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil, FileText, AlertCircle,
+  Wand2, AlertTriangle, ChevronDown,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
@@ -999,6 +1000,7 @@ function DropZone({
   onImportBelow: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
+  const [reqOpen, setReqOpen] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
@@ -1048,11 +1050,15 @@ function DropZone({
   return (
     <Card className="shadow-xs border-primary/20">
       <CardContent className="p-4 flex flex-col gap-3">
-        {/* Requirements bar — 4 panels. Corrections run in order: CROP → RESIZE → STAMP */}
+        {/* Requirements bar — collapsible, corrections run in order: CROP → RESIZE → STAMP */}
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+          <button
+            onClick={() => setReqOpen((v) => !v)}
+            className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider hover:text-foreground transition-colors"
+          >
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${reqOpen ? "" : "-rotate-90"}`} />
             Photo Requirements
-          </span>
+          </button>
           <div className="flex items-center gap-2 flex-wrap">
             {anyToFix && (
               <Button
@@ -1083,7 +1089,7 @@ function DropZone({
         </div>
 
         {/* 3-panel requirements grid — corrections run in order: CROP → RESIZE → STAMP */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+        {reqOpen && <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           {/* Panel 1 — Required aspect ratio (CROP) */}
           <div className="rounded-lg border border-border bg-muted/20 p-3 flex flex-col gap-2">
             <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -1191,7 +1197,7 @@ function DropZone({
                 : <><Clock className="h-3.5 w-3.5" /> Apply stamp{stampNeeded.length > 0 ? ` (${stampNeeded.length})` : ""}</>}
             </Button>
           </div>
-        </div>
+        </div>}
 
         {/* PHOTO DROP ZONE — full-width section below requirements */}
         <div className="rounded-lg border border-border bg-muted/5 flex flex-col">
@@ -1212,34 +1218,6 @@ function DropZone({
                         ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Uploading {uploadingCount}…</>
                         : <><Upload className="h-3.5 w-3.5" /> Upload {pendingCount} photo{pendingCount !== 1 ? "s" : ""}</>
                       }
-                    </Button>
-                  );
-                })()}
-                {staged.length >= 2 && (
-                  <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs"
-                    onClick={onAutoSelect} disabled={autoSelecting}
-                    title="Score all photos, then hide the lower-quality photo from each burst pair">
-                    {autoSelecting
-                      ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Scoring…</>
-                      : <>
-                          <Sparkles className="h-3.5 w-3.5" /> Auto-select best
-                          {similarPairs.length > 0 && (
-                            <span className="ml-0.5 text-muted-foreground">
-                              ({similarPairs.length} burst {similarPairs.length === 1 ? "pair" : "pairs"})
-                            </span>
-                          )}
-                        </>
-                    }
-                  </Button>
-                )}
-                {(() => {
-                  const cropTarget = pendingAssign && !pendingAssign.uploading && !pendingAssign.error ? pendingAssign : null;
-                  return (
-                    <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs"
-                      disabled={!cropTarget}
-                      onClick={() => cropTarget && onCropRequest(cropTarget)}
-                      title={cropTarget ? "Manually crop the selected photo" : "Select a photo to crop"}>
-                      <Crop className="h-3.5 w-3.5" /> Crop selected
                     </Button>
                   );
                 })()}
@@ -2658,6 +2636,7 @@ export default function PhotosWorking() {
   const [selectedLogIds, setSelectedLogIds] = useState<Set<number>>(new Set());
 
   const updateEntry = useUpdatePhotoEntry();
+  const createEntry = useCreatePhotoEntry();
 
   const [staged, setStaged] = useState<StagedPhoto[]>([]);
   const [pendingAssign, setPendingAssign] = useState<StagedPhoto | null>(null);
@@ -2987,13 +2966,50 @@ export default function PhotosWorking() {
     if (structureId) clearSession(structureId);
   }, [staged, structureId]);
 
-  // ── Import photos below — bulk auto-assign uploaded photos to log entries ──
+  // ── Import photos below — create a new entry per staged photo, then clear them ──
   const handleImportBelow = useCallback(async () => {
-    const toAssign = staged.filter((p) => !!p.objectPath && !p.assigned && !p.hidden && !p.error);
-    for (const photo of toAssign) {
-      await tryAutoAssign(photo.id, photo.fileName, photo.objectPath!);
+    const logId = activeLogs[0]?.id;
+    if (!logId) return;
+    const toImport = staged.filter((p) => !!p.objectPath && !p.assigned && !p.hidden && !p.error);
+    if (!toImport.length) return;
+
+    // Compute next available sort order from cached entries
+    const existing = queryClient.getQueryData<any[]>(getListPhotoEntriesQueryKey(logId)) ?? [];
+    let nextOrder = existing.length > 0 ? Math.max(...existing.map((e) => e.sortOrder ?? 0)) + 1 : 1;
+
+    for (const photo of toImport) {
+      await new Promise<void>((resolve) => {
+        createEntry.mutate(
+          {
+            logId,
+            data: {
+              sortOrder: nextOrder++,
+              dso: 0,
+              entryType: "inventory",
+              photoUrl: photo.objectPath!,
+            },
+          },
+          {
+            onSuccess: () => {
+              queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
+              resolve();
+            },
+            onError: () => resolve(),
+          }
+        );
+      });
     }
-  }, [staged, tryAutoAssign]);
+
+    // Remove imported photos from the drop zone
+    const importedIds = new Set(toImport.map((p) => p.id));
+    setStaged((prev) => {
+      prev.filter((p) => importedIds.has(p.id)).forEach((p) => {
+        if (p.file && p.previewUrl.startsWith("blob:")) URL.revokeObjectURL(p.previewUrl);
+      });
+      return prev.filter((p) => !importedIds.has(p.id));
+    });
+    if (pendingAssign && importedIds.has(pendingAssign.id)) setPendingAssign(null);
+  }, [staged, activeLogs, queryClient, createEntry, pendingAssign]);
 
   const handleResizePhotos = useCallback(async (photos: StagedPhoto[]): Promise<PhotoCorrection[]> => {
     if (!maxFileSizeMB) return [];
