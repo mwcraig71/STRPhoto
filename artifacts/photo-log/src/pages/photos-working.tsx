@@ -2213,6 +2213,7 @@ function FlatEntriesTable({
         "Location": e.location ?? "",
         "Is Required": e.isRequired ? "Yes" : "No",
         "FUA": e.fua ? "Yes" : "No",
+        "File Name": formatPhotoName(e.photoNumber, e._log?.photoPrefix, e._log?.photoPad) ?? "",
         "Photo URL": e.photoUrl ?? "",
         "File Size (bytes)": sizeBytes ?? "",
         "File Size (MB)": sizeBytes != null ? Math.round((sizeBytes / (1024 * 1024)) * 1000) / 1000 : "",
@@ -2593,6 +2594,7 @@ function FlatEntriesTable({
                 <TableHead className="w-14 text-center text-xs">{fuaLabel}</TableHead>
               )}
               <TableHead className="w-36">Photo / #</TableHead>
+              <TableHead className="w-28 font-mono text-xs" title="Expected filename stem (prefix + zero-padded photo number)">File Name</TableHead>
               <TableHead
                 className="w-16 text-center cursor-pointer select-none hover:text-foreground"
                 onClick={() => toggleSort("dso")}
@@ -2613,13 +2615,13 @@ function FlatEntriesTable({
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={entryTypeFilter === "defect" ? 8 : 7} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={entryTypeFilter === "defect" ? 9 : 8} className="text-center py-8 text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin inline mr-2" />Loading entries…
                 </TableCell>
               </TableRow>
             ) : allEntries.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={entryTypeFilter === "defect" ? 8 : 7} className="text-center py-8 text-muted-foreground italic text-sm">
+                <TableCell colSpan={entryTypeFilter === "defect" ? 9 : 8} className="text-center py-8 text-muted-foreground italic text-sm">
                   {filterCategory ? `No entries matching "${filterCategory}"` : "No entries found for this structure."}
                 </TableCell>
               </TableRow>
@@ -2685,6 +2687,9 @@ function FlatEntriesTable({
                           onSave={(v) => handleSavePhotoNumber(entry, v)}
                         />
                       </div>
+                    </TableCell>
+                    <TableCell className="p-2 w-28 font-mono text-xs text-muted-foreground">
+                      {formatPhotoName(entry.photoNumber, entry._log?.photoPrefix, entry._log?.photoPad) ?? "—"}
                     </TableCell>
                     <TableCell className="p-2 text-center">
                       <EditableDso
