@@ -19,6 +19,8 @@ export const photoLogTemplatesTable = pgTable("photo_log_templates", {
   isBuiltin: boolean("is_builtin").notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),
   maxPhotoSizeKb: integer("max_photo_size_kb"),
+  requiredAspectRatio: text("required_aspect_ratio"),
+  dateStampRequired: boolean("date_stamp_required").notNull().default(false),
   version: integer("version").notNull().default(1),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),

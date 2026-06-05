@@ -75,8 +75,14 @@ Bridge inspectors currently manage photo logs using spreadsheets, paper forms, o
 **Description:** The high-throughput photo processing workspace used during and after field inspection.
 
 **Requirements:**
+- A 4-panel **Photo Requirements** bar at the top of the page: (1) Photo Drop Zone, (2) Required Aspect Ratio + Crop, (3) Max Size (MB) + Resize, (4) Date & Time Stamp Required + Apply Stamp
+- Requirements are seeded from the structure's template preset (per-state) and remembered across sessions via last-used localStorage (`photo-log:requirements:last`); changes persist immediately
+- Corrections run in a fixed order — **CROP → RESIZE → STAMP**. Resize is locked until the aspect-ratio requirement is satisfied; stamp is locked until resize is satisfied. A **Fix all** action runs the full pipeline in order.
+- Aspect-ratio compliance: one-click auto center-crop to the required ratio for all non-compliant photos, plus manual per-photo crop (CropModal defaults to the required ratio)
+- Orientation mismatch (e.g. portrait photo where a landscape ratio is required) raises a warning with a **Rotate** action
 - Bulk photo upload via drag-and-drop dropzone
 - Uploaded photos are analyzed for sharpness and exposure quality scores
+- Photo pixel dimensions (`width`/`height`) are captured on add and lazy-loaded on restore for aspect/orientation checks
 - EXIF date/time extracted from photos; falls back to filename parsing
 - Photos can be cropped (individual or bulk), rotated, and date-stamped with an orange camera-style overlay
 - Auto-assignment: app scans filenames for numeric patterns and matches to Photo # fields automatically

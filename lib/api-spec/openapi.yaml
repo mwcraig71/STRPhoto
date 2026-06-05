@@ -849,6 +849,12 @@ components:
         maxPhotoSizeKb:
           type: ["integer", "null"]
           description: Agency-required max photo size in KB; used as the field app compression target
+        requiredAspectRatio:
+          type: ["string", "null"]
+          description: Agency-required photo aspect ratio (e.g. "3:2"); null means no requirement
+        dateStampRequired:
+          type: boolean
+          description: Whether a date/time stamp must be applied to photos for this agency
         entries:
           type: array
           items:
@@ -876,4 +882,10 @@ components:
         maxPhotoSizeKb:
           type: ["integer", "null"]
           description: Agency-required max photo size in KB; used as the field app compression target
+        requiredAspectRatio:
+          type: ["string", "null"]
+          description: Agency-required photo aspect ratio (e.g. "3:2"); null means no requirement
+        dateStampRequired:
+          type: boolean
+          description: Whether a date/time stamp must be applied to photos for this agency
 

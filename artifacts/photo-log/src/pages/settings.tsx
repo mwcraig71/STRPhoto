@@ -327,6 +327,24 @@ export default function Settings() {
     );
   };
 
+  const commitAspectRatio = (value: string) => {
+    if (!selectedId) return;
+    const next = value === "" ? null : value;
+    if (next === (selectedTemplate?.requiredAspectRatio ?? null)) return;
+    updateTemplateMut.mutate(
+      { id: selectedId, data: { requiredAspectRatio: next } },
+      { onSuccess: () => invalidate() }
+    );
+  };
+
+  const toggleDateStampRequired = () => {
+    if (!selectedId) return;
+    updateTemplateMut.mutate(
+      { id: selectedId, data: { dateStampRequired: !(selectedTemplate?.dateStampRequired ?? false) } },
+      { onSuccess: () => invalidate() }
+    );
+  };
+
   const deleteRow = useCallback((id: string) => {
     setRows((prev) => prev.filter((r) => r._id !== id));
     setDirty(true);
@@ -849,30 +867,60 @@ export default function Settings() {
               )}
             </div>
 
-            {/* Agency photo size target (field app compression) */}
-            <div className="flex items-center gap-3 px-4 py-2 border-b bg-muted/10 flex-wrap">
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider shrink-0">
-                Max photo size
+            {/* Agency photo requirements (used by the field app & Photos Working corrections) */}
+            <div className="flex flex-col gap-2 px-4 py-3 border-b bg-muted/10">
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Photo requirements
               </span>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="number"
-                  min={1}
-                  step={50}
-                  inputMode="numeric"
-                  value={maxPhotoSizeDraft}
-                  placeholder="No limit"
-                  onChange={(e) => setMaxPhotoSizeDraft(e.target.value)}
-                  onBlur={commitMaxPhotoSize}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                  }}
-                  className="w-28 h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus:border-primary"
-                />
-                <span className="text-sm text-muted-foreground">KB</span>
+              <div className="flex items-center gap-6 flex-wrap">
+                {/* Required aspect ratio */}
+                <div className="flex items-center gap-1.5">
+                  <label className="text-sm text-foreground">Aspect ratio</label>
+                  <select
+                    value={selectedTemplate?.requiredAspectRatio ?? ""}
+                    onChange={(e) => commitAspectRatio(e.target.value)}
+                    className="h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus:border-primary"
+                  >
+                    <option value="">No requirement</option>
+                    {["4:3", "3:2", "16:9", "1:1", "2:3", "3:4"].map((r) => (
+                      <option key={r} value={r}>{r}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Max photo size */}
+                <div className="flex items-center gap-1.5">
+                  <label className="text-sm text-foreground">Max size</label>
+                  <input
+                    type="number"
+                    min={1}
+                    step={50}
+                    inputMode="numeric"
+                    value={maxPhotoSizeDraft}
+                    placeholder="No limit"
+                    onChange={(e) => setMaxPhotoSizeDraft(e.target.value)}
+                    onBlur={commitMaxPhotoSize}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                    }}
+                    className="w-28 h-8 rounded-md border border-input bg-background px-2 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="text-sm text-muted-foreground">KB</span>
+                </div>
+
+                {/* Date/time stamp required */}
+                <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 rounded accent-primary cursor-pointer"
+                    checked={!!selectedTemplate?.dateStampRequired}
+                    onChange={toggleDateStampRequired}
+                  />
+                  <span className="text-sm text-foreground">Date/time stamp required</span>
+                </label>
               </div>
               <span className="text-xs text-muted-foreground">
-                Field crews can shrink photos to this size at sync time. Leave blank for full quality.
+                These presets drive the Photos Working corrections (crop, resize, stamp). Field crews also shrink photos to the max size at sync time.
               </span>
             </div>
 

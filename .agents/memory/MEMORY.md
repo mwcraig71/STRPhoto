@@ -1,2 +1,3 @@
 - [Photo upload flow (Expo)](photo-upload-flow.md) — two-step presigned-URL via expo-file-system; never `new File([uri],...)` or `/api/storage/upload`.
 - [Field app manual sync & size](field-app-sync.md) — sync is never automatic; per-template maxPhotoSizeKb; normalize template ids; declare Expo deps explicitly under pnpm.
+- [template-store hydration](template-store-hydration.md) — getTemplateList() returns an offline fallback w/o DB fields; gate preset-seeding on useTemplates() data.

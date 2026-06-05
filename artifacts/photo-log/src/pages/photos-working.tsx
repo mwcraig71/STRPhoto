@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { getTemplateList, getTemplateEntries } from "@/lib/template-store";
+import { useTemplates } from "@/lib/use-templates";
 import { Link, useRoute } from "wouter";
 import {
   useListPhotoLogs,
@@ -17,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   Upload, ImageIcon, ExternalLink, Loader2,
   X, Check, Sparkles, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil, FileText, AlertCircle,
+  Wand2, AlertTriangle,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
@@ -49,6 +51,8 @@ interface StagedPhoto {
   preMatchLabel: string | null;
   stamped: boolean;
   fileSize: number | null; // bytes
+  width: number | null;    // natural pixel width (for aspect-ratio checks)
+  height: number | null;   // natural pixel height
 }
 
 interface PersistedEntry {
@@ -63,6 +67,26 @@ interface PersistedEntry {
   hidden: boolean;
   stamped: boolean;
   fileSize: number | null;
+  width: number | null;
+  height: number | null;
+}
+
+// Photo correction requirements for a structure's photos.
+interface PhotoRequirements {
+  aspectRatio: string | null; // e.g. "3:2"; null = no requirement
+  maxSizeMB: number | null;   // null = no limit
+  stampRequired: boolean;
+}
+
+// Result of a single correction step (crop/resize) — used to compute the next
+// phase of "Fix all" deterministically without waiting on a React re-render.
+interface PhotoCorrection {
+  id: string;
+  objectPath: string;
+  previewUrl: string;
+  fileSize: number | null;
+  width: number | null;
+  height: number | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -426,6 +450,8 @@ function saveSession(structureId: string, photos: StagedPhoto[]) {
       hidden: p.hidden,
       stamped: p.stamped,
       fileSize: p.fileSize,
+      width: p.width,
+      height: p.height,
     }));
   try {
     localStorage.setItem(sessionKey(structureId), JSON.stringify(entries));
@@ -455,6 +481,8 @@ function loadSession(structureId: string): StagedPhoto[] {
       preMatchLabel: null,
       stamped: e.stamped,
       fileSize: e.fileSize ?? null,
+      width: e.width ?? null,
+      height: e.height ?? null,
     }));
   } catch {
     return [];
@@ -475,13 +503,18 @@ function CropModal({
   allPhotos,
   onClose,
   onCropped,
+  initialRatio,
 }: {
   photo: StagedPhoto;
   allPhotos: StagedPhoto[];
   onClose: () => void;
   onCropped: (updates: CropUpdate[]) => void;
+  initialRatio?: string | null;
 }) {
-  const [ratioIdx, setRatioIdx] = useState(0);
+  const [ratioIdx, setRatioIdx] = useState(() => {
+    const idx = RATIOS.findIndex((r) => r.label === initialRatio);
+    return idx >= 0 ? idx : 0;
+  });
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -798,6 +831,106 @@ async function resizePhoto(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Aspect-ratio helpers
+// ─────────────────────────────────────────────────────────────────────────────
+/** Parse a "W:H" string into a numeric ratio (W/H). Returns null if invalid. */
+function parseRatio(s: string | null | undefined): number | null {
+  if (!s) return null;
+  const m = s.match(/^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/);
+  if (!m) return null;
+  const w = Number(m[1]), h = Number(m[2]);
+  return h > 0 ? w / h : null;
+}
+
+const RATIO_TOLERANCE = 0.04; // ±4% counts as compliant
+
+/** True when a photo's pixel ratio is outside tolerance of the required ratio. */
+function ratioNeedsCrop(width: number | null, height: number | null, required: number | null): boolean {
+  if (required == null || width == null || height == null || width <= 0 || height <= 0) return false;
+  const pr = width / height;
+  return Math.abs(pr - required) > required * RATIO_TOLERANCE;
+}
+
+/** True when rotating 90° would bring the photo closer to the required ratio (orientation mismatch). */
+function ratioOrientationMismatch(width: number | null, height: number | null, required: number | null): boolean {
+  if (!ratioNeedsCrop(width, height, required) || required == null || !width || !height) return false;
+  const pr = width / height;
+  return Math.abs(pr - 1 / required) < Math.abs(pr - required);
+}
+
+/** Center-crop an image to the target ratio, upload it, and return the new asset info. */
+async function autoCropToRatio(
+  previewUrl: string,
+  fileName: string,
+  ratioVal: number,
+): Promise<{ objectPath: string; previewUrl: string; fileSize: number; width: number; height: number }> {
+  const img = await loadImageElement(previewUrl);
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const curr = iw / ih;
+  let cw = iw, ch = ih;
+  if (curr > ratioVal) { cw = ih * ratioVal; ch = ih; }
+  else { cw = iw; ch = iw / ratioVal; }
+  const sx = (iw - cw) / 2, sy = (ih - ch) / 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(cw);
+  canvas.height = Math.round(ch);
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(img, sx, sy, cw, ch, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob failed"))), "image/jpeg", 0.92),
+  );
+  const file = new File([blob], fileName.replace(/\.[^.]+$/, "_cropped.jpg"), { type: "image/jpeg" });
+  const objectPath = await uploadFile(file);
+  return { objectPath, previewUrl: `/api/storage${objectPath}`, fileSize: blob.size, width: canvas.width, height: canvas.height };
+}
+
+/** Rotate an image 90° clockwise, upload it, and return the new asset info. */
+async function rotateAndUpload(
+  previewUrl: string,
+  fileName: string,
+): Promise<{ objectPath: string; previewUrl: string; fileSize: number; width: number; height: number }> {
+  const img = await loadImageElement(previewUrl);
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const canvas = document.createElement("canvas");
+  canvas.width = ih;
+  canvas.height = iw;
+  const ctx = canvas.getContext("2d")!;
+  ctx.translate(ih / 2, iw / 2);
+  ctx.rotate(Math.PI / 2);
+  ctx.drawImage(img, -iw / 2, -ih / 2);
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob failed"))), "image/jpeg", 0.92),
+  );
+  const file = new File([blob], fileName.replace(/\.[^.]+$/, "_rotated.jpg"), { type: "image/jpeg" });
+  const objectPath = await uploadFile(file);
+  return { objectPath, previewUrl: `/api/storage${objectPath}`, fileSize: blob.size, width: canvas.width, height: canvas.height };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Requirements persistence (last-used across sessions)
+// ─────────────────────────────────────────────────────────────────────────────
+const REQUIREMENTS_KEY = "photo-log:requirements:last";
+
+function loadLastRequirements(): PhotoRequirements | null {
+  try {
+    const raw = localStorage.getItem(REQUIREMENTS_KEY);
+    if (!raw) return null;
+    const r = JSON.parse(raw);
+    return {
+      aspectRatio: typeof r.aspectRatio === "string" ? r.aspectRatio : null,
+      maxSizeMB: typeof r.maxSizeMB === "number" ? r.maxSizeMB : null,
+      stampRequired: !!r.stampRequired,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveLastRequirements(r: PhotoRequirements) {
+  try { localStorage.setItem(REQUIREMENTS_KEY, JSON.stringify(r)); } catch {}
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Drop Zone
 // ── Similar-pair detection ────────────────────────────────────────────────────
 // Returns pairs of unassigned photos taken within SIMILAR_WINDOW_MS of each
@@ -832,7 +965,8 @@ function DropZone({
   staged, onFiles, onAssign, onRemove, onAutoSelect, onCropRequest,
   onStampDates, onDownloadAll, onClearSession, onUploadAll,
   showHidden, onToggleShowHidden, stampingProgress, downloadingAll,
-  pendingAssign, maxFileSizeMB, onMaxFileSizeChange, resizingIds, onResizeRequest,
+  pendingAssign, requirements, onRequirementsChange, resizingIds, onResizeRequest,
+  onAutoCrop, onRotate, onFixAll, correcting,
   matchWarning, onDismissMatchWarning, autoSelecting,
 }: {
   staged: StagedPhoto[];
@@ -850,10 +984,14 @@ function DropZone({
   stampingProgress: { done: number; total: number } | null;
   downloadingAll: boolean;
   pendingAssign: StagedPhoto | null;
-  maxFileSizeMB: number | null;
-  onMaxFileSizeChange: (mb: number | null) => void;
+  requirements: PhotoRequirements;
+  onRequirementsChange: (r: PhotoRequirements) => void;
   resizingIds: Set<string>;
   onResizeRequest: (photos: StagedPhoto[]) => void;
+  onAutoCrop: (photos: StagedPhoto[]) => void;
+  onRotate: (photo: StagedPhoto) => void | Promise<void>;
+  onFixAll: () => void;
+  correcting: { phase: string; done: number; total: number } | null;
   matchWarning: { entryNums: string[]; fileNames: string[] } | null;
   onDismissMatchWarning: () => void;
   autoSelecting: boolean;
@@ -876,48 +1014,57 @@ function DropZone({
   const hiddenCount = staged.filter((p) => p.hidden).length;
   const visible = (showHidden ? staged : staged.filter((p) => !p.hidden)).filter((p) => !p.assigned);
   const unassigned = staged.filter((p) => !p.assigned && !p.hidden);
-  const maxFileSizeBytes = maxFileSizeMB ? maxFileSizeMB * 1024 * 1024 : null;
-  const oversized = maxFileSizeBytes
-    ? staged.filter((p) => !p.assigned && !p.hidden && p.fileSize != null && p.fileSize > maxFileSizeBytes)
+
+  // ── Requirements & correction sets (order: CROP → RESIZE → STAMP) ──
+  const reqRatio = parseRatio(requirements.aspectRatio);
+  const maxFileSizeBytes = requirements.maxSizeMB ? requirements.maxSizeMB * 1024 * 1024 : null;
+  const correctable = staged.filter((p) => !p.assigned && !p.hidden && !p.error && !p.uploading && !!p.objectPath);
+  const cropNeeded = reqRatio != null
+    ? correctable.filter((p) => ratioNeedsCrop(p.width, p.height, reqRatio))
     : [];
+  // Photos whose dimensions haven't loaded yet — can't verify the ratio, so
+  // keep the flow locked until they resolve (avoids unlocking resize/stamp early).
+  const dimsPending = reqRatio != null
+    ? correctable.filter((p) => p.width == null || p.height == null)
+    : [];
+  const orientationWarn = cropNeeded.filter((p) => ratioOrientationMismatch(p.width, p.height, reqRatio));
+  const oversized = maxFileSizeBytes
+    ? correctable.filter((p) => p.fileSize != null && p.fileSize > maxFileSizeBytes)
+    : [];
+  const stampNeeded = requirements.stampRequired
+    ? correctable.filter((p) => !p.stamped)
+    : [];
+  const cropDone = cropNeeded.length === 0 && dimsPending.length === 0;
+  const resizeUnlocked = cropDone;
+  const stampUnlocked = cropDone && oversized.length === 0;
+  const anyToFix = cropNeeded.length > 0 || oversized.length > 0 || stampNeeded.length > 0;
+  const busy = !!correcting || resizingIds.size > 0 || !!stampingProgress;
   const allAnalyzed = staged.length >= 2 && staged.every((p) => !p.analyzingQuality && (p.quality || p.error));
   const similarPairs = allAnalyzed ? findSimilarPairs(staged) : [];
-  const readyToStamp = staged.filter((p) => !p.uploading && !p.error && !p.stamped && !!p.objectPath);
   const readyToDownload = staged.filter((p) => !p.hidden && !!p.objectPath);
 
   return (
     <Card className="shadow-xs border-primary/20">
       <CardContent className="p-4 flex flex-col gap-3">
-        {/* Toolbar row 1 — status & toggles */}
+        {/* Requirements bar — 4 panels. Corrections run in order: CROP → RESIZE → STAMP */}
         <div className="flex items-center justify-between flex-wrap gap-2">
           <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            Photo Drop Zone
-            {staged.length > 0 && <span className="ml-1.5 font-normal normal-case">({staged.length} photo{staged.length !== 1 ? "s" : ""})</span>}
+            Photo Requirements
           </span>
           <div className="flex items-center gap-2 flex-wrap">
-            {/* Max file size threshold */}
-            <div className="flex items-center gap-1.5">
-              <label className="text-xs text-muted-foreground whitespace-nowrap">Max size:</label>
-              <input
-                type="number"
-                min="0.1"
-                step="0.1"
-                placeholder="MB"
-                value={maxFileSizeMB ?? ""}
-                onChange={(e) => {
-                  const v = parseFloat(e.target.value);
-                  onMaxFileSizeChange(isNaN(v) || v <= 0 ? null : v);
-                }}
-                className="w-16 h-6 px-1.5 text-xs rounded border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-              <span className="text-xs text-muted-foreground">MB</span>
-              {maxFileSizeMB && (
-                <button onClick={() => onMaxFileSizeChange(null)}
-                  className="text-muted-foreground hover:text-foreground transition-colors">
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </div>
+            {anyToFix && (
+              <Button
+                size="sm"
+                className="h-7 gap-1.5 text-xs"
+                onClick={onFixAll}
+                disabled={busy}
+                title="Run all needed corrections in order: crop → resize → stamp"
+              >
+                {correcting
+                  ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> {correcting.phase} {correcting.done}/{correcting.total}…</>
+                  : <><Wand2 className="h-3.5 w-3.5" /> Fix all</>}
+              </Button>
+            )}
             {hiddenCount > 0 && (
               <button onClick={onToggleShowHidden}
                 className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors">
@@ -930,6 +1077,141 @@ function DropZone({
                 {unassigned.length} unassigned · click to assign
               </span>
             )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2">
+          {/* Panel 1 — Photo drop zone */}
+          <div className="rounded-lg border border-border bg-muted/20 p-3 flex flex-col gap-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Photo Drop Zone
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {staged.length > 0
+                ? `${staged.length} photo${staged.length !== 1 ? "s" : ""} staged`
+                : "Drag & drop or browse"}
+            </div>
+            <div className="flex items-center gap-1.5 mt-auto">
+              <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs"
+                onClick={() => inputRef.current?.click()}>
+                <Upload className="h-3.5 w-3.5" /> Upload
+              </Button>
+              {staged.length > 0 && (
+                <Button size="sm" variant="ghost"
+                  className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
+                  onClick={onClearSession}>
+                  <Trash2 className="h-3.5 w-3.5" /> Clear
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Panel 2 — Required aspect ratio (CROP) */}
+          <div className="rounded-lg border border-border bg-muted/20 p-3 flex flex-col gap-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Required Aspect Ratio
+            </div>
+            <div className="flex items-center gap-1.5">
+              <select
+                value={requirements.aspectRatio ?? ""}
+                onChange={(e) => onRequirementsChange({ ...requirements, aspectRatio: e.target.value || null })}
+                className="h-7 rounded border border-border bg-background px-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                <option value="">No requirement</option>
+                {RATIOS.map((r) => (
+                  <option key={r.label} value={r.label}>{r.label}</option>
+                ))}
+              </select>
+              {reqRatio != null && (
+                <span className={`text-xs ${cropNeeded.length > 0 ? "text-orange-600" : "text-green-600"}`}>
+                  {cropNeeded.length > 0 ? `${cropNeeded.length} to crop` : "✓ all match"}
+                </span>
+              )}
+            </div>
+            {orientationWarn.length > 0 && (
+              <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-1 flex items-center justify-between gap-1">
+                <span className="flex items-center gap-1"><AlertTriangle className="h-3 w-3 shrink-0" /> {orientationWarn.length} sideways</span>
+                <button
+                  className="underline hover:no-underline disabled:opacity-50"
+                  disabled={busy}
+                  onClick={async () => { for (const p of orientationWarn) await onRotate(p); }}
+                  title="Rotate sideways photos 90° before cropping"
+                >Rotate all</button>
+              </div>
+            )}
+            <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs mt-auto"
+              disabled={cropNeeded.length === 0 || busy}
+              onClick={() => onAutoCrop(cropNeeded)}
+              title="Auto center-crop all non-compliant photos to the required ratio">
+              {correcting?.phase === "Cropping"
+                ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Cropping…</>
+                : <><Crop className="h-3.5 w-3.5" /> Crop photo{cropNeeded.length > 0 ? ` (${cropNeeded.length})` : ""}</>}
+            </Button>
+          </div>
+
+          {/* Panel 3 — Max size (RESIZE) */}
+          <div className="rounded-lg border border-border bg-muted/20 p-3 flex flex-col gap-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Max Size
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min="0.1"
+                step="0.1"
+                placeholder="MB"
+                value={requirements.maxSizeMB ?? ""}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  onRequirementsChange({ ...requirements, maxSizeMB: isNaN(v) || v <= 0 ? null : v });
+                }}
+                className="w-16 h-7 px-1.5 text-xs rounded border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+              <span className="text-xs text-muted-foreground">MB</span>
+              {maxFileSizeBytes != null && (
+                <span className={`text-xs ${oversized.length > 0 ? "text-orange-600" : "text-green-600"}`}>
+                  {oversized.length > 0 ? `${oversized.length} oversized` : "✓ all OK"}
+                </span>
+              )}
+            </div>
+            <Button size="sm" variant="outline"
+              className="h-7 gap-1.5 text-xs mt-auto border-orange-400/60 text-orange-600 hover:bg-orange-50 hover:border-orange-500 disabled:border-border disabled:text-muted-foreground"
+              disabled={oversized.length === 0 || !resizeUnlocked || busy}
+              onClick={() => onResizeRequest(oversized)}
+              title={!resizeUnlocked ? "Crop photos to the required ratio first" : "Resize oversized photos under the max size"}>
+              {resizingIds.size > 0
+                ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Resizing…</>
+                : <><Minimize2 className="h-3.5 w-3.5" /> Resize oversized{oversized.length > 0 ? ` (${oversized.length})` : ""}</>}
+            </Button>
+          </div>
+
+          {/* Panel 4 — Date & time stamp (STAMP) */}
+          <div className="rounded-lg border border-border bg-muted/20 p-3 flex flex-col gap-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Date &amp; Time Stamp
+            </div>
+            <label className="flex items-center gap-1.5 cursor-pointer select-none text-xs text-foreground">
+              <input
+                type="checkbox"
+                className="h-3.5 w-3.5 rounded accent-primary cursor-pointer"
+                checked={requirements.stampRequired}
+                onChange={(e) => onRequirementsChange({ ...requirements, stampRequired: e.target.checked })}
+              />
+              Stamp required
+              {requirements.stampRequired && (
+                <span className={`ml-1 ${stampNeeded.length > 0 ? "text-orange-600" : "text-green-600"}`}>
+                  {stampNeeded.length > 0 ? `${stampNeeded.length} to stamp` : "✓ all stamped"}
+                </span>
+              )}
+            </label>
+            <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs mt-auto"
+              disabled={stampNeeded.length === 0 || !stampUnlocked || busy}
+              onClick={onStampDates}
+              title={!stampUnlocked ? "Crop and resize photos first" : "Apply date/time stamp to photos"}>
+              {stampingProgress
+                ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Stamping {stampingProgress.done}/{stampingProgress.total}…</>
+                : <><Clock className="h-3.5 w-3.5" /> Apply stamp{stampNeeded.length > 0 ? ` (${stampNeeded.length})` : ""}</>}
+            </Button>
           </div>
         </div>
 
@@ -977,20 +1259,11 @@ function DropZone({
                 <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs"
                   disabled={!cropTarget}
                   onClick={() => cropTarget && onCropRequest(cropTarget)}
-                  title={cropTarget ? "Crop selected photo" : "Select a photo to crop"}>
-                  <Crop className="h-3.5 w-3.5" /> Crop photo
+                  title={cropTarget ? "Manually crop the selected photo" : "Select a photo to crop"}>
+                  <Crop className="h-3.5 w-3.5" /> Crop selected
                 </Button>
               );
             })()}
-            {readyToStamp.length > 0 && (
-              <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onStampDates}
-                disabled={!!stampingProgress}>
-                {stampingProgress
-                  ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Stamping {stampingProgress.done}/{stampingProgress.total}…</>
-                  : <><Clock className="h-3.5 w-3.5" /> Stamp date/time{readyToStamp.length > 1 ? ` (${readyToStamp.length})` : ""}</>
-                }
-              </Button>
-            )}
             {readyToDownload.length > 0 && (
               <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onDownloadAll}
                 disabled={downloadingAll}>
@@ -1000,21 +1273,6 @@ function DropZone({
                 }
               </Button>
             )}
-            {oversized.length > 0 && (
-              <Button size="sm" variant="outline"
-                className="h-7 gap-1.5 text-xs border-orange-400/60 text-orange-600 hover:bg-orange-50 hover:border-orange-500"
-                onClick={() => onResizeRequest(oversized)}
-                disabled={resizingIds.size > 0}>
-                {resizingIds.size > 0
-                  ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Resizing…</>
-                  : <><Minimize2 className="h-3.5 w-3.5" /> Resize oversized ({oversized.length})</>
-                }
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
-              onClick={onClearSession}>
-              <Trash2 className="h-3.5 w-3.5" /> Clear session
-            </Button>
           </div>
         )}
 
@@ -2418,12 +2676,60 @@ export default function PhotosWorking() {
   const [stampingProgress, setStampingProgress] = useState<{ done: number; total: number } | null>(null);
   const [stampConfirm, setStampConfirm] = useState<{ targets: StagedPhoto[]; filenamePhotos: StagedPhoto[] } | null>(null);
   const [downloadingAll, setDownloadingAll] = useState(false);
-  const [maxFileSizeMB, setMaxFileSizeMB] = useState<number | null>(null);
+  const [requirements, setRequirements] = useState<PhotoRequirements>(() =>
+    loadLastRequirements() ?? { aspectRatio: null, maxSizeMB: null, stampRequired: false }
+  );
   const [resizingIds, setResizingIds] = useState<Set<string>>(new Set());
+  const [correcting, setCorrecting] = useState<{ phase: string; done: number; total: number } | null>(null);
   const [matchWarning, setMatchWarning] = useState<{ entryNums: string[]; fileNames: string[] } | null>(null);
   const [autoSelecting, setAutoSelecting] = useState(false);
 
+  // Derived for back-compat with the entries grid (resize hints).
+  const maxFileSizeMB = requirements.maxSizeMB;
+
   const activeLogs = allLogs?.filter((l) => selectedLogIds.has(l.id)) ?? [];
+  const structureState: string | null = activeLogs[0]?.state ?? null;
+
+  // Keep a live ref to staged so the sequential Fix-all pipeline reads fresh state.
+  const stagedRef = useRef<StagedPhoto[]>(staged);
+  useEffect(() => { stagedRef.current = staged; }, [staged]);
+
+  // ── Requirements: prefer last-used; otherwise seed from the template preset ──
+  // Wait for server templates to hydrate before seeding so we read real DB
+  // requirement fields, not the offline INITIAL_LIST fallback.
+  const { data: serverTemplates } = useTemplates();
+  const presetAppliedRef = useRef(loadLastRequirements() != null);
+  useEffect(() => {
+    if (presetAppliedRef.current || !structureState || !serverTemplates) return;
+    const preset = getTemplateList().find((t) => t.id === structureState);
+    if (!preset) return;
+    presetAppliedRef.current = true;
+    setRequirements({
+      aspectRatio: preset.requiredAspectRatio ?? null,
+      maxSizeMB: preset.maxPhotoSizeKb != null ? Math.round((preset.maxPhotoSizeKb / 1024) * 100) / 100 : null,
+      stampRequired: preset.dateStampRequired ?? false,
+    });
+  }, [structureState, serverTemplates]);
+
+  // ── Persist last-used requirements ──
+  useEffect(() => { saveLastRequirements(requirements); }, [requirements]);
+
+  // ── Lazy-load natural dimensions for photos missing width/height ──
+  useEffect(() => {
+    const missing = staged.filter((p) => (p.width == null || p.height == null) && !!p.previewUrl && !p.error);
+    if (missing.length === 0) return;
+    let cancelled = false;
+    missing.forEach((p) => {
+      loadImageElement(p.previewUrl)
+        .then((img) => {
+          if (cancelled) return;
+          setStaged((prev) => prev.map((x) =>
+            x.id === p.id ? { ...x, width: img.naturalWidth, height: img.naturalHeight } : x));
+        })
+        .catch(() => {});
+    });
+    return () => { cancelled = true; };
+  }, [staged]);
 
   // ── Auto-select all logs for this structure when structureId or logs change ──
   useEffect(() => {
@@ -2519,6 +2825,8 @@ export default function PhotosWorking() {
         preMatchLabel: match?.photoNumber ?? null,
         stamped: false,
         fileSize: file.size,
+        width: null,
+        height: null,
       };
     });
 
@@ -2689,9 +2997,10 @@ export default function PhotosWorking() {
     if (structureId) clearSession(structureId);
   }, [staged, structureId]);
 
-  const handleResizePhotos = useCallback(async (photos: StagedPhoto[]) => {
-    if (!maxFileSizeMB) return;
+  const handleResizePhotos = useCallback(async (photos: StagedPhoto[]): Promise<PhotoCorrection[]> => {
+    if (!maxFileSizeMB) return [];
     const maxBytes = maxFileSizeMB * 1024 * 1024;
+    const corrections: PhotoCorrection[] = [];
     setResizingIds(new Set(photos.map((p) => p.id)));
     for (const photo of photos) {
       try {
@@ -2700,15 +3009,120 @@ export default function PhotosWorking() {
           maxBytes,
         );
         if (photo.file && photo.previewUrl.startsWith("blob:")) URL.revokeObjectURL(photo.previewUrl);
+        corrections.push({ id: photo.id, objectPath, previewUrl, fileSize, width: null, height: null });
         setStaged((prev) =>
-          prev.map((p) => p.id === photo.id ? { ...p, objectPath, previewUrl, fileSize } : p),
+          prev.map((p) => p.id === photo.id ? { ...p, objectPath, previewUrl, fileSize, width: null, height: null } : p),
         );
       } catch {
         // leave the photo as-is if resize fails
       }
       setResizingIds((prev) => { const next = new Set(prev); next.delete(photo.id); return next; });
     }
+    return corrections;
   }, [maxFileSizeMB]);
+
+  // ── Auto center-crop photos to the required aspect ratio ──
+  const handleAutoCrop = useCallback(async (photos: StagedPhoto[]): Promise<PhotoCorrection[]> => {
+    const ratioVal = parseRatio(requirements.aspectRatio);
+    if (ratioVal == null || photos.length === 0) return [];
+    const corrections: PhotoCorrection[] = [];
+    setCorrecting({ phase: "Cropping", done: 0, total: photos.length });
+    for (let i = 0; i < photos.length; i++) {
+      const photo = photos[i];
+      try {
+        const res = await autoCropToRatio(photo.previewUrl, photo.fileName, ratioVal);
+        if (photo.file && photo.previewUrl.startsWith("blob:")) URL.revokeObjectURL(photo.previewUrl);
+        corrections.push({ id: photo.id, objectPath: res.objectPath, previewUrl: res.previewUrl, fileSize: res.fileSize, width: res.width, height: res.height });
+        setStaged((prev) => prev.map((p) => p.id === photo.id
+          ? { ...p, objectPath: res.objectPath, previewUrl: res.previewUrl, fileSize: res.fileSize, width: res.width, height: res.height }
+          : p));
+      } catch (err) {
+        console.error("Auto-crop failed for", photo.fileName, err);
+      }
+      setCorrecting({ phase: "Cropping", done: i + 1, total: photos.length });
+    }
+    setCorrecting(null);
+    return corrections;
+  }, [requirements.aspectRatio]);
+
+  // ── Rotate a single photo 90° clockwise (orientation fix before crop) ──
+  const handleRotate = useCallback(async (photo: StagedPhoto) => {
+    setCorrecting({ phase: "Rotating", done: 0, total: 1 });
+    try {
+      const res = await rotateAndUpload(photo.previewUrl, photo.fileName);
+      if (photo.file && photo.previewUrl.startsWith("blob:")) URL.revokeObjectURL(photo.previewUrl);
+      setStaged((prev) => prev.map((p) => p.id === photo.id
+        ? { ...p, objectPath: res.objectPath, previewUrl: res.previewUrl, fileSize: res.fileSize, width: res.width, height: res.height }
+        : p));
+    } catch (err) {
+      console.error("Rotate failed for", photo.fileName, err);
+    }
+    setCorrecting(null);
+  }, []);
+
+  // ── Fix all: run corrections in fixed order CROP → RESIZE → STAMP ──
+  // Deterministic: each step returns the photos it changed, and we apply those
+  // updates to a local working snapshot so the next step reads fresh data
+  // without waiting on a React re-render.
+  const handleFixAll = useCallback(async () => {
+    const ratioVal = parseRatio(requirements.aspectRatio);
+    const maxBytes = requirements.maxSizeMB ? requirements.maxSizeMB * 1024 * 1024 : null;
+
+    const apply = (list: StagedPhoto[], corrections: PhotoCorrection[]): StagedPhoto[] => {
+      if (corrections.length === 0) return list;
+      const byId = new Map(corrections.map((c) => [c.id, c]));
+      return list.map((p) => {
+        const c = byId.get(p.id);
+        return c ? { ...p, ...c } : p;
+      });
+    };
+
+    let working = stagedRef.current.filter(
+      (p) => !p.assigned && !p.hidden && !p.error && !p.uploading && !!p.objectPath,
+    );
+
+    // 1) CROP — load any missing dimensions first so the crop check is accurate.
+    if (ratioVal != null) {
+      const needDims = working.filter((p) => p.width == null || p.height == null);
+      if (needDims.length > 0) {
+        const dims = await Promise.all(
+          needDims.map(async (p) => {
+            try {
+              const img = await loadImageElement(p.previewUrl);
+              return { id: p.id, w: img.naturalWidth, h: img.naturalHeight };
+            } catch {
+              return null;
+            }
+          }),
+        );
+        const dimMap = new Map(dims.filter((d): d is { id: string; w: number; h: number } => !!d).map((d) => [d.id, d]));
+        working = working.map((p) => {
+          const d = dimMap.get(p.id);
+          return d ? { ...p, width: d.w, height: d.h } : p;
+        });
+      }
+      const cropSet = working.filter((p) => ratioNeedsCrop(p.width, p.height, ratioVal));
+      if (cropSet.length > 0) {
+        working = apply(working, await handleAutoCrop(cropSet));
+      }
+    }
+
+    // 2) RESIZE
+    if (maxBytes != null) {
+      const oversized = working.filter((p) => p.fileSize != null && p.fileSize > maxBytes);
+      if (oversized.length > 0) {
+        working = apply(working, await handleResizePhotos(oversized));
+      }
+    }
+
+    // 3) STAMP
+    if (requirements.stampRequired) {
+      const stampSet = working.filter((p) => !p.stamped);
+      if (stampSet.length > 0) {
+        await executeStamp(stampSet, false);
+      }
+    }
+  }, [requirements.aspectRatio, requirements.maxSizeMB, requirements.stampRequired, handleAutoCrop, handleResizePhotos, executeStamp]);
 
   const handleStagedClick = (photo: StagedPhoto) => {
     setPendingAssign((prev) => prev?.id === photo.id ? null : photo);
@@ -2735,7 +3149,7 @@ export default function PhotosWorking() {
         const u = updates.find((x) => x.id === p.id);
         if (!u) return p;
         if (p.file && p.previewUrl.startsWith("blob:")) URL.revokeObjectURL(p.previewUrl);
-        return { ...p, objectPath: u.objectPath, previewUrl: u.previewUrl };
+        return { ...p, objectPath: u.objectPath, previewUrl: u.previewUrl, width: null, height: null };
       })
     );
     setCropTarget(null);
@@ -2783,10 +3197,14 @@ export default function PhotosWorking() {
           stampingProgress={stampingProgress}
           downloadingAll={downloadingAll}
           pendingAssign={pendingAssign}
-          maxFileSizeMB={maxFileSizeMB}
-          onMaxFileSizeChange={setMaxFileSizeMB}
+          requirements={requirements}
+          onRequirementsChange={setRequirements}
           resizingIds={resizingIds}
           onResizeRequest={handleResizePhotos}
+          onAutoCrop={handleAutoCrop}
+          onRotate={handleRotate}
+          onFixAll={handleFixAll}
+          correcting={correcting}
           matchWarning={matchWarning}
           onDismissMatchWarning={() => setMatchWarning(null)}
           autoSelecting={autoSelecting}
@@ -2824,6 +3242,7 @@ export default function PhotosWorking() {
           allPhotos={staged}
           onClose={() => setCropTarget(null)}
           onCropped={handleCropped}
+          initialRatio={requirements.aspectRatio}
         />
       )}
     </div>

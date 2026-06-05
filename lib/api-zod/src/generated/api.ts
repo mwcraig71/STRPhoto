@@ -421,6 +421,18 @@ export const ListTemplatesResponseItem = zod.object({
     .describe(
       "Agency-required max photo size in KB; used as the field app compression target",
     ),
+  requiredAspectRatio: zod
+    .string()
+    .nullish()
+    .describe(
+      'Agency-required photo aspect ratio (e.g. \"3:2\"); null means no requirement',
+    ),
+  dateStampRequired: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Whether a date\/time stamp must be applied to photos for this agency",
+    ),
   entries: zod.array(
     zod.object({
       id: zod.number(),
@@ -476,6 +488,18 @@ export const UpdateTemplateBody = zod.object({
     .describe(
       "Agency-required max photo size in KB; used as the field app compression target",
     ),
+  requiredAspectRatio: zod
+    .string()
+    .nullish()
+    .describe(
+      'Agency-required photo aspect ratio (e.g. \"3:2\"); null means no requirement',
+    ),
+  dateStampRequired: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Whether a date\/time stamp must be applied to photos for this agency",
+    ),
 });
 
 export const UpdateTemplateResponse = zod.object({
@@ -502,6 +526,18 @@ export const UpdateTemplateResponse = zod.object({
     .nullish()
     .describe(
       "Agency-required max photo size in KB; used as the field app compression target",
+    ),
+  requiredAspectRatio: zod
+    .string()
+    .nullish()
+    .describe(
+      'Agency-required photo aspect ratio (e.g. \"3:2\"); null means no requirement',
+    ),
+  dateStampRequired: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Whether a date\/time stamp must be applied to photos for this agency",
     ),
   entries: zod.array(
     zod.object({
@@ -573,6 +609,18 @@ export const ReplaceTemplateEntriesResponse = zod.object({
     .nullish()
     .describe(
       "Agency-required max photo size in KB; used as the field app compression target",
+    ),
+  requiredAspectRatio: zod
+    .string()
+    .nullish()
+    .describe(
+      'Agency-required photo aspect ratio (e.g. \"3:2\"); null means no requirement',
+    ),
+  dateStampRequired: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Whether a date\/time stamp must be applied to photos for this agency",
     ),
   entries: zod.array(
     zod.object({

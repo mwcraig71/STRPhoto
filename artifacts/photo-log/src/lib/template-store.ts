@@ -20,6 +20,9 @@ export interface TemplateConfig {
   name: string;
   fuaLabel?: string;
   hiddenColumns?: ColumnVisibility;
+  maxPhotoSizeKb?: number | null;
+  requiredAspectRatio?: string | null;
+  dateStampRequired?: boolean;
 }
 
 // ── Storage keys ───────────────────────────────────────────────────────────────
@@ -56,6 +59,9 @@ export function syncTemplatesCache(templates: Template[]): void {
     name: t.name,
     fuaLabel: t.fuaLabel ?? undefined,
     hiddenColumns: t.hiddenColumns as ColumnVisibility | undefined,
+    maxPhotoSizeKb: t.maxPhotoSizeKb ?? null,
+    requiredAspectRatio: t.requiredAspectRatio ?? null,
+    dateStampRequired: t.dateStampRequired ?? false,
   }));
   _saveTemplateList(list);
 

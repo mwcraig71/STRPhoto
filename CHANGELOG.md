@@ -6,6 +6,22 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Added — Photo Requirements bar + order-enforced corrections (Photos Working)
+
+**4-panel requirements header.** The `/photos/:structureId` page header is now a **Photo Requirements** bar with four panels: (1) Photo Drop Zone, (2) Required Aspect Ratio + Crop, (3) Max Size (MB) + Resize, (4) Date & Time Stamp Required + Apply Stamp (`artifacts/photo-log/src/pages/photos-working.tsx`, `DropZone`).
+
+**Per-template presets + last-used memory.** Requirements seed from the structure's template preset (per state) and are remembered across sessions in localStorage (`photo-log:requirements:last`). Changes persist immediately.
+
+**Order-enforced correction flow.** Corrections must run CROP → RESIZE → STAMP. Resize is locked until the aspect-ratio requirement is satisfied; stamp is locked until resize is satisfied. A **Fix all** button runs the full pipeline in order (`handleFixAll`).
+
+**Aspect-ratio compliance.** One-click auto center-crop to the required ratio for all non-compliant photos (`autoCropToRatio` + `handleAutoCrop`), plus manual per-photo crop — `CropModal` now defaults to the required ratio via `initialRatio`.
+
+**Orientation warning + rotate.** A portrait photo where a landscape ratio is required (or vice-versa) raises a warning with a **Rotate** action (`rotateAndUpload` + `handleRotate`).
+
+**Photo dimensions captured.** `StagedPhoto`/`PersistedEntry` now carry `width`/`height`, captured on add and lazy-loaded on restore, used for aspect/orientation checks.
+
+**Backend template fields.** Added `requiredAspectRatio` (text) and `dateStampRequired` (boolean) to the `photo_log_templates` schema, OpenAPI `Template`/`TemplateUpdate`, and `PUT /api/templates/:id`; reuses existing `maxPhotoSizeKb`. New editors added to the Settings template page (aspect-ratio dropdown, max-size, stamp-required checkbox).
+
 ---
 
 ## 2026-05-31 (patch 32)

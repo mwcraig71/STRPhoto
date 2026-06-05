@@ -335,6 +335,13 @@ export interface Template {
    * @nullable
    */
   maxPhotoSizeKb?: number | null;
+  /**
+   * Agency-required photo aspect ratio (e.g. "3:2"); null means no requirement
+   * @nullable
+   */
+  requiredAspectRatio?: string | null;
+  /** Whether a date/time stamp must be applied to photos for this agency */
+  dateStampRequired?: boolean;
   entries: TemplateEntry[];
 }
 
@@ -353,4 +360,11 @@ export interface TemplateUpdate {
    * @nullable
    */
   maxPhotoSizeKb?: number | null;
+  /**
+   * Agency-required photo aspect ratio (e.g. "3:2"); null means no requirement
+   * @nullable
+   */
+  requiredAspectRatio?: string | null;
+  /** Whether a date/time stamp must be applied to photos for this agency */
+  dateStampRequired?: boolean;
 }
