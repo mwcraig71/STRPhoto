@@ -27,11 +27,13 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 `expo-file-system` was used by `lib/sync.ts` but not declared in `artifacts/field-app/package.json` (only present transitively), which can break Metro resolution under pnpm's isolated `node_modules`. Declared `expo-file-system` and added `expo-image-manipulator` as proper dependencies.
 
-### Fixed — Expo Go crash on launch (expo package set out of sync)
+### Fixed — Expo Go "Failed to download remote update" on a fresh device
 
-After adding the two deps above, the field app crashed instantly on launch in Expo Go. Root cause was **cross-package version skew**, not a single bad pin: declaring `expo-file-system` pulled it to `19.0.23` while `expo` itself stayed at `54.0.34`, and `expo-font`/`expo-router` were also a patch behind. Mixing native modules from different SDK 54 patch sets crashes at startup. (An interim attempt to pin `expo-file-system` down to `19.0.22` did not help and only deepened the skew.)
+The on-device error was `java.io.IOException: Failed to download remote update` — Expo Go fetched the manifest fine but the JS bundle download timed out. **Confirmed root cause:** the dev bundle is ~16 MB and a *cold* Metro build takes ~25 s. On a fresh device (no cached bundle) the phone requests the bundle, Metro spends ~25 s building it from scratch, and the connection through the Replit proxy times out before the build finishes. A device that had previously loaded the app worked because it still had an older bundle cached. Verified by fetching the bundle through the proxy: cold = HTTP 200, 16 MB, 25 s; second (warm) fetch = 0.74 s.
 
-Fix: ran `expo install --fix` in `artifacts/field-app` to align the **entire** expo package set to one consistent SDK 54 patch (`expo` `54.0.35`, `expo-file-system` `19.0.23`, `expo-image-manipulator` `14.0.8`, `expo-font` `14.0.12`, `expo-router` `6.0.24`), then killed the stale Metro process, cleared its caches, and restarted so the dev server rebundles against the corrected tree. `expo-doctor`'s "packages should be updated" warning is now gone.
+Fix: pre-warm Metro's bundle cache so the first device request is served from cache instead of triggering a 25 s cold build. **Do not clear Metro's cache (`node_modules/.cache/metro`, `.expo`) unless necessary** — clearing it forces the slow cold build that causes this timeout. Metro persists its cache across workflow restarts, so once warm it stays fast.
+
+While diagnosing, also aligned the entire expo package set to one consistent SDK 54 patch via `expo install --fix` (`expo` `54.0.35`, `expo-file-system` `19.0.23`, `expo-image-manipulator` `14.0.8`, `expo-font` `14.0.12`, `expo-router` `6.0.24`); this cleared `expo-doctor`'s version-mismatch warning but was not the cause of the download error. (An earlier interim pin of `expo-file-system` to `19.0.22` was reverted.)
 
 ---
 
