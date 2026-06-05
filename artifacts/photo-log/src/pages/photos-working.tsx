@@ -13,6 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
@@ -967,7 +968,7 @@ function DropZone({
   showHidden, onToggleShowHidden, stampingProgress, downloadingAll,
   pendingAssign, requirements, onRequirementsChange, resizingIds, onResizeRequest,
   onAutoCrop, onRotate, onFixAll, correcting,
-  matchWarning, onDismissMatchWarning, autoSelecting,
+  matchWarning, onDismissMatchWarning, autoSelecting, onImportBelow,
 }: {
   staged: StagedPhoto[];
   onFiles: (files: File[]) => void;
