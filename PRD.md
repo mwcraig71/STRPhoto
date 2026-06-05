@@ -2,7 +2,7 @@
 # Bridge Photo Log
 
 **Version:** 1.0
-**Last Updated:** 2026-05-25
+**Last Updated:** 2026-06-05
 **Status:** Active Development
 
 ---
@@ -89,6 +89,8 @@ Bridge inspectors currently manage photo logs using spreadsheets, paper forms, o
 - Auto-assignment: app scans filenames for numeric patterns and matches to Photo # fields automatically
 - Manual assignment: inspector can click to assign a photo to a specific log entry
 - Assigned photos hidden from the dropzone to reduce clutter
+- **Photo / # column** displays the formatted physical filename (`{prefix}{zero-padded number}`, e.g. `CER0133`) so inspectors can immediately identify which file to drag to each row. When a prefix is configured on the log, the raw sequential number appears as a small sub-label below the formatted name. Clicking opens the inline editor for the raw number.
+- Thumbnail pre-match labels in the drop zone use the same `{prefix}{padded}` format (e.g. `→ CER0133`) when auto-select runs
 - Sortable table with DSO as the primary sort column (ascending = standard report order)
 - DSO sort uses the `dso` field value, with null/zero entries falling to the bottom
 - Filter by category

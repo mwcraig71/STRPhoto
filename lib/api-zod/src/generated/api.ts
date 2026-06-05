@@ -152,6 +152,8 @@ export const GetPhotoLogResponse = zod.object({
   longitude: zod.string().nullish(),
   sheet: zod.number().nullish(),
   sheetOf: zod.number().nullish(),
+  photoPrefix: zod.string().nullish(),
+  photoPad: zod.number().nullish(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
   entries: zod.array(

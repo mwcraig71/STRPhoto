@@ -14,6 +14,20 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+### Fixed — photoPrefix/photoPad not persisting across page visits
+
+**Root cause:** `GetPhotoLogResponse` Zod schema was missing `photoPrefix` and `photoPad` fields even though they existed in the DB and were saved correctly by `PATCH`. The API server uses `GetPhotoLogResponse.parse()` to serialize the response — Zod strips unknown keys, so the two new fields were silently dropped before reaching the client. On revisit the component re-read an undefined value and reset to defaults.
+
+**Fix:** Added `photoPrefix` and `photoPad` to `PhotoLogWithEntries` in the OpenAPI spec (the schema backing `GET /photo-logs/:id`), re-ran codegen, and restarted the API Server so the rebuilt bundle picks up the new schema.
+
+### Changed — Photos Working: Photo column shows formatted filename
+
+**Formatted photo identifier.** The "Photo / #" column in the flat entries table now shows `{prefix}{padded-number}` (e.g. `CER0133`) instead of just the raw number. This matches the physical file naming convention and makes it easy to identify which file to drag into each row. When a prefix is set, the raw number appears as a small sub-label below the formatted name. Clicking the cell still opens the inline editor for the raw number.
+
+**Thumbnail pre-match label formatted.** The `→ CER0133` label under thumbnails in the drop zone also uses the same format when a prefix and pad are set.
+
+---
+
 ### Added — Per-log photo prefix and zero-pad width
 
 **`photoPrefix` and `photoPad` columns.** `photo_logs` DB table now carries `photo_prefix` (text, default `""`) and `photo_pad` (integer, default `3`), stored server-side per log. Previously the prefix lived only in component state. Both fields round-trip through the OpenAPI spec (`PhotoLog`, `PhotoLogInput`, `PhotoLogUpdate`) and are updated via `PATCH /api/photo-logs/:id`.

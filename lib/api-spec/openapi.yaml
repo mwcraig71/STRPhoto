@@ -621,6 +621,10 @@ components:
           type: ["integer", "null"]
         sheetOf:
           type: ["integer", "null"]
+        photoPrefix:
+          type: ["string", "null"]
+        photoPad:
+          type: ["integer", "null"]
         createdAt:
           type: string
         updatedAt:

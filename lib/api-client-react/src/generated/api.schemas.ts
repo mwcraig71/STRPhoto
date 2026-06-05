@@ -196,6 +196,10 @@ export interface PhotoLogWithEntries {
   sheet?: number | null;
   /** @nullable */
   sheetOf?: number | null;
+  /** @nullable */
+  photoPrefix?: string | null;
+  /** @nullable */
+  photoPad?: number | null;
   createdAt: string;
   updatedAt: string;
   entries: PhotoEntry[];

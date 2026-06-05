@@ -970,6 +970,7 @@ function DropZone({
   pendingAssign, requirements, onRequirementsChange, resizingIds, onResizeRequest,
   onAutoCrop, onRotate, onFixAll, correcting,
   matchWarning, onDismissMatchWarning, autoSelecting, onImportBelow,
+  logPrefix, logPad,
 }: {
   staged: StagedPhoto[];
   onFiles: (files: File[]) => void;
@@ -998,6 +999,8 @@ function DropZone({
   onDismissMatchWarning: () => void;
   autoSelecting: boolean;
   onImportBelow: () => void;
+  logPrefix?: string | null;
+  logPad?: number | null;
 }) {
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -1352,7 +1355,7 @@ function DropZone({
                   </span>
                   {photo.preMatchLabel && !photo.assigned && (
                     <span className="text-[8px] font-mono text-emerald-600 text-center leading-tight" title={`Will assign to photo #${photo.preMatchLabel}`}>
-                      → #{photo.preMatchLabel}
+                      → {formatPhotoName(photo.preMatchLabel, logPrefix, logPad) ?? `#${photo.preMatchLabel}`}
                     </span>
                   )}
                   <div className="flex items-center gap-0.5">
@@ -1840,10 +1843,28 @@ function EditableDescription({
 }
 
 // ── Editable photo number cell ────────────────────────────────────────────────
-function EditablePhotoNumber({ value, onSave }: { value: string | null | undefined; onSave: (v: string) => void }) {
+function formatPhotoName(value: string | null | undefined, prefix: string | null | undefined, pad: number | null | undefined): string | null {
+  if (!value) return null;
+  const p = prefix ?? "";
+  const w = pad ?? 3;
+  const num = parseInt(value, 10);
+  if (!isNaN(num)) return `${p}${String(num).padStart(w, "0")}`;
+  return p ? `${p}${value}` : value;
+}
+
+function EditablePhotoNumber({
+  value, prefix, pad, onSave,
+}: {
+  value: string | null | undefined;
+  prefix?: string | null;
+  pad?: number | null;
+  onSave: (v: string) => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value ?? "");
   useEffect(() => { setDraft(value ?? ""); }, [value]);
+
+  const formatted = formatPhotoName(value, prefix, pad);
 
   if (editing) {
     return (
@@ -1857,19 +1878,25 @@ function EditablePhotoNumber({ value, onSave }: { value: string | null | undefin
           if (e.key === "Escape") { setEditing(false); setDraft(value ?? ""); }
         }}
         onClick={(e) => e.stopPropagation()}
-        className="w-16 text-xs font-mono border border-primary/50 rounded px-1 py-0.5 bg-background focus:outline-none focus:ring-1 focus:ring-primary/60"
+        className="w-20 text-xs font-mono border border-primary/50 rounded px-1 py-0.5 bg-background focus:outline-none focus:ring-1 focus:ring-primary/60"
         placeholder="Photo #"
       />
     );
   }
   return (
     <button
-      className="group flex items-center gap-0.5 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors text-left"
+      className="group flex flex-col items-start gap-0 text-left"
       onClick={(e) => { e.stopPropagation(); setEditing(true); }}
-      title="Click to edit photo number"
+      title={formatted ? `${formatted} — click to edit` : "Click to set photo number"}
     >
-      <span>{value || <span className="opacity-30">—</span>}</span>
-      <Pencil className="h-2.5 w-2.5 opacity-0 group-hover:opacity-50 transition-opacity flex-shrink-0" />
+      {formatted
+        ? <span className="text-xs font-mono font-medium text-foreground leading-tight">{formatted}</span>
+        : <span className="text-xs font-mono text-muted-foreground/40">—</span>
+      }
+      {formatted && prefix && (
+        <span className="text-[9px] font-mono text-muted-foreground/50 leading-tight">#{value}</span>
+      )}
+      <Pencil className="h-2.5 w-2.5 opacity-0 group-hover:opacity-50 transition-opacity flex-shrink-0 absolute hidden" />
     </button>
   );
 }
@@ -2509,6 +2536,8 @@ function FlatEntriesTable({
                         <PhotoCell entry={entry} logId={entry._log.id} />
                         <EditablePhotoNumber
                           value={entry.photoNumber}
+                          prefix={entry._log?.photoPrefix}
+                          pad={entry._log?.photoPad}
                           onSave={(v) => handleSavePhotoNumber(entry, v)}
                         />
                       </div>
@@ -3199,6 +3228,8 @@ export default function PhotosWorking() {
           onDismissMatchWarning={() => setMatchWarning(null)}
           autoSelecting={autoSelecting}
           onImportBelow={handleImportBelow}
+          logPrefix={activeLogs[0]?.photoPrefix}
+          logPad={activeLogs[0]?.photoPad}
         />
 
         {/* Flat intermixed entries table */}
