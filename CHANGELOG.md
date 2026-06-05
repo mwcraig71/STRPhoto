@@ -14,13 +14,16 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
-### Fixed — Photos Working: three issues
+### Fixed — Photos Working: three bugs (resize, prefix matching, clear photo)
 
-**1. Resize works on freshly dropped photos (no prior upload required).** The "Resize oversized" button previously required photos to be uploaded to object storage first (`objectPath` set). Since `resizePhoto` operates entirely on the client via canvas + `previewUrl`, the requirement was unnecessary. Now all active staged photos (blob or uploaded) are included in the oversized set. Pixel dimensions are also loaded immediately on drop so aspect-ratio checks resolve without waiting for upload.
+**1. Resize now maximises quality — file lands as close to the limit as possible.**
+The previous algorithm accepted the first attempt that came in under the target, which could produce files far smaller than needed (e.g. 400 KB when the limit was 1.2 MB). The new algorithm performs a binary search over dimension scale (at fixed quality 0.92) to find the *largest* file that still fits. The search converges in ≤14 iterations; a quality-reduction fallback handles the rare case where even the smallest scale is still over the limit.
 
-**2. Prefix-gated auto-matching.** When a log has a `photoPrefix` set (e.g. `CER`), auto-match and auto-assign now only consider files whose leading alphabetic prefix matches that prefix. A file named `N-010.JPG` or `K1596.JPG` will no longer be matched to CER-prefixed log entries even if the numbers align.
+**2. Prefix-gated auto-matching now works reliably.**
+`handleFiles` and `tryAutoAssign` previously read the log list from the React Query cache via `queryClient.getQueryData(getListPhotoLogsQueryKey())`. That cache is empty when photos are dropped right after page load, so `logPrefix` silently became `""` and all files matched regardless of prefix. Both callbacks now read `activeLogs` directly from the component closure (added to `useCallback` dependency arrays), which is always populated from `useListPhotoLogs()`.
 
-**3. Clear photo assignment from a row.** Hovering over a photo thumbnail in the flat entries table now reveals a small red × button. Clicking it clears the `photoUrl` on that entry so the row is unassigned and the photo slot is freed.
+**3. "Clear photo" × button now works.**
+`handleClearPhoto` sends `{ photoUrl: null }` via PATCH. The generated `UpdatePhotoEntryBody` Zod schema previously had `photoUrl: zod.string().optional()`, so `null` failed server-side validation and returned 400 silently. Fixed by updating `PhotoEntryUpdate` in the OpenAPI spec to `type: ["string", "null"]`, re-running codegen, and restarting the API server.
 
 ---
 

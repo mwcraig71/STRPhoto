@@ -734,7 +734,7 @@ components:
         photoPrefix:
           type: string
         photoUrl:
-          type: string
+          type: ["string", "null"]
 
     ReorderItem:
       type: object

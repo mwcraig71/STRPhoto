@@ -250,7 +250,8 @@ export interface PhotoEntryUpdate {
   fua?: boolean;
   isRequired?: boolean;
   photoPrefix?: string;
-  photoUrl?: string;
+  /** @nullable */
+  photoUrl?: string | null;
 }
 
 export interface ReorderItem {

@@ -320,7 +320,7 @@ export const UpdatePhotoEntryBody = zod.object({
   fua: zod.boolean().optional(),
   isRequired: zod.boolean().optional(),
   photoPrefix: zod.string().optional(),
-  photoUrl: zod.string().optional(),
+  photoUrl: zod.string().nullish(),
 });
 
 export const UpdatePhotoEntryResponse = zod.object({

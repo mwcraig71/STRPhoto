@@ -9,7 +9,6 @@ import {
   useDeletePhotoEntry,
   useCreatePhotoEntry,
   getListPhotoEntriesQueryKey,
-  getListPhotoLogsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -802,42 +801,58 @@ async function resizePhoto(
   maxBytes: number,
 ): Promise<{ objectPath: string; previewUrl: string; fileSize: number }> {
   const img = await loadImageElement(target.previewUrl);
-  const currentBytes = target.fileSize ?? maxBytes * 4;
 
-  // Estimate starting scale so first attempt is likely to land under target
-  let scale = Math.min(1.0, Math.sqrt(maxBytes / currentBytes) * 1.1);
-  let quality = 0.85;
-
-  for (let attempt = 0; attempt < 10; attempt++) {
+  const encode = async (scale: number, quality: number): Promise<Blob> => {
     const w = Math.max(64, Math.round(img.naturalWidth * scale));
     const h = Math.max(64, Math.round(img.naturalHeight * scale));
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
-    const ctx = canvas.getContext("2d")!;
-    ctx.drawImage(img, 0, 0, w, h);
-
-    const blob = await new Promise<Blob>((resolve, reject) =>
+    canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
+    return new Promise<Blob>((resolve, reject) =>
       canvas.toBlob(
         (b) => (b ? resolve(b) : reject(new Error("toBlob failed"))),
         "image/jpeg",
         quality,
       ),
     );
+  };
 
+  // Binary search: find the largest dimension scale that keeps the file ≤ maxBytes.
+  // This maximises quality — the result will be as close to maxBytes as possible.
+  const HIGH_Q = 0.92;
+  let lo = 0.05;
+  let hi = 1.0;
+  let bestBlob: Blob | null = null;
+
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2;
+    const blob = await encode(mid, HIGH_Q);
     if (blob.size <= maxBytes) {
-      const fileName = target.fileName.replace(/\.[^.]+$/, "_resized.jpg");
-      const file = new File([blob], fileName, { type: "image/jpeg" });
-      const objectPath = await uploadFile(file);
-      return { objectPath, previewUrl: `/api/storage${objectPath}`, fileSize: blob.size };
+      bestBlob = blob;
+      lo = mid; // fits — try a larger scale
+    } else {
+      hi = mid; // too big — try a smaller scale
     }
-
-    // Converge: scale by sqrt of the ratio plus a small safety margin
-    scale = Math.min(scale, scale * Math.sqrt(maxBytes / blob.size) * 0.95);
-    quality = Math.max(0.4, quality - 0.08);
+    if (hi - lo < 0.015) break; // converged
   }
 
-  throw new Error("Could not reduce image below target size");
+  if (!bestBlob) {
+    // Even the smallest scale (0.05) is over the limit — reduce quality too.
+    let q = 0.75;
+    for (let i = 0; i < 8; i++) {
+      const blob = await encode(lo, q);
+      if (blob.size <= maxBytes) { bestBlob = blob; break; }
+      q = Math.max(0.3, q - 0.12);
+    }
+  }
+
+  if (!bestBlob) throw new Error("Could not reduce image below target size");
+
+  const fileName = target.fileName.replace(/\.[^.]+$/, "_resized.jpg");
+  const file = new File([bestBlob], fileName, { type: "image/jpeg" });
+  const objectPath = await uploadFile(file);
+  return { objectPath, previewUrl: `/api/storage${objectPath}`, fileSize: bestBlob.size };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2758,10 +2773,9 @@ export default function PhotosWorking() {
     const fileNums = extractFilePhotoNums(fileName);
     if (fileNums.length === 0) return;
     const filePrefix = extractFilePrefix(fileName);
-    const allLogs = queryClient.getQueryData<any[]>(getListPhotoLogsQueryKey()) ?? [];
 
     for (const logId of selectedLogIds) {
-      const logMeta = allLogs.find((l) => l.id === logId);
+      const logMeta = activeLogs.find((l: any) => l.id === logId);
       const logPrefix = (logMeta?.photoPrefix ?? "").toUpperCase();
       // If the log has a prefix and the file's prefix doesn't match, skip this log entirely.
       if (logPrefix && filePrefix && filePrefix !== logPrefix) continue;
@@ -2788,17 +2802,17 @@ export default function PhotosWorking() {
       });
       return; // stop after first successful assignment
     }
-  }, [selectedLogIds, queryClient, updateEntry]);
+  }, [selectedLogIds, queryClient, updateEntry, activeLogs]);
 
   // ── Drop handler — creates local previews, immediately attempts pre-matching ──
   const handleFiles = useCallback((files: File[]) => {
     // Collect all unassigned entries from selected logs for pre-matching.
     // Group by logId so we can also look up the log's prefix for prefix-gated matching.
-    const allLogs = queryClient.getQueryData<any[]>(getListPhotoLogsQueryKey()) ?? [];
+    // Use activeLogs directly — queryClient cache may be empty when photos are first dropped.
     const entriesByLog: Array<{ photoNumber: string; logPrefix: string }> = [];
     const entryNumSet = new Set<string>();
     for (const logId of selectedLogIds) {
-      const logMeta = allLogs.find((l) => l.id === logId);
+      const logMeta = activeLogs.find((l: any) => l.id === logId);
       const logPrefix = (logMeta?.photoPrefix ?? "").toUpperCase();
       const logEntries = queryClient.getQueryData<any[]>(getListPhotoEntriesQueryKey(logId));
       if (logEntries) {
@@ -2870,6 +2884,7 @@ export default function PhotosWorking() {
 
     for (const photo of newPhotos) {
       // EXIF / filename date — runs on local file, no network needed
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
       readExifDateTaken(photo.file!).then((exifDate) => {
         if (exifDate) {
           setStaged((prev) =>
@@ -2889,7 +2904,7 @@ export default function PhotosWorking() {
         }
       });
     }
-  }, [selectedLogIds, queryClient]);
+  }, [selectedLogIds, queryClient, activeLogs]);
 
   // ── Upload all pending — sends locally-staged photos to the server ──
   const handleUploadAll = useCallback(() => {
