@@ -1032,6 +1032,11 @@ function DropZone({
     ? correctable.filter((p) => p.width == null || p.height == null)
     : [];
   const orientationWarn = cropNeeded.filter((p) => ratioOrientationMismatch(p.width, p.height, reqRatio));
+  // All staged photos that exceed the limit (includes not-yet-uploaded — fileSize is known from File object).
+  const oversizedAll = maxFileSizeBytes
+    ? staged.filter((p) => !p.assigned && !p.hidden && !p.error && p.fileSize != null && p.fileSize > maxFileSizeBytes)
+    : [];
+  // Uploaded oversized photos (have objectPath — can actually be resized right now).
   const oversized = maxFileSizeBytes
     ? correctable.filter((p) => p.fileSize != null && p.fileSize > maxFileSizeBytes)
     : [];
@@ -1040,8 +1045,8 @@ function DropZone({
     : [];
   const cropDone = cropNeeded.length === 0 && dimsPending.length === 0;
   const resizeUnlocked = cropDone;
-  const stampUnlocked = cropDone && oversized.length === 0;
-  const anyToFix = cropNeeded.length > 0 || oversized.length > 0 || stampNeeded.length > 0;
+  const stampUnlocked = cropDone && oversizedAll.length === 0;
+  const anyToFix = cropNeeded.length > 0 || oversizedAll.length > 0 || stampNeeded.length > 0;
   const busy = !!correcting || resizingIds.size > 0 || !!stampingProgress;
   const allAnalyzed = staged.length >= 2 && staged.every((p) => !p.analyzingQuality && (p.quality || p.error));
   const similarPairs = allAnalyzed ? findSimilarPairs(staged) : [];
@@ -1153,8 +1158,8 @@ function DropZone({
               />
               <span className="text-xs text-muted-foreground">MB</span>
               {maxFileSizeBytes != null && (
-                <span className={`text-xs ${oversized.length > 0 ? "text-orange-600" : "text-green-600"}`}>
-                  {oversized.length > 0 ? `${oversized.length} oversized` : "✓ all OK"}
+                <span className={`text-xs ${oversizedAll.length > 0 ? "text-orange-600" : "text-green-600"}`}>
+                  {oversizedAll.length > 0 ? `${oversizedAll.length} oversized` : "✓ all OK"}
                 </span>
               )}
             </div>
@@ -1162,10 +1167,10 @@ function DropZone({
               className="h-7 gap-1.5 text-xs mt-auto border-orange-400/60 text-orange-600 hover:bg-orange-50 hover:border-orange-500 disabled:border-border disabled:text-muted-foreground"
               disabled={oversized.length === 0 || !resizeUnlocked || busy}
               onClick={() => onResizeRequest(oversized)}
-              title={!resizeUnlocked ? "Crop photos to the required ratio first" : "Resize oversized photos under the max size"}>
+              title={!resizeUnlocked ? "Crop photos to the required ratio first" : oversized.length === 0 && oversizedAll.length > 0 ? "Upload photos first, then resize" : "Resize oversized photos under the max size"}>
               {resizingIds.size > 0
                 ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Resizing…</>
-                : <><Minimize2 className="h-3.5 w-3.5" /> Resize oversized{oversized.length > 0 ? ` (${oversized.length})` : ""}</>}
+                : <><Minimize2 className="h-3.5 w-3.5" /> Resize oversized{oversizedAll.length > 0 ? ` (${oversizedAll.length})` : ""}</>}
             </Button>
           </div>
 
@@ -1287,7 +1292,7 @@ function DropZone({
 
             {/* Thumbnail strip */}
             {visible.length > 0 && (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 max-h-[360px] overflow-y-auto pr-1">
                 {visible.map((photo) => {
                   const isPending = pendingAssign?.id === photo.id;
                   const canAssign = !photo.assigned && !photo.uploading && !photo.error && !!photo.objectPath;
