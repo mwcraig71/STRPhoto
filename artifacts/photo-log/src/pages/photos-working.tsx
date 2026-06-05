@@ -2424,12 +2424,18 @@ function FlatEntriesTable({
           })()}
           <span className="text-xs text-muted-foreground">
             {allEntries.length} {allEntries.length === 1 ? "entry" : "entries"}
-            {activeLogs.map((log) => (
-              <Link key={log.id} href={`/logs/${log.id}`}
-                className="ml-2 text-primary hover:underline inline-flex items-center gap-0.5">
-                {log.title || `Log #${log.id}`} <ExternalLink className="h-3 w-3" />
-              </Link>
-            ))}
+            {activeLogs.map((log) => {
+              const logEntries = entriesByLog[log.id] ?? [];
+              const photoCount = logEntries.filter((e) => e.photoUrl).length;
+              return (
+                <Link key={log.id} href={`/logs/${log.id}`}
+                  className="ml-2 text-primary hover:underline inline-flex items-center gap-0.5">
+                  {log.team || log.title || `Log #${log.id}`}
+                  {` (${photoCount})`}
+                  <ExternalLink className="h-3 w-3 ml-0.5" />
+                </Link>
+              );
+            })}
           </span>
         </div>
       </div>

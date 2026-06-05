@@ -6,6 +6,12 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Changed — Photos Working: log links show team name + photo count
+
+Log links in the entry toolbar (e.g. "187 entries …") now display the team member name instead of the log title, followed by the number of photos assigned in that log in parentheses — e.g. `KLR (23)`. Falls back to the log title if no team is set.
+
+---
+
 ### Changed — 4-panel header restructure (Photos Working)
 
 **Drop Zone promoted into the grid.** The full-width Photo Drop Zone section that previously sat below the collapsible requirements card has been removed. The Drop Zone is now Panel 1 of the always-visible 4-panel grid (Drop Zone / Required Aspect Ratio / Max Size / Date & Time Stamp), so all controls appear in one scannable row. The upload button, import-below link, download-all, and clear actions are compacted into Panel 1 alongside the drag-drop target.
