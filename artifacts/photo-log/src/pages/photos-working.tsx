@@ -3172,7 +3172,7 @@ export default function PhotosWorking() {
   return (
     <div className="h-screen bg-background flex flex-col overflow-hidden">
       <AppNav />
-      <main className="flex-1 p-6 flex flex-col gap-4 max-w-[1400px] mx-auto w-full overflow-hidden">
+      <main className="flex-1 p-6 flex flex-col gap-4 max-w-[1400px] mx-auto w-full overflow-y-auto">
         {/* Page header with back button */}
         <div className="flex items-center gap-3">
           <Link href="/photos">
