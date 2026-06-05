@@ -14,6 +14,16 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+### Fixed — Photos Working: three issues
+
+**1. Resize works on freshly dropped photos (no prior upload required).** The "Resize oversized" button previously required photos to be uploaded to object storage first (`objectPath` set). Since `resizePhoto` operates entirely on the client via canvas + `previewUrl`, the requirement was unnecessary. Now all active staged photos (blob or uploaded) are included in the oversized set. Pixel dimensions are also loaded immediately on drop so aspect-ratio checks resolve without waiting for upload.
+
+**2. Prefix-gated auto-matching.** When a log has a `photoPrefix` set (e.g. `CER`), auto-match and auto-assign now only consider files whose leading alphabetic prefix matches that prefix. A file named `N-010.JPG` or `K1596.JPG` will no longer be matched to CER-prefixed log entries even if the numbers align.
+
+**3. Clear photo assignment from a row.** Hovering over a photo thumbnail in the flat entries table now reveals a small red × button. Clicking it clears the `photoUrl` on that entry so the row is unassigned and the photo slot is freed.
+
+---
+
 ### Fixed — photoPrefix/photoPad not persisting across page visits
 
 **Root cause:** `GetPhotoLogResponse` Zod schema was missing `photoPrefix` and `photoPad` fields even though they existed in the DB and were saved correctly by `PATCH`. The API server uses `GetPhotoLogResponse.parse()` to serialize the response — Zod strips unknown keys, so the two new fields were silently dropped before reaching the client. On revisit the component re-read an undefined value and reset to defaults.

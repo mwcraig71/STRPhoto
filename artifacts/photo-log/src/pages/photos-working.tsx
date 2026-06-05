@@ -9,6 +9,7 @@ import {
   useDeletePhotoEntry,
   useCreatePhotoEntry,
   getListPhotoEntriesQueryKey,
+  getListPhotoLogsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -321,6 +322,13 @@ function numMatches(fileNum: number, entryNum: number): boolean {
     if (fileNum % mag === entryNum) return true;
   }
   return false;
+}
+
+/** Extracts the leading alphabetic prefix from a filename (e.g. "CER0188.JPG" → "CER", "N-010.JPG" → "N"). */
+function extractFilePrefix(fileName: string): string {
+  const base = fileName.replace(/\.[^.]+$/, "");
+  const m = base.match(/^([A-Za-z]+)/);
+  return m ? m[1].toUpperCase() : "";
 }
 
 function photoEntryMatchesFile(entryPhotoNum: string, fileNums: number[]): boolean {
@@ -1025,30 +1033,28 @@ function DropZone({
   const reqRatio = parseRatio(requirements.aspectRatio);
   const maxFileSizeBytes = requirements.maxSizeMB ? requirements.maxSizeMB * 1024 * 1024 : null;
   const correctable = staged.filter((p) => !p.assigned && !p.hidden && !p.error && !p.uploading && !!p.objectPath);
+  // allActive includes blob-only photos (not yet uploaded) for ratio/size checks —
+  // crop, resize, and stamp utilities all operate on previewUrl so blob URLs work fine.
+  const allActive = staged.filter((p) => !p.assigned && !p.hidden && !p.error && !p.uploading);
   const cropNeeded = reqRatio != null
-    ? correctable.filter((p) => ratioNeedsCrop(p.width, p.height, reqRatio))
+    ? allActive.filter((p) => ratioNeedsCrop(p.width, p.height, reqRatio))
     : [];
-  // Photos whose dimensions haven't loaded yet — can't verify the ratio, so
-  // keep the flow locked until they resolve (avoids unlocking resize/stamp early).
+  // Photos whose dimensions haven't loaded yet — keep locked until they resolve.
   const dimsPending = reqRatio != null
-    ? correctable.filter((p) => p.width == null || p.height == null)
+    ? allActive.filter((p) => p.width == null || p.height == null)
     : [];
   const orientationWarn = cropNeeded.filter((p) => ratioOrientationMismatch(p.width, p.height, reqRatio));
-  // All staged photos that exceed the limit (includes not-yet-uploaded — fileSize is known from File object).
-  const oversizedAll = maxFileSizeBytes
-    ? staged.filter((p) => !p.assigned && !p.hidden && !p.error && p.fileSize != null && p.fileSize > maxFileSizeBytes)
-    : [];
-  // Uploaded oversized photos (have objectPath — can actually be resized right now).
+  // All active photos that exceed the limit (blob or uploaded — resizePhoto works on either).
   const oversized = maxFileSizeBytes
-    ? correctable.filter((p) => p.fileSize != null && p.fileSize > maxFileSizeBytes)
+    ? allActive.filter((p) => p.fileSize != null && p.fileSize > maxFileSizeBytes)
     : [];
   const stampNeeded = requirements.stampRequired
     ? correctable.filter((p) => !p.stamped)
     : [];
   const cropDone = cropNeeded.length === 0 && dimsPending.length === 0;
   const resizeUnlocked = cropDone;
-  const stampUnlocked = cropDone && oversizedAll.length === 0;
-  const anyToFix = cropNeeded.length > 0 || oversizedAll.length > 0 || stampNeeded.length > 0;
+  const stampUnlocked = cropDone && oversized.length === 0;
+  const anyToFix = cropNeeded.length > 0 || oversized.length > 0 || stampNeeded.length > 0;
   const busy = !!correcting || resizingIds.size > 0 || !!stampingProgress;
   const allAnalyzed = staged.length >= 2 && staged.every((p) => !p.analyzingQuality && (p.quality || p.error));
   const similarPairs = allAnalyzed ? findSimilarPairs(staged) : [];
@@ -1213,8 +1219,8 @@ function DropZone({
               />
               <span className="text-xs text-muted-foreground">MB</span>
               {maxFileSizeBytes != null && (
-                <span className={`text-xs ${oversizedAll.length > 0 ? "text-orange-600" : "text-green-600"}`}>
-                  {oversizedAll.length > 0 ? `${oversizedAll.length} oversized` : "✓ all OK"}
+                <span className={`text-xs ${oversized.length > 0 ? "text-orange-600" : "text-green-600"}`}>
+                  {oversized.length > 0 ? `${oversized.length} oversized` : "✓ all OK"}
                 </span>
               )}
             </div>
@@ -1222,10 +1228,10 @@ function DropZone({
               className="h-7 gap-1.5 text-xs mt-auto border-orange-400/60 text-orange-600 hover:bg-orange-50 hover:border-orange-500 disabled:border-border disabled:text-muted-foreground"
               disabled={oversized.length === 0 || !resizeUnlocked || busy}
               onClick={() => onResizeRequest(oversized)}
-              title={!resizeUnlocked ? "Crop photos to the required ratio first" : oversized.length === 0 && oversizedAll.length > 0 ? "Upload photos first, then resize" : "Resize oversized photos under the max size"}>
+              title={!resizeUnlocked ? "Crop photos to the required ratio first" : "Resize oversized photos under the max size"}>
               {resizingIds.size > 0
                 ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Resizing…</>
-                : <><Minimize2 className="h-3.5 w-3.5" /> Resize oversized{oversizedAll.length > 0 ? ` (${oversizedAll.length})` : ""}</>}
+                : <><Minimize2 className="h-3.5 w-3.5" /> Resize oversized{oversized.length > 0 ? ` (${oversized.length})` : ""}</>}
             </Button>
           </div>
 
@@ -2180,6 +2186,13 @@ function FlatEntriesTable({
     );
   }, [updateEntry, queryClient]);
 
+  const handleClearPhoto = useCallback((entry: any) => {
+    updateEntry.mutate(
+      { logId: entry._log.id, id: entry.id, data: { photoUrl: null } },
+      { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) }); } }
+    );
+  }, [updateEntry, queryClient]);
+
   const defectCategoryDefaults = useMemo(() => {
     const map = new Map<string, number>();
     for (const log of activeLogs) {
@@ -2533,7 +2546,18 @@ function FlatEntriesTable({
                     )}
                     <TableCell className="p-2 w-36">
                       <div className="flex items-center gap-2">
-                        <PhotoCell entry={entry} logId={entry._log.id} />
+                        <div className="relative group/photo flex-shrink-0">
+                          <PhotoCell entry={entry} logId={entry._log.id} />
+                          {entry.photoUrl && (
+                            <button
+                              className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-destructive text-white flex items-center justify-center opacity-0 group-hover/photo:opacity-100 transition-opacity z-10 shadow-sm"
+                              onClick={(e) => { e.stopPropagation(); handleClearPhoto(entry); }}
+                              title="Clear photo assignment"
+                            >
+                              <X className="h-2.5 w-2.5" />
+                            </button>
+                          )}
+                        </div>
                         <EditablePhotoNumber
                           value={entry.photoNumber}
                           prefix={entry._log?.photoPrefix}
@@ -2733,8 +2757,15 @@ export default function PhotosWorking() {
     if (selectedLogIds.size === 0) return;
     const fileNums = extractFilePhotoNums(fileName);
     if (fileNums.length === 0) return;
+    const filePrefix = extractFilePrefix(fileName);
+    const allLogs = queryClient.getQueryData<any[]>(getListPhotoLogsQueryKey()) ?? [];
 
     for (const logId of selectedLogIds) {
+      const logMeta = allLogs.find((l) => l.id === logId);
+      const logPrefix = (logMeta?.photoPrefix ?? "").toUpperCase();
+      // If the log has a prefix and the file's prefix doesn't match, skip this log entirely.
+      if (logPrefix && filePrefix && filePrefix !== logPrefix) continue;
+
       const entries = queryClient.getQueryData<any[]>(getListPhotoEntriesQueryKey(logId));
       if (!entries) continue;
       const match = entries.find(
@@ -2761,15 +2792,19 @@ export default function PhotosWorking() {
 
   // ── Drop handler — creates local previews, immediately attempts pre-matching ──
   const handleFiles = useCallback((files: File[]) => {
-    // Collect all unassigned entries from selected logs for pre-matching
-    const allEntries: { photoNumber: string }[] = [];
+    // Collect all unassigned entries from selected logs for pre-matching.
+    // Group by logId so we can also look up the log's prefix for prefix-gated matching.
+    const allLogs = queryClient.getQueryData<any[]>(getListPhotoLogsQueryKey()) ?? [];
+    const entriesByLog: Array<{ photoNumber: string; logPrefix: string }> = [];
     const entryNumSet = new Set<string>();
     for (const logId of selectedLogIds) {
+      const logMeta = allLogs.find((l) => l.id === logId);
+      const logPrefix = (logMeta?.photoPrefix ?? "").toUpperCase();
       const logEntries = queryClient.getQueryData<any[]>(getListPhotoEntriesQueryKey(logId));
       if (logEntries) {
         for (const e of logEntries) {
           if (e.photoNumber && !e.photoUrl) {
-            allEntries.push({ photoNumber: e.photoNumber });
+            entriesByLog.push({ photoNumber: e.photoNumber, logPrefix });
             entryNumSet.add(e.photoNumber);
           }
         }
@@ -2779,7 +2814,12 @@ export default function PhotosWorking() {
     let matchCount = 0;
     const newPhotos: StagedPhoto[] = files.map((file) => {
       const fileNums = extractFilePhotoNums(file.name);
-      const match = allEntries.find((e) => photoEntryMatchesFile(e.photoNumber, fileNums));
+      const filePrefix = extractFilePrefix(file.name);
+      // Only match if: no log prefix set, OR the file's alphabetic prefix matches the log prefix.
+      const match = entriesByLog.find((e) => {
+        if (e.logPrefix && filePrefix && filePrefix !== e.logPrefix) return false;
+        return photoEntryMatchesFile(e.photoNumber, fileNums);
+      });
       if (match) matchCount++;
       return {
         id: `${Date.now()}-${Math.random()}`,
@@ -2805,6 +2845,17 @@ export default function PhotosWorking() {
     });
 
     setStaged((prev) => [...prev, ...newPhotos]);
+
+    // Load pixel dimensions immediately so aspect-ratio checks work without upload.
+    for (const photo of newPhotos) {
+      loadImageElement(photo.previewUrl).then((img) => {
+        setStaged((prev) => prev.map((p) =>
+          p.id === photo.id && (p.width == null || p.height == null)
+            ? { ...p, width: img.naturalWidth, height: img.naturalHeight }
+            : p
+        ));
+      }).catch(() => {});
+    }
 
     // Warn when no files matched any log entry
     if (files.length > 0 && entryNumSet.size > 0 && matchCount === 0) {
