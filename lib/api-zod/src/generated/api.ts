@@ -312,7 +312,7 @@ export const UpdatePhotoEntryBody = zod.object({
   dso: zod.number().optional(),
   entryType: zod.enum(["inventory", "defect"]).optional(),
   photoNumber: zod.string().optional(),
-  photoEndNumber: zod.string().optional(),
+  photoEndNumber: zod.string().nullish(),
   category: zod.string().optional(),
   location: zod.string().optional(),
   looking: zod.string().optional(),
