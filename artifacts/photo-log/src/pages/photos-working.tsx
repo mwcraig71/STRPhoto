@@ -1109,59 +1109,6 @@ function DropZone({
           </div>
         )}
 
-        {/* Photo Drop Zone — full width */}
-        <div
-          className={`rounded-lg border-2 border-dashed transition-colors cursor-pointer
-            ${dragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/10"}`}
-          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={handleDrop}
-          onClick={() => inputRef.current?.click()}
-        >
-          <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleInputChange} />
-          <div className="flex items-center justify-between px-4 py-3 gap-3">
-            <div className="flex items-center gap-2 text-muted-foreground select-none">
-              <Upload className="h-5 w-5 opacity-50 shrink-0" />
-              <span className="text-sm">{staged.length === 0 ? "Drop photos or click to browse" : "Drop more photos"}</span>
-            </div>
-            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-              {(() => {
-                const pendingCount = staged.filter((p) => p.file && !p.objectPath && !p.uploading && !p.error).length;
-                const uploadingCount = staged.filter((p) => p.uploading).length;
-                if (pendingCount === 0 && uploadingCount === 0) return null;
-                return (
-                  <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={onUploadAll} disabled={uploadingCount > 0}>
-                    {uploadingCount > 0
-                      ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> {uploadingCount} uploading…</>
-                      : <><Upload className="h-3.5 w-3.5" /> Upload {pendingCount}</>}
-                  </Button>
-                );
-              })()}
-              {staged.length > 0 && (
-                <button
-                  className="text-xs font-medium text-primary hover:text-primary/70 transition-colors"
-                  onClick={onImportBelow}
-                  title="Auto-assign all uploaded photos to matching log entries below"
-                >
-                  import below
-                </button>
-              )}
-              {readyToDownload.length > 0 && (
-                <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onDownloadAll} disabled={downloadingAll}>
-                  {downloadingAll
-                    ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    : <><Download className="h-3.5 w-3.5" /> {readyToDownload.length}</>}
-                </Button>
-              )}
-              {staged.length > 0 && (
-                <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" onClick={onClearSession}>
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-
         {/* Photo Requirements — collapsible */}
         <div className="rounded-lg border border-border bg-muted/5">
           <button
@@ -1297,6 +1244,59 @@ function DropZone({
 
             </div>
           )}
+        </div>
+
+        {/* Photo Drop Zone — full width, below requirements */}
+        <div
+          className={`rounded-lg border-2 border-dashed transition-colors cursor-pointer
+            ${dragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/10"}`}
+          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={handleDrop}
+          onClick={() => inputRef.current?.click()}
+        >
+          <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleInputChange} />
+          <div className="flex items-center justify-between px-4 py-3 gap-3">
+            <div className="flex items-center gap-2 text-muted-foreground select-none">
+              <Upload className="h-5 w-5 opacity-50 shrink-0" />
+              <span className="text-sm">{staged.length === 0 ? "Drop photos or click to browse" : "Drop more photos"}</span>
+            </div>
+            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+              {(() => {
+                const pendingCount = staged.filter((p) => p.file && !p.objectPath && !p.uploading && !p.error).length;
+                const uploadingCount = staged.filter((p) => p.uploading).length;
+                if (pendingCount === 0 && uploadingCount === 0) return null;
+                return (
+                  <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={onUploadAll} disabled={uploadingCount > 0}>
+                    {uploadingCount > 0
+                      ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> {uploadingCount} uploading…</>
+                      : <><Upload className="h-3.5 w-3.5" /> Upload {pendingCount}</>}
+                  </Button>
+                );
+              })()}
+              {staged.length > 0 && (
+                <button
+                  className="text-xs font-medium text-primary hover:text-primary/70 transition-colors"
+                  onClick={onImportBelow}
+                  title="Auto-assign all uploaded photos to matching log entries below"
+                >
+                  import below
+                </button>
+              )}
+              {readyToDownload.length > 0 && (
+                <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onDownloadAll} disabled={downloadingAll}>
+                  {downloadingAll
+                    ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    : <><Download className="h-3.5 w-3.5" /> {readyToDownload.length}</>}
+                </Button>
+              )}
+              {staged.length > 0 && (
+                <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive" onClick={onClearSession}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* No-match warning */}
@@ -2076,6 +2076,7 @@ function FlatEntriesTable({
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [filterCategory, setFilterCategory] = useState("");
   const [entryTypeFilter, setEntryTypeFilter] = useState<"all" | "inventory" | "defect">("all");
+  const [filterLogId, setFilterLogId] = useState<number | null>(null);
   const handleEntries = useCallback((logId: number, entries: any[]) => {
     setEntriesByLog((prev) => {
       if (prev[logId] === entries) return prev;
@@ -2129,6 +2130,9 @@ function FlatEntriesTable({
       }
     }
 
+    if (filterLogId != null) {
+      result = result.filter((e) => e._log.id === filterLogId);
+    }
     if (entryTypeFilter !== "all") {
       result = result.filter((e) => (e.entryType ?? "inventory") === entryTypeFilter);
     }
@@ -2148,7 +2152,7 @@ function FlatEntriesTable({
       return sortDir === "asc" ? cmp : -cmp;
     });
     return result;
-  }, [activeLogs, entriesByLog, sortCol, sortDir, filterCategory, entryTypeFilter]);
+  }, [activeLogs, entriesByLog, sortCol, sortDir, filterCategory, entryTypeFilter, filterLogId]);
 
   // Tab counts (from raw flat list before type/category filtering)
   const tabCounts = useMemo(() => {
@@ -2441,20 +2445,47 @@ function FlatEntriesTable({
           })()}
           <span className="text-xs text-muted-foreground">
             {allEntries.length} {allEntries.length === 1 ? "entry" : "entries"}
+          </span>
+        </div>
+        {/* Log filter row — only shown when multiple logs are present */}
+        {activeLogs.length > 0 && (
+          <div className="flex items-center gap-2 px-3 pb-2 flex-wrap">
+            <span className="text-xs text-muted-foreground shrink-0">Inspector:</span>
+            {filterLogId != null && (
+              <button
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors underline"
+                onClick={() => { setFilterLogId(null); setPage(1); }}
+              >
+                All
+              </button>
+            )}
             {activeLogs.map((log) => {
               const logEntries = entriesByLog[log.id] ?? [];
               const photoCount = logEntries.filter((e) => e.photoUrl).length;
+              const label = log.team || log.title || `Log #${log.id}`;
+              const isActive = filterLogId === log.id;
               return (
-                <Link key={log.id} href={`/logs/${log.id}`}
-                  className="ml-2 text-primary hover:underline inline-flex items-center gap-0.5">
-                  {log.team || log.title || `Log #${log.id}`}
-                  {` (${photoCount})`}
-                  <ExternalLink className="h-3 w-3 ml-0.5" />
-                </Link>
+                <span key={log.id} className="inline-flex items-center gap-0.5">
+                  <button
+                    onClick={() => { setFilterLogId(isActive ? null : log.id); setPage(1); }}
+                    className={`inline-flex items-center gap-1 text-xs rounded px-2 py-0.5 border transition-colors ${
+                      isActive
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "text-primary border-primary/40 hover:bg-primary/10"
+                    }`}
+                  >
+                    {label} ({photoCount})
+                  </button>
+                  <Link href={`/logs/${log.id}`}
+                    className="text-muted-foreground hover:text-primary transition-colors p-0.5"
+                    title={`Open log: ${log.title || label}`}>
+                    <ExternalLink className="h-3 w-3" />
+                  </Link>
+                </span>
               );
             })}
-          </span>
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Bulk action bar */}
