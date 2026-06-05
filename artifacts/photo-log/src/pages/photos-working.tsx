@@ -20,11 +20,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   Upload, ImageIcon, ExternalLink, Loader2,
   X, Check, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil, FileText, AlertCircle,
-  Wand2, AlertTriangle, ChevronDown,
+  Wand2, AlertTriangle, ChevronDown, FileSpreadsheet,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
 import { generatePhotoReport } from "@/lib/report-generator";
+import * as XLSX from "xlsx";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -2190,6 +2191,42 @@ function FlatEntriesTable({
     }
   }, [allEntries, activeLogs]);
 
+  const handleExportXlsx = useCallback(() => {
+    const rows = allEntries.map((e) => {
+      const sizeBytes = e.photoUrl ? (sizeMap[`${e._log.id}-${e.id}`] ?? null) : null;
+      return {
+        "Log ID": e._log.id,
+        "Log Title": e._log.title ?? "",
+        "Inspector (Team)": e._log.team ?? "",
+        "State": e._log.state ?? "",
+        "Structure ID": e._log.structureId ?? "",
+        "Date": e._log.date ?? "",
+        "Entry ID": e.id,
+        "Sort Order": e.sortOrder ?? "",
+        "Entry Type": e.entryType ?? "",
+        "DSO": e.dso ?? "",
+        "Category": e.category ?? "",
+        "Description": e.description ?? "",
+        "Photo # (Start)": e.photoNumber ?? "",
+        "Photo # (End)": e.photoEndNumber ?? "",
+        "Looking": e.looking ?? "",
+        "Location": e.location ?? "",
+        "Is Required": e.isRequired ? "Yes" : "No",
+        "FUA": e.fua ? "Yes" : "No",
+        "Photo URL": e.photoUrl ?? "",
+        "File Size (bytes)": sizeBytes ?? "",
+        "File Size (MB)": sizeBytes != null ? Math.round((sizeBytes / (1024 * 1024)) * 1000) / 1000 : "",
+        "Created At": e.createdAt ?? "",
+        "Updated At": e.updatedAt ?? "",
+      };
+    });
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Entries");
+    const structureId = activeLogs[0]?.structureId ?? "export";
+    XLSX.writeFile(wb, `${structureId}-entries.xlsx`);
+  }, [allEntries, sizeMap, activeLogs]);
+
   const handleRowClick = useCallback((entry: any) => {
     if (!pendingAssign?.objectPath) return;
     updateEntry.mutate(
@@ -2396,6 +2433,18 @@ function FlatEntriesTable({
               </Button>
             );
           })()}
+          {/* Export to Excel button */}
+          {allEntries.length > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1.5 text-xs"
+              onClick={handleExportXlsx}
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              Export Excel ({allEntries.length})
+            </Button>
+          )}
           {(() => {
             const maxBytes = maxFileSizeMB ? maxFileSizeMB * 1024 * 1024 : null;
             const oversizedEntries = maxBytes
