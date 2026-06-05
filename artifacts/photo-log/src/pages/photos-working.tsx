@@ -20,7 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   Upload, ImageIcon, ExternalLink, Loader2,
   X, Check, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil, FileText, AlertCircle,
-  Wand2, AlertTriangle, ChevronDown,
+  Wand2, AlertTriangle,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
@@ -1000,7 +1000,6 @@ function DropZone({
   onImportBelow: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
-  const [reqOpen, setReqOpen] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
@@ -1055,47 +1054,100 @@ function DropZone({
   return (
     <Card className="shadow-xs border-primary/20">
       <CardContent className="p-4 flex flex-col gap-3">
-        {/* Requirements bar — collapsible, corrections run in order: CROP → RESIZE → STAMP */}
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <button
-            onClick={() => setReqOpen((v) => !v)}
-            className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider hover:text-foreground transition-colors"
-          >
-            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${reqOpen ? "" : "-rotate-90"}`} />
-            Photo Requirements
-          </button>
-          <div className="flex items-center gap-2 flex-wrap">
-            {anyToFix && (
-              <Button
-                size="sm"
-                className="h-7 gap-1.5 text-xs"
-                onClick={onFixAll}
-                disabled={busy}
-                title="Run all needed corrections in order: crop → resize → stamp"
-              >
-                {correcting
-                  ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> {correcting.phase} {correcting.done}/{correcting.total}…</>
-                  : <><Wand2 className="h-3.5 w-3.5" /> Fix all</>}
-              </Button>
-            )}
-            {hiddenCount > 0 && (
-              <button onClick={onToggleShowHidden}
-                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors">
-                {showHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                {showHidden ? "Hide rejected" : `Show ${hiddenCount} hidden`}
-              </button>
-            )}
+        {/* Top action row — Fix All + stats, only when relevant */}
+        {(anyToFix || hiddenCount > 0 || unassigned.length > 0) && (
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              {anyToFix && (
+                <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={onFixAll} disabled={busy}
+                  title="Run all needed corrections in order: crop → resize → stamp">
+                  {correcting
+                    ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> {correcting.phase} {correcting.done}/{correcting.total}…</>
+                    : <><Wand2 className="h-3.5 w-3.5" /> Fix all</>}
+                </Button>
+              )}
+              {hiddenCount > 0 && (
+                <button onClick={onToggleShowHidden}
+                  className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors">
+                  {showHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  {showHidden ? "Hide rejected" : `Show ${hiddenCount} hidden`}
+                </button>
+              )}
+            </div>
             {unassigned.length > 0 && (
               <span className="text-xs text-muted-foreground">
                 {unassigned.length} unassigned · click to assign
               </span>
             )}
           </div>
-        </div>
+        )}
 
-        {/* 3-panel requirements grid — corrections run in order: CROP → RESIZE → STAMP */}
-        {reqOpen && <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-          {/* Panel 1 — Required aspect ratio (CROP) */}
+        {/* 4-panel requirements bar: Drop Zone / Aspect Ratio / Max Size / Date & Time Stamp */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+
+          {/* Panel 1 — Drop Zone */}
+          <div className="rounded-lg border border-border bg-muted/5 flex flex-col gap-2 p-3">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Photo Drop Zone</span>
+              {(() => {
+                const pendingCount = staged.filter((p) => p.file && !p.objectPath && !p.uploading && !p.error).length;
+                const uploadingCount = staged.filter((p) => p.uploading).length;
+                if (pendingCount === 0 && uploadingCount === 0) return null;
+                return (
+                  <Button size="sm" className="h-6 gap-1 text-[10px] px-2" onClick={onUploadAll} disabled={uploadingCount > 0}>
+                    {uploadingCount > 0
+                      ? <><Loader2 className="h-3 w-3 animate-spin" /> {uploadingCount}…</>
+                      : <><Upload className="h-3 w-3" /> {pendingCount}</>}
+                  </Button>
+                );
+              })()}
+            </div>
+            <div
+              className={`flex-1 flex items-center justify-center rounded border-2 border-dashed transition-colors cursor-pointer min-h-[60px]
+                ${dragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/20"}`}
+              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={handleDrop}
+              onClick={() => inputRef.current?.click()}
+            >
+              <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleInputChange} />
+              {staged.length === 0 ? (
+                <div className="flex flex-col items-center gap-1 py-4 text-muted-foreground select-none">
+                  <Upload className="h-5 w-5 opacity-50" />
+                  <span className="text-xs text-center">Drop photos or click to browse</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1 py-2 text-xs text-muted-foreground select-none">
+                  <Upload className="h-3 w-3" /> <span>Drop more</span>
+                </div>
+              )}
+            </div>
+            {staged.length > 0 && (
+              <div className="flex items-center justify-between gap-1 mt-auto">
+                <button
+                  className="text-xs font-medium text-primary hover:text-primary/70 transition-colors"
+                  onClick={onImportBelow}
+                  title="Auto-assign all uploaded photos to matching log entries below"
+                >
+                  import below
+                </button>
+                <div className="flex items-center gap-1">
+                  {readyToDownload.length > 0 && (
+                    <Button size="sm" variant="outline" className="h-6 gap-1 text-[10px] px-2" onClick={onDownloadAll} disabled={downloadingAll}>
+                      {downloadingAll
+                        ? <Loader2 className="h-3 w-3 animate-spin" />
+                        : <><Download className="h-3 w-3" /> {readyToDownload.length}</>}
+                    </Button>
+                  )}
+                  <Button size="sm" variant="ghost" className="h-6 gap-1 text-[10px] px-2 text-muted-foreground hover:text-destructive" onClick={onClearSession}>
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Panel 2 — Required Aspect Ratio (CROP) */}
           <div className="rounded-lg border border-border bg-muted/20 p-3 flex flex-col gap-2">
             <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
               Required Aspect Ratio
@@ -1138,7 +1190,7 @@ function DropZone({
             </Button>
           </div>
 
-          {/* Panel 3 — Max size (RESIZE) */}
+          {/* Panel 3 — Max Size (RESIZE) */}
           <div className="rounded-lg border border-border bg-muted/20 p-3 flex flex-col gap-2">
             <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
               Max Size
@@ -1174,7 +1226,7 @@ function DropZone({
             </Button>
           </div>
 
-          {/* Panel 4 — Date & time stamp (STAMP) */}
+          {/* Panel 4 — Date & Time Stamp (STAMP) */}
           <div className="rounded-lg border border-border bg-muted/20 p-3 flex flex-col gap-2">
             <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
               Date &amp; Time Stamp
@@ -1202,225 +1254,144 @@ function DropZone({
                 : <><Clock className="h-3.5 w-3.5" /> Apply stamp{stampNeeded.length > 0 ? ` (${stampNeeded.length})` : ""}</>}
             </Button>
           </div>
-        </div>}
-
-        {/* PHOTO DROP ZONE — full-width section below requirements */}
-        <div className="rounded-lg border border-border bg-muted/5 flex flex-col">
-          {/* Section header */}
-          <div className="flex items-center justify-between px-3 pt-2.5 pb-2 border-b border-border/50">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Photo Drop Zone
-            </span>
-            {staged.length > 0 && (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {(() => {
-                  const pendingCount = staged.filter((p) => p.file && !p.objectPath && !p.uploading && !p.error).length;
-                  const uploadingCount = staged.filter((p) => p.uploading).length;
-                  if (pendingCount === 0 && uploadingCount === 0) return null;
-                  return (
-                    <Button size="sm" className="h-7 gap-1.5 text-xs" onClick={onUploadAll} disabled={uploadingCount > 0}>
-                      {uploadingCount > 0
-                        ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Uploading {uploadingCount}…</>
-                        : <><Upload className="h-3.5 w-3.5" /> Upload {pendingCount} photo{pendingCount !== 1 ? "s" : ""}</>
-                      }
-                    </Button>
-                  );
-                })()}
-              </div>
-            )}
-          </div>
-
-          <div className="p-3 flex flex-col gap-2">
-            {/* Compact drop target */}
-            <div
-              className={`relative flex items-center justify-center rounded-lg border-2 border-dashed transition-colors cursor-pointer
-                ${dragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/20"}`}
-              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={handleDrop}
-              onClick={() => inputRef.current?.click()}
-            >
-              <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleInputChange} />
-              {staged.length === 0 ? (
-                <div className="flex flex-col items-center gap-1 py-6 text-muted-foreground select-none">
-                  <Upload className="h-6 w-6 opacity-50" />
-                  <span className="text-sm">Drop photos here or click to browse</span>
-                  <span className="text-xs opacity-60">Accepts multiple images at once</span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-1 py-2 text-xs text-muted-foreground select-none">
-                  <Upload className="h-3.5 w-3.5" /> <span>Drop more photos</span>
-                </div>
-              )}
-            </div>
-
-            {/* No-match warning */}
-            {matchWarning && (
-              <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 flex flex-col gap-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <AlertCircle className="h-4 w-4 text-amber-600 flex-shrink-0" />
-                    <span className="text-sm font-semibold text-amber-800">No matches found</span>
-                  </div>
-                  <button onClick={onDismissMatchWarning} className="text-amber-500 hover:text-amber-700 p-0.5 flex-shrink-0">
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <p className="text-xs text-amber-700">
-                  None of the dropped files matched a log entry by photo number. The matcher compares the <strong>last number</strong> in each filename to the Photo # column in the log entries below.
-                </p>
-                <div className="grid grid-cols-2 gap-4 mt-1">
-                  <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 mb-1.5">Photo #s in log</div>
-                    <div className="flex flex-wrap gap-1">
-                      {matchWarning.entryNums.map((n) => (
-                        <span key={n} className="font-mono text-[10px] bg-amber-100 border border-amber-200 text-amber-800 rounded px-1.5 py-0.5">{n}</span>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 mb-1.5">Dropped filenames</div>
-                    <div className="flex flex-col gap-0.5">
-                      {matchWarning.fileNames.map((n) => (
-                        <span key={n} className="font-mono text-[10px] text-amber-700 truncate">{n}</span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Thumbnail strip */}
-            {visible.length > 0 && (
-              <div className="flex flex-wrap gap-2 max-h-[360px] overflow-y-auto pr-1">
-                {visible.map((photo) => {
-                  const isPending = pendingAssign?.id === photo.id;
-                  const canAssign = !photo.assigned && !photo.uploading && !photo.error && !!photo.objectPath;
-                  return (
-                    <div key={photo.id} className="flex flex-col items-center gap-1 w-20">
-                      <div
-                        className={`relative w-20 h-20 rounded overflow-hidden border-2 flex-shrink-0 transition-all
-                          ${photo.hidden ? "opacity-40" : ""}
-                          ${isPending ? "border-primary shadow-md shadow-primary/30" : canAssign ? "border-border cursor-pointer hover:border-primary/60" : "border-border"}`}
-                        onClick={() => canAssign && onAssign(photo)}
-                        title={isPending ? "Selected — click a log row to assign, or Crop/Deselect above" : canAssign ? "Click to assign to a log row" : undefined}
-                      >
-                        <img src={photo.previewUrl} alt={photo.fileName} className="w-full h-full object-cover" />
-                        {(photo.uploading || photo.analyzingQuality) && (
-                          <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                            <Loader2 className="h-4 w-4 text-white animate-spin" />
-                          </div>
-                        )}
-                        {!photo.objectPath && !photo.uploading && !photo.error && !photo.analyzingQuality && (
-                          <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                            <Upload className="h-4 w-4 text-white/80" />
-                          </div>
-                        )}
-                        {photo.assigned && !photo.uploading && (
-                          <div className="absolute inset-0 bg-green-500/20 flex items-center justify-center">
-                            <Check className="h-5 w-5 text-green-500 drop-shadow" />
-                          </div>
-                        )}
-                        {photo.error && (
-                          <div className="absolute inset-0 bg-destructive/20 flex items-center justify-center">
-                            <X className="h-4 w-4 text-destructive" />
-                          </div>
-                        )}
-                        {photo.stamped && (
-                          <div className="absolute top-0 left-0 bg-black/60 rounded-br px-0.5">
-                            <Clock className="h-2.5 w-2.5 text-orange-400" />
-                          </div>
-                        )}
-                        {photo.quality && !photo.uploading && (
-                          <QualityBadge q={photo.quality} />
-                        )}
-                        {maxFileSizeBytes && photo.fileSize != null && photo.fileSize > maxFileSizeBytes && (
-                          <div className="absolute bottom-0 right-0 bg-orange-500/90 rounded-tl px-1 py-0.5 leading-none">
-                            <span className="text-[8px] font-bold text-white">{formatBytes(photo.fileSize)}</span>
-                          </div>
-                        )}
-                        {resizingIds.has(photo.id) && (
-                          <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                            <Loader2 className="h-4 w-4 text-white animate-spin" />
-                          </div>
-                        )}
-                      </div>
-                      <span className="text-[9px] font-mono text-muted-foreground text-center leading-tight w-full truncate px-0.5" title={photo.fileName}>
-                        {photo.fileName}
-                      </span>
-                      {photo.preMatchLabel && !photo.assigned && (
-                        <span className="text-[8px] font-mono text-emerald-600 text-center leading-tight" title={`Will assign to photo #${photo.preMatchLabel}`}>
-                          → #{photo.preMatchLabel}
-                        </span>
-                      )}
-                      <div className="flex items-center gap-0.5">
-                        {canAssign && (
-                          <button
-                            onClick={() => onAssign(photo)}
-                            className={`p-0.5 rounded transition-colors ${isPending ? "bg-primary text-white" : "text-muted-foreground hover:text-primary hover:bg-primary/10"}`}
-                            title={isPending ? "Deselect" : "Select to assign"}
-                          >
-                            <ImageIcon className="h-3 w-3" />
-                          </button>
-                        )}
-                        {!photo.uploading && !photo.analyzingQuality && !photo.assigned && !photo.error && !!photo.objectPath && (
-                          <button onClick={() => onCropRequest(photo)}
-                            className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
-                            title="Crop">
-                            <Crop className="h-3 w-3" />
-                          </button>
-                        )}
-                        {maxFileSizeBytes && photo.fileSize != null && photo.fileSize > maxFileSizeBytes && !photo.uploading && !resizingIds.has(photo.id) && (
-                          <button onClick={() => onResizeRequest([photo])}
-                            className="p-0.5 rounded text-orange-500 hover:text-orange-600 hover:bg-orange-50 transition-colors"
-                            title={`Resize to under ${formatBytes(maxFileSizeBytes)}`}>
-                            <Minimize2 className="h-3 w-3" />
-                          </button>
-                        )}
-                        {!photo.uploading && (
-                          <button onClick={() => onRemove(photo.id)}
-                            className="p-0.5 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                            title="Remove">
-                            <X className="h-3 w-3" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Bottom action row — import below / clear / download */}
-            {staged.length > 0 && (
-              <div className="flex items-center justify-between pt-1.5 border-t border-border/40 mt-0.5">
-                <button
-                  className="text-sm font-medium text-primary hover:text-primary/70 transition-colors"
-                  onClick={onImportBelow}
-                  title="Auto-assign all uploaded photos to matching log entries below"
-                >
-                  import photos below
-                </button>
-                <div className="flex items-center gap-1.5">
-                  <Button size="sm" variant="ghost"
-                    className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
-                    onClick={onClearSession}>
-                    <Trash2 className="h-3.5 w-3.5" /> Clear
-                  </Button>
-                  {readyToDownload.length > 0 && (
-                    <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={onDownloadAll}
-                      disabled={downloadingAll}>
-                      {downloadingAll
-                        ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Downloading…</>
-                        : <><Download className="h-3.5 w-3.5" /> Download all ({readyToDownload.length})</>
-                      }
-                    </Button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
         </div>
+
+        {/* No-match warning */}
+        {matchWarning && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 flex flex-col gap-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <AlertCircle className="h-4 w-4 text-amber-600 flex-shrink-0" />
+                <span className="text-sm font-semibold text-amber-800">No matches found</span>
+              </div>
+              <button onClick={onDismissMatchWarning} className="text-amber-500 hover:text-amber-700 p-0.5 flex-shrink-0">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <p className="text-xs text-amber-700">
+              None of the dropped files matched a log entry by photo number. The matcher compares the <strong>last number</strong> in each filename to the Photo # column in the log entries below.
+            </p>
+            <div className="grid grid-cols-2 gap-4 mt-1">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 mb-1.5">Photo #s in log</div>
+                <div className="flex flex-wrap gap-1">
+                  {matchWarning.entryNums.map((n) => (
+                    <span key={n} className="font-mono text-[10px] bg-amber-100 border border-amber-200 text-amber-800 rounded px-1.5 py-0.5">{n}</span>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 mb-1.5">Dropped filenames</div>
+                <div className="flex flex-col gap-0.5">
+                  {matchWarning.fileNames.map((n) => (
+                    <span key={n} className="font-mono text-[10px] text-amber-700 truncate">{n}</span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Thumbnail strip */}
+        {visible.length > 0 && (
+          <div className="flex flex-wrap gap-2 max-h-[360px] overflow-y-auto pr-1">
+            {visible.map((photo) => {
+              const isPending = pendingAssign?.id === photo.id;
+              const canAssign = !photo.assigned && !photo.uploading && !photo.error && !!photo.objectPath;
+              return (
+                <div key={photo.id} className="flex flex-col items-center gap-1 w-20">
+                  <div
+                    className={`relative w-20 h-20 rounded overflow-hidden border-2 flex-shrink-0 transition-all
+                      ${photo.hidden ? "opacity-40" : ""}
+                      ${isPending ? "border-primary shadow-md shadow-primary/30" : canAssign ? "border-border cursor-pointer hover:border-primary/60" : "border-border"}`}
+                    onClick={() => canAssign && onAssign(photo)}
+                    title={isPending ? "Selected — click a log row to assign, or Crop/Deselect above" : canAssign ? "Click to assign to a log row" : undefined}
+                  >
+                    <img src={photo.previewUrl} alt={photo.fileName} className="w-full h-full object-cover" />
+                    {(photo.uploading || photo.analyzingQuality) && (
+                      <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                        <Loader2 className="h-4 w-4 text-white animate-spin" />
+                      </div>
+                    )}
+                    {!photo.objectPath && !photo.uploading && !photo.error && !photo.analyzingQuality && (
+                      <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                        <Upload className="h-4 w-4 text-white/80" />
+                      </div>
+                    )}
+                    {photo.assigned && !photo.uploading && (
+                      <div className="absolute inset-0 bg-green-500/20 flex items-center justify-center">
+                        <Check className="h-5 w-5 text-green-500 drop-shadow" />
+                      </div>
+                    )}
+                    {photo.error && (
+                      <div className="absolute inset-0 bg-destructive/20 flex items-center justify-center">
+                        <X className="h-4 w-4 text-destructive" />
+                      </div>
+                    )}
+                    {photo.stamped && (
+                      <div className="absolute top-0 left-0 bg-black/60 rounded-br px-0.5">
+                        <Clock className="h-2.5 w-2.5 text-orange-400" />
+                      </div>
+                    )}
+                    {photo.quality && !photo.uploading && (
+                      <QualityBadge q={photo.quality} />
+                    )}
+                    {maxFileSizeBytes && photo.fileSize != null && photo.fileSize > maxFileSizeBytes && (
+                      <div className="absolute bottom-0 right-0 bg-orange-500/90 rounded-tl px-1 py-0.5 leading-none">
+                        <span className="text-[8px] font-bold text-white">{formatBytes(photo.fileSize)}</span>
+                      </div>
+                    )}
+                    {resizingIds.has(photo.id) && (
+                      <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                        <Loader2 className="h-4 w-4 text-white animate-spin" />
+                      </div>
+                    )}
+                  </div>
+                  <span className="text-[9px] font-mono text-muted-foreground text-center leading-tight w-full truncate px-0.5" title={photo.fileName}>
+                    {photo.fileName}
+                  </span>
+                  {photo.preMatchLabel && !photo.assigned && (
+                    <span className="text-[8px] font-mono text-emerald-600 text-center leading-tight" title={`Will assign to photo #${photo.preMatchLabel}`}>
+                      → #{photo.preMatchLabel}
+                    </span>
+                  )}
+                  <div className="flex items-center gap-0.5">
+                    {canAssign && (
+                      <button
+                        onClick={() => onAssign(photo)}
+                        className={`p-0.5 rounded transition-colors ${isPending ? "bg-primary text-white" : "text-muted-foreground hover:text-primary hover:bg-primary/10"}`}
+                        title={isPending ? "Deselect" : "Select to assign"}
+                      >
+                        <ImageIcon className="h-3 w-3" />
+                      </button>
+                    )}
+                    {!photo.uploading && !photo.analyzingQuality && !photo.assigned && !photo.error && !!photo.objectPath && (
+                      <button onClick={() => onCropRequest(photo)}
+                        className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
+                        title="Crop">
+                        <Crop className="h-3 w-3" />
+                      </button>
+                    )}
+                    {maxFileSizeBytes && photo.fileSize != null && photo.fileSize > maxFileSizeBytes && !photo.uploading && !resizingIds.has(photo.id) && (
+                      <button onClick={() => onResizeRequest([photo])}
+                        className="p-0.5 rounded text-orange-500 hover:text-orange-600 hover:bg-orange-50 transition-colors"
+                        title={`Resize to under ${formatBytes(maxFileSizeBytes)}`}>
+                        <Minimize2 className="h-3 w-3" />
+                      </button>
+                    )}
+                    {!photo.uploading && (
+                      <button onClick={() => onRemove(photo.id)}
+                        className="p-0.5 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                        title="Remove">
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

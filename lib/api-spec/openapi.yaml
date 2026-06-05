@@ -464,6 +464,10 @@ components:
           type: ["integer", "null"]
         sheetOf:
           type: ["integer", "null"]
+        photoPrefix:
+          type: ["string", "null"]
+        photoPad:
+          type: ["integer", "null"]
         createdAt:
           type: string
         updatedAt:
@@ -514,6 +518,10 @@ components:
           type: integer
         sheetOf:
           type: integer
+        photoPrefix:
+          type: string
+        photoPad:
+          type: integer
 
     PhotoLogUpdate:
       type: object
@@ -559,6 +567,10 @@ components:
         sheet:
           type: integer
         sheetOf:
+          type: integer
+        photoPrefix:
+          type: string
+        photoPad:
           type: integer
 
     PhotoLogWithEntries:

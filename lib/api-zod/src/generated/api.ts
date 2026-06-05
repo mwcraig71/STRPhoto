@@ -41,6 +41,8 @@ export const ListPhotoLogsResponseItem = zod.object({
   longitude: zod.string().nullish(),
   sheet: zod.number().nullish(),
   sheetOf: zod.number().nullish(),
+  photoPrefix: zod.string().nullish(),
+  photoPad: zod.number().nullish(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -71,6 +73,8 @@ export const CreatePhotoLogBody = zod.object({
   longitude: zod.string().optional(),
   sheet: zod.number().optional(),
   sheetOf: zod.number().optional(),
+  photoPrefix: zod.string().optional(),
+  photoPad: zod.number().optional(),
 });
 
 /**
@@ -103,6 +107,8 @@ export const ListPhotoLogsByStructureResponseItem = zod.object({
   longitude: zod.string().nullish(),
   sheet: zod.number().nullish(),
   sheetOf: zod.number().nullish(),
+  photoPrefix: zod.string().nullish(),
+  photoPad: zod.number().nullish(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -200,6 +206,8 @@ export const UpdatePhotoLogBody = zod.object({
   longitude: zod.string().optional(),
   sheet: zod.number().optional(),
   sheetOf: zod.number().optional(),
+  photoPrefix: zod.string().optional(),
+  photoPad: zod.number().optional(),
 });
 
 export const UpdatePhotoLogResponse = zod.object({
@@ -225,6 +233,8 @@ export const UpdatePhotoLogResponse = zod.object({
   longitude: zod.string().nullish(),
   sheet: zod.number().nullish(),
   sheetOf: zod.number().nullish(),
+  photoPrefix: zod.string().nullish(),
+  photoPad: zod.number().nullish(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });

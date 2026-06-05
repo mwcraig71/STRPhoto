@@ -25,6 +25,8 @@ export const photoLogsTable = pgTable("photo_logs", {
   longitude: text("longitude"),
   sheet: integer("sheet"),
   sheetOf: integer("sheet_of"),
+  photoPrefix: text("photo_prefix"),
+  photoPad: integer("photo_pad").notNull().default(3),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

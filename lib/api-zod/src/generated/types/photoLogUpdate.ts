@@ -28,4 +28,6 @@ export interface PhotoLogUpdate {
   longitude?: string;
   sheet?: number;
   sheetOf?: number;
+  photoPrefix?: string;
+  photoPad?: number;
 }

@@ -53,6 +53,10 @@ export interface PhotoLog {
   sheet?: number | null;
   /** @nullable */
   sheetOf?: number | null;
+  /** @nullable */
+  photoPrefix?: string | null;
+  /** @nullable */
+  photoPad?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -79,6 +83,8 @@ export interface PhotoLogInput {
   longitude?: string;
   sheet?: number;
   sheetOf?: number;
+  photoPrefix?: string;
+  photoPad?: number;
 }
 
 export interface PhotoLogUpdate {
@@ -103,6 +109,8 @@ export interface PhotoLogUpdate {
   longitude?: string;
   sheet?: number;
   sheetOf?: number;
+  photoPrefix?: string;
+  photoPad?: number;
 }
 
 export type PhotoEntryEntryType =

@@ -6,6 +6,24 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Changed — 4-panel header restructure (Photos Working)
+
+**Drop Zone promoted into the grid.** The full-width Photo Drop Zone section that previously sat below the collapsible requirements card has been removed. The Drop Zone is now Panel 1 of the always-visible 4-panel grid (Drop Zone / Required Aspect Ratio / Max Size / Date & Time Stamp), so all controls appear in one scannable row. The upload button, import-below link, download-all, and clear actions are compacted into Panel 1 alongside the drag-drop target.
+
+**Top action row is conditional.** The Fix all / show-hidden / unassigned-count row only renders when at least one of those states is relevant (one or more photos need correction, or hidden/unassigned counts are non-zero), keeping the page minimal when no corrections are needed.
+
+---
+
+### Added — Per-log photo prefix and zero-pad width
+
+**`photoPrefix` and `photoPad` columns.** `photo_logs` DB table now carries `photo_prefix` (text, default `""`) and `photo_pad` (integer, default `3`), stored server-side per log. Previously the prefix lived only in component state. Both fields round-trip through the OpenAPI spec (`PhotoLog`, `PhotoLogInput`, `PhotoLogUpdate`) and are updated via `PATCH /api/photo-logs/:id`.
+
+**Editor seeded from server.** The Photo Log Editor seeds its `photoPrefix`/`photoPad` state from the fetched log on load, not from localStorage, so prefix settings survive across devices and sessions.
+
+**Zero-padded auto-fill.** The photo-counter auto-fill (double-click a Photo # cell) now zero-pads the stored value using `photoPad`, e.g. `photoPad=3` → `"001"`, `"002"`, …
+
+---
+
 ### Changed — Drop zone UX refinements (Photos Working)
 
 **Collapsible requirements panel.** The PHOTO REQUIREMENTS card now has a chevron toggle button; clicking collapses/expands the 3-panel grid while the Fix all / show-hidden / unassigned-count controls stay visible in the header row.

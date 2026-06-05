@@ -276,27 +276,43 @@ function HeaderToggle({ label, checked, onChange }: { label: string; checked: bo
 
 // ── Photo counter strip ──────────────────────────────────────────────────────
 function PhotoCounter({
-  prefix, first, current, last,
-  onPrefixChange, onFirstChange, onCurrentChange, onLastChange,
+  prefix, pad, first, current, last,
+  onPrefixChange, onPadChange, onFirstChange, onCurrentChange, onLastChange,
 }: {
-  prefix: string; first: string; current: string; last: string;
+  prefix: string; pad: number; first: string; current: string; last: string;
   onPrefixChange: (v: string) => void;
+  onPadChange: (v: number) => void;
   onFirstChange: (v: string) => void;
   onCurrentChange: (v: string) => void;
   onLastChange: (v: string) => void;
 }) {
   const fieldCls = "h-8 font-mono text-sm bg-secondary/20 border-transparent hover:border-border focus:border-border w-28 text-center";
+  const currentNum = parseInt(current, 10);
+  const previewName = prefix && !isNaN(currentNum)
+    ? `${prefix}${String(currentNum).padStart(pad, "0")}`
+    : null;
   return (
     <Card className="shadow-xs border-primary/20">
       <CardContent className="p-3 flex items-center gap-6 flex-wrap">
         <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Photo Counter</span>
         <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground whitespace-nowrap">Photo Prefix</span>
+          <span className="text-xs text-muted-foreground whitespace-nowrap">Prefix</span>
           <Input
             value={prefix}
             onChange={(e) => onPrefixChange(e.target.value)}
-            className={`${fieldCls} w-32`}
-            placeholder="e.g. IMG_"
+            className={`${fieldCls} w-24`}
+            placeholder="e.g. MRM"
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground whitespace-nowrap">Pad</span>
+          <Input
+            type="number"
+            min={1}
+            max={8}
+            value={pad}
+            onChange={(e) => { const v = parseInt(e.target.value, 10); if (!isNaN(v) && v >= 1 && v <= 8) onPadChange(v); }}
+            className={`${fieldCls} w-16`}
           />
         </div>
         <div className="flex items-center gap-2">
@@ -326,6 +342,11 @@ function PhotoCounter({
             placeholder="—"
           />
         </div>
+        {previewName && (
+          <span className="text-xs font-mono text-muted-foreground bg-muted/40 rounded px-2 py-1 whitespace-nowrap" title="Expected filename (prefix + padded number)">
+            {previewName}
+          </span>
+        )}
         <p className="hidden sm:block text-xs text-muted-foreground ml-auto italic">Double-click a Photo # cell to stamp &amp; advance</p>
       </CardContent>
     </Card>
@@ -1316,15 +1337,21 @@ export default function PhotoLogEditor() {
     localStorage.setItem("photo-log:inputMethod", next);
   };
 
-  // Photo counter state — currentPhoto and photoPrefix persisted to localStorage
+  // Photo counter state — currentPhoto is session-local; prefix and pad are per-log (persisted to server)
   const [firstPhoto, setFirstPhoto] = useState("");
   const [currentPhoto, setCurrentPhoto] = useState(
     () => localStorage.getItem("photo-log:currentPhoto") ?? ""
   );
   const [lastPhoto, setLastPhoto] = useState("");
-  const [photoPrefix, setPhotoPrefix] = useState(
-    () => localStorage.getItem("photo-log:photoPrefix") ?? ""
-  );
+  const [photoPrefix, setPhotoPrefix] = useState("");
+  const [photoPad, setPhotoPad] = useState(3);
+
+  // Seed prefix/pad from the log once it loads; re-seed if the log id changes (different log)
+  useEffect(() => {
+    if (!log) return;
+    setPhotoPrefix(log.photoPrefix ?? "");
+    setPhotoPad(log.photoPad ?? 3);
+  }, [log?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleCurrentPhotoChange = (v: string) => {
     setCurrentPhoto(v);
@@ -1332,7 +1359,11 @@ export default function PhotoLogEditor() {
   };
   const handlePhotoPrefixChange = (v: string) => {
     setPhotoPrefix(v);
-    localStorage.setItem("photo-log:photoPrefix", v);
+    handleUpdateLog("photoPrefix", v);
+  };
+  const handlePhotoPadChange = (v: number) => {
+    setPhotoPad(v);
+    handleUpdateLog("photoPad", v);
   };
 
   const sensors = useSensors(
@@ -1357,12 +1388,13 @@ export default function PhotoLogEditor() {
 
   const handleAutoFillPhotoNum = (entryId: number) => {
     if (!currentPhoto.trim()) return;
+    const num = parseInt(currentPhoto, 10);
+    const padded = isNaN(num) ? currentPhoto : String(num).padStart(photoPad, "0");
     updateEntry.mutate(
-      { logId, id: entryId, data: { photoNumber: currentPhoto } },
+      { logId, id: entryId, data: { photoNumber: padded } },
       { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) }) }
     );
-    const next = parseInt(currentPhoto, 10);
-    setCurrentPhoto(isNaN(next) ? currentPhoto : String(next + 1));
+    setCurrentPhoto(isNaN(num) ? currentPhoto : String(num + 1));
   };
 
   // Redirect to real log URL after offline sync completes
@@ -1542,10 +1574,12 @@ export default function PhotoLogEditor() {
         {inputMethod === "digital" && (
         <PhotoCounter
           prefix={photoPrefix}
+          pad={photoPad}
           first={firstPhoto}
           current={currentPhoto}
           last={lastPhoto}
           onPrefixChange={handlePhotoPrefixChange}
+          onPadChange={handlePhotoPadChange}
           onFirstChange={setFirstPhoto}
           onCurrentChange={handleCurrentPhotoChange}
           onLastChange={setLastPhoto}

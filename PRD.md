@@ -68,6 +68,7 @@ Bridge inspectors currently manage photo logs using spreadsheets, paper forms, o
 - Add individual rows or add a full category group
 - Support bulk-select and bulk-delete of entries
 - Photo counter utility: double-clicking a Photo # cell stamps the current counter value and auto-increments
+- Photo counter has a configurable **prefix** and **pad width** (e.g. prefix `""` + pad `3` → `"001"`, `"002"`); both are stored per-log on the server (`photoPrefix`, `photoPad`) so they survive across devices
 - Entry type (Inventory / Defect) can be changed per row
 
 ### 3.3 Photos Working (`/photos/:structureId`)
