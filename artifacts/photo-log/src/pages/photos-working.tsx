@@ -302,7 +302,10 @@ function filenameStem(fileName: string): string {
   return fileName.replace(/\.[^.]+$/, "");
 }
 
-/** Extracts the leading alphabetic prefix from a filename (e.g. "CER0188.JPG" → "CER", "N-010.JPG" → "N"). */
+/**
+ * Extracts the leading alphabetic-only prefix from a filename stem,
+ * ignoring punctuation like dashes (e.g. "N-010.JPG" → "N", "CER0188.JPG" → "CER").
+ */
 function extractFilePrefix(fileName: string): string {
   const base = filenameStem(fileName);
   const m = base.match(/^([A-Za-z]+)/);
@@ -310,12 +313,38 @@ function extractFilePrefix(fileName: string): string {
 }
 
 /**
- * Returns true when the filename stem matches the entry's Photo # directly
- * (case-insensitive). E.g. "N-815.JPG" stem "N-815" matches photoNumber "N-815".
+ * Returns true when the filename stem matches the entry's formatted Photo # (or any number
+ * in its range, if photoEndNumber is set), using the log's prefix and pad settings.
+ *
+ * Examples (prefix="N-", pad=3):
+ *   stem "N-015", photoNumber="15"                       → "N-015" === "N-015" ✓
+ *   stem "N-015", photoNumber="13", photoEndNumber="18"  → "N-015" in N-013..N-018 ✓
+ *   stem "N-815", photoNumber="815"                      → "N-815" === "N-815" ✓
+ *
+ * NOTE: formatPhotoName is a hoisted function declaration defined later in this file.
  */
-function photoEntryMatchesFileStem(entryPhotoNum: string, stem: string): boolean {
+function photoEntryMatchesStem(
+  entryPhotoNum: string,
+  photoEndNumber: string | null | undefined,
+  stem: string,
+  prefix: string,
+  pad: number
+): boolean {
   if (!entryPhotoNum.trim() || !stem) return false;
-  return entryPhotoNum.trim().toLowerCase() === stem.toLowerCase();
+  const stemLower = stem.toLowerCase();
+  const start = parseInt(entryPhotoNum, 10);
+  const end = photoEndNumber ? parseInt(photoEndNumber, 10) : NaN;
+  if (!isNaN(start) && !isNaN(end) && end > start && end - start < 500) {
+    for (let n = start; n <= end; n++) {
+      const f = formatPhotoName(String(n), prefix, pad);
+      if (f && f.toLowerCase() === stemLower) return true;
+    }
+    return false;
+  }
+  const f = formatPhotoName(entryPhotoNum, prefix, pad);
+  if (f && f.toLowerCase() === stemLower) return true;
+  // Fallback: also accept a direct raw match (e.g. photoNumber already has prefix)
+  return entryPhotoNum.trim().toLowerCase() === stemLower;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2749,13 +2778,16 @@ export default function PhotosWorking() {
     for (const logId of selectedLogIds) {
       const logMeta = activeLogs.find((l: any) => l.id === logId);
       const logPrefix = (logMeta?.photoPrefix ?? "").toUpperCase();
-      // If the log has a prefix and the file's prefix doesn't match, skip this log entirely.
-      if (logPrefix && filePrefix && filePrefix !== logPrefix) continue;
+      const logPad = logMeta?.photoPad ?? 3;
+      // If the log has a prefix, compare alpha-only portions (e.g. "N-" logPrefix → "N", "N" filePrefix → match).
+      const logAlpha = logPrefix.replace(/[^A-Z]/g, "");
+      if (logAlpha && filePrefix && filePrefix !== logAlpha) continue;
 
       const entries = queryClient.getQueryData<any[]>(getListPhotoEntriesQueryKey(logId));
       if (!entries) continue;
       const match = entries.find(
-        (e) => e.photoNumber && !e.photoUrl && photoEntryMatchesFileStem(e.photoNumber, stem)
+        (e) => e.photoNumber && !e.photoUrl &&
+          photoEntryMatchesStem(e.photoNumber, e.photoEndNumber, stem, logPrefix, logPad)
       );
       if (!match) continue;
 
@@ -2781,16 +2813,22 @@ export default function PhotosWorking() {
     // Collect all unassigned entries from selected logs for pre-matching.
     // Group by logId so we can also look up the log's prefix for prefix-gated matching.
     // Use activeLogs directly — queryClient cache may be empty when photos are first dropped.
-    const entriesByLog: Array<{ photoNumber: string; logPrefix: string }> = [];
+    const entriesByLog: Array<{
+      photoNumber: string;
+      photoEndNumber: string | null | undefined;
+      logPrefix: string;
+      logPad: number;
+    }> = [];
     const entryNumSet = new Set<string>();
     for (const logId of selectedLogIds) {
       const logMeta = activeLogs.find((l: any) => l.id === logId);
       const logPrefix = (logMeta?.photoPrefix ?? "").toUpperCase();
+      const logPad = logMeta?.photoPad ?? 3;
       const logEntries = queryClient.getQueryData<any[]>(getListPhotoEntriesQueryKey(logId));
       if (logEntries) {
         for (const e of logEntries) {
           if (e.photoNumber && !e.photoUrl) {
-            entriesByLog.push({ photoNumber: e.photoNumber, logPrefix });
+            entriesByLog.push({ photoNumber: e.photoNumber, photoEndNumber: e.photoEndNumber, logPrefix, logPad });
             entryNumSet.add(e.photoNumber);
           }
         }
@@ -2801,10 +2839,12 @@ export default function PhotosWorking() {
     const newPhotos: StagedPhoto[] = files.map((file) => {
       const stem = filenameStem(file.name);
       const filePrefix = extractFilePrefix(file.name);
-      // Only match if: no log prefix set, OR the file's alphabetic prefix matches the log prefix.
+      // Only match if: no log prefix set, OR the file's alpha prefix (ignoring punctuation)
+      // matches the log prefix's alpha part (e.g. filePrefix "N" matches logPrefix "N-").
       const match = entriesByLog.find((e) => {
-        if (e.logPrefix && filePrefix && filePrefix !== e.logPrefix) return false;
-        return photoEntryMatchesFileStem(e.photoNumber, stem);
+        const logAlpha = e.logPrefix.replace(/[^A-Z]/g, "");
+        if (logAlpha && filePrefix && filePrefix !== logAlpha) return false;
+        return photoEntryMatchesStem(e.photoNumber, e.photoEndNumber, stem, e.logPrefix, e.logPad);
       });
       if (match) matchCount++;
       return {
