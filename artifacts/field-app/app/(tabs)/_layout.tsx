@@ -1,9 +1,8 @@
-import { BlurView } from "expo-blur";
 import { Tabs } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { Feather } from "@expo/vector-icons";
 import React from "react";
-import { Platform, StyleSheet, View, useColorScheme } from "react-native";
+import { Platform, View, useColorScheme } from "react-native";
 import { useColors } from "@/hooks/useColors";
 import { useSyncContext } from "@/context/SyncContext";
 
@@ -15,6 +14,8 @@ export default function TabLayout() {
   const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
 
+  const tabBarBg = isDark ? "rgba(18,18,18,0.92)" : "rgba(255,255,255,0.92)";
+
   return (
     <Tabs
       screenOptions={{
@@ -23,22 +24,15 @@ export default function TabLayout() {
         headerShown: false,
         tabBarStyle: {
           position: "absolute",
-          backgroundColor: isIOS ? "transparent" : colors.background,
+          backgroundColor: tabBarBg,
           borderTopWidth: 1,
           borderTopColor: colors.border,
           elevation: 0,
           ...(isWeb ? { height: 84 } : {}),
         },
-        tabBarBackground: () =>
-          isIOS ? (
-            <BlurView
-              intensity={100}
-              tint={isDark ? "dark" : "light"}
-              style={StyleSheet.absoluteFill}
-            />
-          ) : isWeb ? (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
-          ) : null,
+        tabBarBackground: () => (
+          <View style={{ flex: 1, backgroundColor: tabBarBg }} />
+        ),
       }}
     >
       <Tabs.Screen
