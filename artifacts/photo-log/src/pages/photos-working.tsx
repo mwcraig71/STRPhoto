@@ -3292,13 +3292,14 @@ export default function PhotosWorking() {
         setStaged((prev) =>
           prev.map((p) => p.id === photo.id ? { ...p, objectPath, previewUrl, fileSize, width: null, height: null } : p),
         );
+        if (!photo.assigned) await tryAutoAssign(photo.id, photo.fileName, objectPath);
       } catch {
         // leave the photo as-is if resize fails
       }
       setResizingIds((prev) => { const next = new Set(prev); next.delete(photo.id); return next; });
     }
     return corrections;
-  }, [maxFileSizeMB]);
+  }, [maxFileSizeMB, tryAutoAssign]);
 
   // ── Auto center-crop photos to the required aspect ratio ──
   const handleAutoCrop = useCallback(async (photos: StagedPhoto[]): Promise<PhotoCorrection[]> => {
@@ -3315,6 +3316,7 @@ export default function PhotosWorking() {
         setStaged((prev) => prev.map((p) => p.id === photo.id
           ? { ...p, objectPath: res.objectPath, previewUrl: res.previewUrl, fileSize: res.fileSize, width: res.width, height: res.height }
           : p));
+        if (!photo.assigned) await tryAutoAssign(photo.id, photo.fileName, res.objectPath);
       } catch (err) {
         console.error("Auto-crop failed for", photo.fileName, err);
       }
@@ -3322,7 +3324,7 @@ export default function PhotosWorking() {
     }
     setCorrecting(null);
     return corrections;
-  }, [requirements.aspectRatio]);
+  }, [requirements.aspectRatio, tryAutoAssign]);
 
   // ── Rotate a single photo 90° clockwise (orientation fix before crop) ──
   const handleRotate = useCallback(async (photo: StagedPhoto) => {
@@ -3333,11 +3335,12 @@ export default function PhotosWorking() {
       setStaged((prev) => prev.map((p) => p.id === photo.id
         ? { ...p, objectPath: res.objectPath, previewUrl: res.previewUrl, fileSize: res.fileSize, width: res.width, height: res.height }
         : p));
+      if (!photo.assigned) await tryAutoAssign(photo.id, photo.fileName, res.objectPath);
     } catch (err) {
       console.error("Rotate failed for", photo.fileName, err);
     }
     setCorrecting(null);
-  }, []);
+  }, [tryAutoAssign]);
 
   // ── Fix all: run corrections in fixed order CROP → RESIZE → STAMP ──
   // Deterministic: each step returns the photos it changed, and we apply those
