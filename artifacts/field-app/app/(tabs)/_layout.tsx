@@ -1,5 +1,4 @@
 import { Tabs } from "expo-router";
-import { SymbolView } from "expo-symbols";
 import { Feather } from "@expo/vector-icons";
 import React from "react";
 import { Platform, View, useColorScheme } from "react-native";
@@ -11,7 +10,6 @@ export default function TabLayout() {
   const colorScheme = useColorScheme();
   const { pendingCount } = useSyncContext();
   const isDark = colorScheme === "dark";
-  const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
 
   const tabBarBg = isDark ? "rgba(18,18,18,0.92)" : "rgba(255,255,255,0.92)";
@@ -39,12 +37,9 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Logs",
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="doc.text" tintColor={color} size={24} />
-            ) : (
-              <Feather name="file-text" size={22} color={color} />
-            ),
+          tabBarIcon: ({ color }) => (
+            <Feather name="file-text" size={22} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -52,12 +47,9 @@ export default function TabLayout() {
         options={{
           title: "Sync",
           tabBarBadge: pendingCount > 0 ? pendingCount : undefined,
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="arrow.triangle.2.circlepath" tintColor={color} size={24} />
-            ) : (
-              <Feather name="refresh-cw" size={22} color={color} />
-            ),
+          tabBarIcon: ({ color }) => (
+            <Feather name="refresh-cw" size={22} color={color} />
+          ),
         }}
       />
     </Tabs>
