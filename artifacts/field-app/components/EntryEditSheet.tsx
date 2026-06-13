@@ -61,6 +61,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   });
 
   const rewriter = useRewriteDescription((text) => setDescription(text));
+  const hasPending = rewriter.pendingText !== null;
 
   const entryType = entry?.entry_type ?? "inventory";
   const templateCategories = useTemplateCategories(templateId, entryType);
@@ -78,7 +79,11 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   }, [entry]);
 
   useEffect(() => {
-    if (visible) refreshRecents();
+    if (visible) {
+      refreshRecents();
+    } else {
+      rewriter.discard();
+    }
   }, [visible]);
 
   const handleSave = () => {
@@ -174,12 +179,12 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
                     {
                       backgroundColor: rewriter.isLoading ? colors.muted : colors.card,
                       borderColor: colors.border,
-                      opacity: !description.trim() || rewriter.isLoading || voice.isRecording ? 0.4 : 1,
+                      opacity: !description.trim() || rewriter.isLoading || voice.isRecording || hasPending ? 0.4 : 1,
                     },
                   ]}
                   hitSlop={8}
                   activeOpacity={0.7}
-                  disabled={!description.trim() || rewriter.isLoading || voice.isRecording}
+                  disabled={!description.trim() || rewriter.isLoading || voice.isRecording || hasPending}
                 >
                   {rewriter.isLoading ? (
                     <ActivityIndicator size="small" color={colors.mutedForeground} />
@@ -241,6 +246,34 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
           )}
           {rewriter.errorMsg && (
             <Text style={[styles.voiceError, { color: colors.destructive }]}>{rewriter.errorMsg}</Text>
+          )}
+          {hasPending && (
+            <View style={[styles.previewCard, { backgroundColor: colors.card, borderColor: colors.primary }]}>
+              <Text style={[styles.previewLabel, { color: colors.primary }]}>✦ Suggested rewrite</Text>
+              <Text style={[styles.previewText, { color: colors.foreground }]}>{rewriter.pendingText}</Text>
+              <View style={styles.previewActions}>
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    rewriter.accept();
+                  }}
+                  style={[styles.previewBtn, styles.previewBtnAccept, { backgroundColor: colors.primary }]}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.previewBtnText, { color: colors.primaryForeground }]}>Use this</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    rewriter.discard();
+                  }}
+                  style={[styles.previewBtn, styles.previewBtnDiscard, { borderColor: colors.border }]}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.previewBtnText, { color: colors.mutedForeground }]}>Discard</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
           )}
           <ShortcutInput
             value={description}
@@ -419,4 +452,32 @@ const styles = StyleSheet.create({
   },
   saveBtn: { borderRadius: 10, paddingVertical: 15, alignItems: "center" },
   saveBtnText: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  previewCard: {
+    borderWidth: 1.5,
+    borderRadius: 10,
+    padding: 14,
+    gap: 10,
+  },
+  previewLabel: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  previewText: {
+    fontSize: 15,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 22,
+  },
+  previewActions: { flexDirection: "row", gap: 8 },
+  previewBtn: {
+    flex: 1,
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  previewBtnAccept: {},
+  previewBtnDiscard: { borderWidth: 1 },
+  previewBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
 });
