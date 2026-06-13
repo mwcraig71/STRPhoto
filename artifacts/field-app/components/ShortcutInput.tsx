@@ -20,19 +20,13 @@ interface Props extends Omit<TextInputProps, "value" | "onChangeText"> {
   value: string;
   onChangeText: (text: string) => void;
   shortcuts: Shortcut[];
-  activeCategory?: string;
   inputStyle?: TextInputProps["style"];
-}
-
-function normCat(c: string | null | undefined): string {
-  return c?.toLowerCase().trim() ?? "";
 }
 
 export function ShortcutInput({
   value,
   onChangeText,
   shortcuts,
-  activeCategory,
   inputStyle,
   ...rest
 }: Props) {
@@ -42,21 +36,12 @@ export function ShortcutInput({
   const suggestions = useMemo(() => {
     if (!shortcuts.length) return [];
     const query = value.toLowerCase().trim();
-    const activeCat = normCat(activeCategory);
-
     const filtered = shortcuts.filter(
       (s) => query === "" || s.text.toLowerCase().includes(query)
     );
-
-    filtered.sort((a, b) => {
-      const aMatch = activeCat && normCat(a.category) === activeCat ? 0 : 1;
-      const bMatch = activeCat && normCat(b.category) === activeCat ? 0 : 1;
-      if (aMatch !== bMatch) return aMatch - bMatch;
-      return a.text.localeCompare(b.text);
-    });
-
+    filtered.sort((a, b) => a.text.localeCompare(b.text));
     return filtered;
-  }, [value, shortcuts, activeCategory]);
+  }, [value, shortcuts]);
 
   const showChips = focused && suggestions.length > 0;
 
@@ -84,33 +69,21 @@ export function ShortcutInput({
           style={styles.chipScroll}
           contentContainerStyle={styles.chipRow}
         >
-          {suggestions.map((s) => {
-            const activeCat = normCat(activeCategory);
-            const isPriority = activeCat !== "" && normCat(s.category) === activeCat;
-            return (
-              <TouchableOpacity
-                key={s.id}
-                onPress={() => onChangeText(s.text)}
-                activeOpacity={0.7}
-                style={[
-                  styles.chip,
-                  isPriority
-                    ? { backgroundColor: colors.primary, borderColor: colors.primary }
-                    : { backgroundColor: colors.card, borderColor: colors.border },
-                ]}
+          {suggestions.map((s) => (
+            <TouchableOpacity
+              key={s.id}
+              onPress={() => onChangeText(s.text)}
+              activeOpacity={0.7}
+              style={[styles.chip, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              <Text
+                style={[styles.chipText, { color: colors.foreground }]}
+                numberOfLines={1}
               >
-                <Text
-                  style={[
-                    styles.chipText,
-                    { color: isPriority ? colors.primaryForeground : colors.foreground },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {s.text}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+                {s.text}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </ScrollView>
       )}
     </View>

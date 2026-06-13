@@ -144,7 +144,6 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             value={description}
             onChangeText={setDescription}
             shortcuts={descShortcuts.shortcuts}
-            activeCategory={category}
             placeholder="What the photo shows"
             placeholderTextColor={colors.mutedForeground}
             multiline
@@ -156,7 +155,6 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             value={location}
             onChangeText={setLocation}
             shortcuts={locShortcuts.shortcuts}
-            activeCategory={category}
             placeholder="e.g. South Approach"
             placeholderTextColor={colors.mutedForeground}
           />
