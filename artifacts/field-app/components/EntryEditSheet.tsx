@@ -245,7 +245,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
                     }
                   }}
                   style={[
-                    styles.iconCircleBtn,
+                    styles.micBtn,
                     {
                       backgroundColor: voice.isRecording
                         ? "#ef4444"
@@ -262,11 +262,11 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
                   {voice.isTranscribing ? (
                     <ActivityIndicator size="small" color={colors.mutedForeground} />
                   ) : voice.isRecording ? (
-                    <Feather name="square" size={14} color="#fff" />
+                    <Feather name="square" size={18} color="#fff" />
                   ) : (
                     <Feather
                       name="mic"
-                      size={15}
+                      size={20}
                       color={voice.state === "error" ? colors.destructive : colors.mutedForeground}
                     />
                   )}
@@ -462,6 +462,14 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  micBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",

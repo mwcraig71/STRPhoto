@@ -38,20 +38,21 @@ export default function RootLayout() {
   const [fontsReady, setFontsReady] = useState(false);
 
   useEffect(() => {
-    Font.loadAsync({
-      Inter_400Regular,
-      Inter_500Medium,
-      Inter_600SemiBold,
-      Inter_700Bold,
-      ...Feather.font,
-    })
-      .catch(() => {
-        // CTFontManagerError 104 = font already registered (harmless on iOS hot-reload)
-      })
-      .finally(() => {
-        setFontsReady(true);
-        SplashScreen.hideAsync();
-      });
+    // Promise.allSettled never rejects — each font load that fails (e.g. Feather
+    // CTFontManagerError 104 "already registered" on iOS hot-reload) is silently
+    // settled so no unhandled-promise-rejection overlay appears.
+    Promise.allSettled([
+      Font.loadAsync({
+        Inter_400Regular,
+        Inter_500Medium,
+        Inter_600SemiBold,
+        Inter_700Bold,
+      }),
+      Font.loadAsync(Feather.font),
+    ]).finally(() => {
+      setFontsReady(true);
+      SplashScreen.hideAsync();
+    });
   }, []);
 
   if (!fontsReady) return null;
