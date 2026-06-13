@@ -62,6 +62,13 @@ export function initDb(): void {
       last_error TEXT
     );
 
+    CREATE TABLE IF NOT EXISTS categories (
+      id         TEXT PRIMARY KEY,
+      name       TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS description_shortcuts (
       id         TEXT PRIMARY KEY,
       text       TEXT NOT NULL,
@@ -78,6 +85,25 @@ export function initDb(): void {
       created_at TEXT NOT NULL
     );
   `);
+
+  const catCount = _db!.getFirstSync<{ c: number }>(
+    `SELECT COUNT(*) AS c FROM categories`
+  );
+  if ((catCount?.c ?? 0) === 0) {
+    const ts = new Date().toISOString();
+    const cats = [
+      "Top side of deck", "Joints", "Barrier rail", "Approach",
+      "Guard rail", "Abutment", "Wing wall", "Cap bearings",
+      "Girders", "Floor beams", "Stringers", "Vents",
+      "Piles", "Columns", "Footings", "Stream", "Other",
+    ];
+    cats.forEach((name, i) => {
+      _db!.runSync(
+        `INSERT INTO categories (id, name, sort_order, created_at) VALUES (?, ?, ?, ?)`,
+        [`cat-seed-${i + 1}`, name, i + 1, ts]
+      );
+    });
+  }
 
   const locCount = _db!.getFirstSync<{ c: number }>(
     `SELECT COUNT(*) AS c FROM location_shortcuts`
