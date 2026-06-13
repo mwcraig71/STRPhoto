@@ -59,14 +59,14 @@ export function EntryRow({ entry, onRefresh, onEdit }: Props) {
 
   const takePhoto = async () => {
     if (picking || Platform.OS === "web") return;
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert("Camera access needed", "Grant camera permission in Settings to take photos.");
-      return;
-    }
-    setPicking(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert("Camera access needed", "Grant camera permission in Settings to take photos.");
+        return;
+      }
+      setPicking(true);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: false,
         quality: 0.85,
@@ -75,6 +75,8 @@ export function EntryRow({ entry, onRefresh, onEdit }: Props) {
         saveLocalPhoto(result.assets[0].uri);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
+    } catch {
+      Alert.alert("Camera unavailable", "Camera is not available on this device.");
     } finally {
       setPicking(false);
     }
