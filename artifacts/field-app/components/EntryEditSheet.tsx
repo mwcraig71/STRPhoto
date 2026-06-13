@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortcuts";
 import { ShortcutInput } from "@/components/ShortcutInput";
+import { CompassPicker } from "@/components/CompassPicker";
 import { LocalEntry } from "@/lib/logsDb";
 
 export interface EntryEditValues {
@@ -154,12 +155,10 @@ export function EntryEditSheet({ visible, entry, onClose, onSave, onDuplicate, o
           />
 
           <Text style={labelStyle}>Looking / Direction</Text>
-          <TextInput
-            style={inputStyle}
+          <CompassPicker
             value={looking}
-            onChangeText={setLooking}
-            placeholder="e.g. Looking North"
-            placeholderTextColor={colors.mutedForeground}
+            onChange={setLooking}
+            autoDetectOnMount={!entry?.looking}
           />
 
           <TouchableOpacity
