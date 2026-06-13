@@ -10,6 +10,9 @@ const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
  * Hook that records audio via the device microphone and transcribes it using
  * the server's Whisper endpoint. Appends the transcript to the target field.
  *
+ * Uses the expo-av v16 API: Audio.Recording.createAsync() replaces the
+ * three-step new/prepare/start pattern from v15.
+ *
  * Usage:
  *   const voice = useVoiceTranscribe((text) => setDescription((d) => d ? d + " " + text : text));
  *   <Button onPress={voice.state === "recording" ? voice.stop : voice.start} />
@@ -36,9 +39,9 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
         playsInSilentModeIOS: true,
       });
 
-      const recording = new Audio.Recording();
-      await recording.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
-      await recording.startAsync();
+      const { recording } = await Audio.Recording.createAsync(
+        Audio.RecordingOptionsPresets.HIGH_QUALITY
+      );
       recordingRef.current = recording;
       setState("recording");
     } catch (err) {
