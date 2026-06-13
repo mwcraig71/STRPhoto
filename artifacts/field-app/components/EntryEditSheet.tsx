@@ -62,6 +62,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
 
   const rewriter = useRewriteDescription((text) => setDescription(text));
   const hasPending = rewriter.pendingText !== null;
+  const isBlocked = rewriter.isLoading || rewriter.isQueued || voice.isRecording || hasPending;
 
   const entryType = entry?.entry_type ?? "inventory";
   const templateCategories = useTemplateCategories(templateId, entryType);
@@ -173,24 +174,24 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
                 <TouchableOpacity
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    rewriter.rewrite(description, location, looking);
+                    rewriter.rewrite(description, location, looking, entry?.id);
                   }}
                   style={[
                     styles.iconCircleBtn,
                     {
-                      backgroundColor: rewriter.isLoading ? colors.muted : colors.card,
-                      borderColor: colors.border,
-                      opacity: !description.trim() || rewriter.isLoading || voice.isRecording || hasPending ? 0.4 : 1,
+                      backgroundColor: rewriter.isLoading || rewriter.isQueued ? colors.muted : colors.card,
+                      borderColor: rewriter.isQueued ? colors.primary : colors.border,
+                      opacity: !description.trim() || isBlocked ? 0.4 : 1,
                     },
                   ]}
                   hitSlop={8}
                   activeOpacity={0.7}
-                  disabled={!description.trim() || rewriter.isLoading || voice.isRecording || hasPending}
+                  disabled={!description.trim() || isBlocked}
                 >
                   {rewriter.isLoading ? (
                     <ActivityIndicator size="small" color={colors.mutedForeground} />
                   ) : (
-                    <Text style={[styles.sparkleText, { color: colors.mutedForeground }]}>✦</Text>
+                    <Text style={[styles.sparkleText, { color: rewriter.isQueued ? colors.primary : colors.mutedForeground }]}>✦</Text>
                   )}
                 </TouchableOpacity>
 
@@ -247,6 +248,11 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
           )}
           {rewriter.errorMsg && (
             <Text style={[styles.voiceError, { color: colors.destructive }]}>{rewriter.errorMsg}</Text>
+          )}
+          {rewriter.isQueued && (
+            <Text style={[styles.voiceError, { color: colors.primary }]}>
+              ✦ Rewrite queued — will apply when you sync
+            </Text>
           )}
           {hasPending && (
             <View style={[styles.previewCard, { backgroundColor: colors.card, borderColor: colors.primary }]}>

@@ -6,7 +6,7 @@ import { Alert, Image, Modal, Platform, StyleSheet, Text, TouchableOpacity, View
 import { useColors } from "@/hooks/useColors";
 import { LocalEntry } from "@/lib/logsDb";
 import { getDb } from "@/lib/db";
-import { enqueue } from "@/lib/syncQueue";
+import { enqueue, hasPendingRewrite } from "@/lib/syncQueue";
 import { now } from "@/lib/localId";
 
 interface Props {
@@ -19,6 +19,7 @@ export function EntryRow({ entry, onRefresh, onEdit }: Props) {
   const colors = useColors();
   const [picking, setPicking] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const pendingRewrite = Platform.OS !== "web" && hasPendingRewrite(entry.id);
 
   const hasPhoto = !!(entry.local_photo || entry.photo_url);
   const photoSrc = entry.local_photo
@@ -114,6 +115,11 @@ export function EntryRow({ entry, onRefresh, onEdit }: Props) {
           )}
           {!!entry.is_required && (
             <Text style={[styles.req, { color: colors.primary }]}>Required</Text>
+          )}
+          {pendingRewrite && (
+            <View style={[styles.rewriteBadge, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+              <Text style={[styles.rewriteBadgeText, { color: colors.mutedForeground }]}>✦ AI rewrite pending</Text>
+            </View>
           )}
         </View>
       </TouchableOpacity>
@@ -220,6 +226,16 @@ const styles = StyleSheet.create({
   category: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   desc: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
   req: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  rewriteBadge: {
+    flexDirection: "row",
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    marginTop: 2,
+  },
+  rewriteBadgeText: { fontSize: 10, fontFamily: "Inter_500Medium" },
   right: { alignItems: "center", justifyContent: "center" },
   thumb: {
     width: 60,

@@ -8,7 +8,8 @@ export type OpType =
   | "create_entry"
   | "update_entry"
   | "delete_entry"
-  | "upload_photo";
+  | "upload_photo"
+  | "rewrite_description";
 
 export interface SyncOp {
   id: string;
@@ -69,4 +70,15 @@ export function getPendingCount(): number {
   const db = getDb();
   const row = db.getFirstSync<{ n: number }>(`SELECT COUNT(*) as n FROM sync_queue`);
   return row?.n ?? 0;
+}
+
+/** Returns true if there is a queued rewrite_description op for the given local entry id. */
+export function hasPendingRewrite(entryLocalId: string): boolean {
+  if (Platform.OS === "web") return false;
+  const db = getDb();
+  const row = db.getFirstSync<{ n: number }>(
+    `SELECT COUNT(*) as n FROM sync_queue WHERE op_type = 'rewrite_description' AND json_extract(payload, '$.entryLocalId') = ?`,
+    [entryLocalId]
+  );
+  return (row?.n ?? 0) > 0;
 }

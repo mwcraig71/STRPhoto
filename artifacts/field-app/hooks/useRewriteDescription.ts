@@ -1,5 +1,8 @@
 import { useCallback, useState } from "react";
+import { Platform } from "react-native";
 import { getRewritePrompt } from "@/lib/rewritePrompt";
+import { enqueue } from "@/lib/syncQueue";
+import { useSyncContext } from "@/context/SyncContext";
 
 const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 
@@ -8,32 +11,73 @@ const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
  * server's /api/rewrite-description endpoint and surfaces the result as
  * `pendingText` for the caller to preview before committing.
  *
+ * When offline, the rewrite request is queued in the sync queue so it is
+ * processed the next time the inspector taps Sync. The entry row shows a
+ * "Pending AI rewrite" badge until the queue is flushed.
+ *
  * Usage:
  *   const rewriter = useRewriteDescription((text) => setDescription(text));
- *   rewriter.rewrite(description, location, looking)   // triggers the API call
- *   rewriter.pendingText                                // non-null when a preview is ready
- *   rewriter.accept()                                   // replaces description with preview
- *   rewriter.discard()                                  // throws away the preview
+ *   rewriter.rewrite(description, location, looking, entryLocalId)
+ *   rewriter.pendingText    — non-null when a preview is ready (online path)
+ *   rewriter.isQueued       — true when the rewrite was queued for offline sync
+ *   rewriter.accept()       — replaces description with preview
+ *   rewriter.discard()      — throws away the preview
  */
 export function useRewriteDescription(onResult: (text: string) => void) {
+  const { isOnline } = useSyncContext();
   const [isLoading, setIsLoading] = useState(false);
+  const [isQueued, setIsQueued] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [pendingText, setPendingText] = useState<string | null>(null);
 
   const rewrite = useCallback(
-    async (description: string, location?: string, looking?: string) => {
+    async (
+      description: string,
+      location?: string,
+      looking?: string,
+      entryLocalId?: string
+    ) => {
       if (!description.trim()) return;
-      setIsLoading(true);
       setErrorMsg(null);
       setPendingText(null);
+      setIsQueued(false);
 
+      // ── Offline path ──────────────────────────────────────────────────────
+      if (!isOnline && Platform.OS !== "web") {
+        if (!entryLocalId) {
+          setErrorMsg("Cannot queue rewrite — entry not yet saved.");
+          return;
+        }
+        try {
+          const prompt = await getRewritePrompt();
+          enqueue("rewrite_description", {
+            entryLocalId,
+            description,
+            location: location || null,
+            looking: looking || null,
+            prompt,
+          });
+          setIsQueued(true);
+        } catch {
+          setErrorMsg("Failed to queue rewrite — please try again.");
+        }
+        return;
+      }
+
+      // ── Online path ───────────────────────────────────────────────────────
+      setIsLoading(true);
       try {
         const prompt = await getRewritePrompt();
 
         const res = await fetch(`${BASE}/api/rewrite-description`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ description, location: location || undefined, looking: looking || undefined, prompt }),
+          body: JSON.stringify({
+            description,
+            location: location || undefined,
+            looking: looking || undefined,
+            prompt,
+          }),
         });
 
         if (!res.ok) throw new Error(`Server error ${res.status}`);
@@ -47,7 +91,7 @@ export function useRewriteDescription(onResult: (text: string) => void) {
         setIsLoading(false);
       }
     },
-    []
+    [isOnline]
   );
 
   const accept = useCallback(() => {
@@ -59,7 +103,8 @@ export function useRewriteDescription(onResult: (text: string) => void) {
 
   const discard = useCallback(() => {
     setPendingText(null);
+    setIsQueued(false);
   }, []);
 
-  return { isLoading, errorMsg, pendingText, rewrite, accept, discard };
+  return { isLoading, isQueued, errorMsg, pendingText, rewrite, accept, discard };
 }

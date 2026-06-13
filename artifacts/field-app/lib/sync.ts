@@ -247,6 +247,52 @@ export async function flushQueue(opts?: SyncOptions): Promise<{ flushed: number;
         }
         dequeue(op.id);
         flushed++;
+      } else if (op.op_type === "rewrite_description") {
+        const { entryLocalId, description, location, looking, prompt } = op.payload as any;
+        const entry = getEntry(entryLocalId as string);
+        if (!entry) { dequeue(op.id); continue; }
+        const res = await apiFetch("/api/rewrite-description", {
+          method: "POST",
+          body: JSON.stringify({
+            description,
+            location: location || undefined,
+            looking: looking || undefined,
+            prompt,
+          }),
+        });
+        const rewritten: string = ((res as any)?.rewritten ?? "").trim();
+        if (rewritten) {
+          db.runSync(
+            `UPDATE photo_entries SET description=?, dirty=1, updated_at=? WHERE id=?`,
+            [rewritten, now(), entryLocalId]
+          );
+          // Patch the server inline (same pass) so no deferred op can be
+          // reordered after a later manual edit by the inspector.
+          if (entry.server_id != null) {
+            const log = getLog(entry.log_id);
+            if (log?.server_id) {
+              await apiFetch(
+                `/api/photo-logs/${log.server_id}/entries/${entry.server_id}`,
+                {
+                  method: "PATCH",
+                  body: JSON.stringify({
+                    description: rewritten,
+                    category: entry.category ?? "",
+                    location: entry.location ?? "",
+                    looking: entry.looking ?? "",
+                    isRequired: !!entry.is_required,
+                  }),
+                }
+              );
+              db.runSync(
+                `UPDATE photo_entries SET dirty=0, synced=1 WHERE id=?`,
+                [entryLocalId]
+              );
+            }
+          }
+        }
+        dequeue(op.id);
+        flushed++;
       } else {
         dequeue(op.id);
       }
