@@ -9,6 +9,8 @@ import {
   updateCustomCategory,
   deleteCustomCategory,
   getRecentCategories,
+  clearRecentCategories,
+  clearAllRecentCategories,
   CustomCategory,
 } from "@/lib/categoriesDb";
 import { getTemplateCategories } from "@/lib/templateData";
@@ -106,7 +108,13 @@ export function useRecentCategories(
     load();
   }, [load]);
 
-  return { recents, refresh: load };
+  const clear = useCallback(() => {
+    if (!templateId) return;
+    clearRecentCategories(templateId, entryType);
+    setRecents([]);
+  }, [templateId, entryType]);
+
+  return { recents, refresh: load, clear };
 }
 
 /**

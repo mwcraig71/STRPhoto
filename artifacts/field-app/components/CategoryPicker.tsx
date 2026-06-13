@@ -17,6 +17,7 @@ interface Props {
   templateCategories: string[];
   customCategories: string[];
   recentCategories?: string[];
+  onClearRecents?: () => void;
   placeholder?: string;
 }
 
@@ -26,6 +27,7 @@ export function CategoryPicker({
   templateCategories = [],
   customCategories = [],
   recentCategories = [],
+  onClearRecents,
   placeholder = "Select category…",
 }: Props) {
   const colors = useColors();
@@ -149,6 +151,19 @@ export function CategoryPicker({
                 <Text style={[styles.dividerText, { color: colors.mutedForeground }]}>
                   Recently used
                 </Text>
+                {onClearRecents && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      onClearRecents();
+                    }}
+                    hitSlop={8}
+                  >
+                    <Text style={[styles.clearText, { color: colors.mutedForeground }]}>
+                      Clear
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
               {recentCategories.map((cat, idx) =>
                 renderItem(
@@ -249,5 +264,11 @@ const styles = StyleSheet.create({
   sectionGap: {
     height: StyleSheet.hairlineWidth,
     borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  clearText: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 0.3,
+    textDecorationLine: "underline",
   },
 });

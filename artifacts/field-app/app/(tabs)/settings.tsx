@@ -19,7 +19,7 @@ import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortc
 import { useAllCustomCategories } from "@/hooks/useCategories";
 import { useRewritePrompt } from "@/hooks/useRewritePrompt";
 import { DescriptionShortcut, LocationShortcut } from "@/lib/shortcutsDb";
-import { CustomCategory } from "@/lib/categoriesDb";
+import { CustomCategory, clearAllRecentCategories } from "@/lib/categoriesDb";
 
 type AnyShortcut = DescriptionShortcut | LocationShortcut;
 
@@ -237,6 +237,33 @@ export default function SettingsScreen() {
           <Text style={[styles.sectionHint, { color: colors.mutedForeground }]}>
             Extra categories that appear at the bottom of the category picker for all logs. These should only be used when no standard template category fits.
           </Text>
+
+          <TouchableOpacity
+            onPress={() => {
+              Alert.alert(
+                "Clear category history",
+                "This will remove all recently used categories from the picker across all templates and entry types.",
+                [
+                  { text: "Cancel", style: "cancel" },
+                  {
+                    text: "Clear all",
+                    style: "destructive",
+                    onPress: () => {
+                      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                      clearAllRecentCategories();
+                    },
+                  },
+                ]
+              );
+            }}
+            style={[styles.clearRecentsBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
+            activeOpacity={0.7}
+          >
+            <Feather name="clock" size={15} color={colors.mutedForeground} />
+            <Text style={[styles.clearRecentsBtnText, { color: colors.mutedForeground }]}>
+              Clear all recent category history
+            </Text>
+          </TouchableOpacity>
 
           {customCats.categories.length === 0 ? (
             <View style={[styles.empty, { borderColor: colors.border }]}>
@@ -674,6 +701,20 @@ const styles = StyleSheet.create({
   },
   typeBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
 
+  clearRecentsBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    marginBottom: 14,
+  },
+  clearRecentsBtnText: {
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+  },
   savedBadge: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
   promptSaveBtn: {
     borderRadius: 8,

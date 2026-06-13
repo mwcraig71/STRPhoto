@@ -134,6 +134,28 @@ export function recordRecentCategory(
 }
 
 /**
+ * Delete all recent_categories rows for a specific template + entry type.
+ */
+export function clearRecentCategories(
+  templateId: string,
+  entryType: string
+): void {
+  if (Platform.OS === "web" || !templateId) return;
+  getDb().runSync(
+    `DELETE FROM recent_categories WHERE template_id = ? AND entry_type = ?`,
+    [templateId, entryType]
+  );
+}
+
+/**
+ * Delete all rows from recent_categories regardless of template or entry type.
+ */
+export function clearAllRecentCategories(): void {
+  if (Platform.OS === "web") return;
+  getDb().runSync(`DELETE FROM recent_categories`);
+}
+
+/**
  * Get the most recently used categories for a template + entry type,
  * ordered most-recent first.
  */

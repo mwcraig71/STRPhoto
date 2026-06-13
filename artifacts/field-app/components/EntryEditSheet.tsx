@@ -66,7 +66,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   const entryType = entry?.entry_type ?? "inventory";
   const templateCategories = useTemplateCategories(templateId, entryType);
   const customCats = useCustomCategories(entryType);
-  const { recents, refresh: refreshRecents } = useRecentCategories(templateId, entryType);
+  const { recents, refresh: refreshRecents, clear: clearRecents } = useRecentCategories(templateId, entryType);
 
   useEffect(() => {
     if (entry) {
@@ -161,6 +161,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             templateCategories={templateCategories}
             customCategories={customCats.categories.map((c) => c.text)}
             recentCategories={recents}
+            onClearRecents={clearRecents}
             placeholder="Select category…"
           />
 
