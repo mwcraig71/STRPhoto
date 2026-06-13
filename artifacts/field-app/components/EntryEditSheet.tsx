@@ -18,7 +18,9 @@ import { useColors } from "@/hooks/useColors";
 import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortcuts";
 import { ShortcutInput } from "@/components/ShortcutInput";
 import { CompassPicker } from "@/components/CompassPicker";
+import { CategoryPicker } from "@/components/CategoryPicker";
 import { LocalEntry } from "@/lib/logsDb";
+import { getTemplateCategories } from "@/lib/templateData";
 
 export interface EntryEditValues {
   category: string;
@@ -31,13 +33,14 @@ export interface EntryEditValues {
 interface Props {
   visible: boolean;
   entry: LocalEntry | null;
+  templateId?: string | null;
   onClose: () => void;
   onSave: (values: EntryEditValues) => void;
   onDuplicate: () => void;
   onDelete: () => void;
 }
 
-export function EntryEditSheet({ visible, entry, onClose, onSave, onDuplicate, onDelete }: Props) {
+export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, onDuplicate, onDelete }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const [category, setCategory] = useState("");
@@ -48,6 +51,11 @@ export function EntryEditSheet({ visible, entry, onClose, onSave, onDuplicate, o
 
   const descShortcuts = useDescriptionShortcuts();
   const locShortcuts = useLocationShortcuts();
+
+  const templateCategories = getTemplateCategories(
+    templateId,
+    entry?.entry_type ?? "inventory"
+  );
 
   useEffect(() => {
     if (entry) {
@@ -124,12 +132,11 @@ export function EntryEditSheet({ visible, entry, onClose, onSave, onDuplicate, o
           keyboardShouldPersistTaps="handled"
         >
           <Text style={labelStyle}>Category</Text>
-          <TextInput
-            style={inputStyle}
+          <CategoryPicker
             value={category}
-            onChangeText={setCategory}
-            placeholder="e.g. Deck and Joints"
-            placeholderTextColor={colors.mutedForeground}
+            onChange={setCategory}
+            categories={templateCategories}
+            placeholder="Select category…"
           />
 
           <Text style={labelStyle}>Description</Text>

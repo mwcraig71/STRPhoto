@@ -132,3 +132,24 @@ export const TEMPLATE_OPTIONS = [
   { id: "TX-NSTM", label: "TxDOT NSTM" },
   { id: "SC",      label: "SCDOT" },
 ] as const;
+
+/**
+ * Return the unique, ordered category names for a given template + entry type.
+ * Empty-string categories are excluded. Returns [] when the template is unknown.
+ */
+export function getTemplateCategories(
+  templateId: string | null | undefined,
+  entryType: "inventory" | "defect" | string
+): string[] {
+  const entries = TEMPLATE_ENTRIES[templateId ?? ""] ?? [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const e of entries) {
+    const cat = e.category.trim();
+    if (cat && e.entryType === entryType && !seen.has(cat)) {
+      seen.add(cat);
+      result.push(cat);
+    }
+  }
+  return result;
+}

@@ -218,6 +218,7 @@ export default function LogDetailScreen() {
       <EntryEditSheet
         visible={sheetOpen}
         entry={editing}
+        templateId={log.state}
         onClose={() => setSheetOpen(false)}
         onSave={handleSave}
         onDuplicate={handleDuplicate}
