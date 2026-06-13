@@ -17,11 +17,12 @@
       "supportsTablet": false,
       "infoPlist": {
         "NSCameraUsageDescription": "Used to photograph bridge inspection elements in the field.",
-        "NSPhotoLibraryUsageDescription": "Used to select and attach inspection photos."
+        "NSPhotoLibraryUsageDescription": "Used to select and attach inspection photos.",
+        "NSMicrophoneUsageDescription": "Used to voice-dictate inspection descriptions in the field."
       }
     },
     "android": {
-      "permissions": ["CAMERA", "READ_EXTERNAL_STORAGE"]
+      "permissions": ["CAMERA", "READ_EXTERNAL_STORAGE", "RECORD_AUDIO"]
     },
     "web": {
       "favicon": "./assets/images/icon.png"

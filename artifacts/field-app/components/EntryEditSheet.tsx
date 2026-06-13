@@ -2,6 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Modal,
@@ -16,6 +17,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortcuts";
+import { useVoiceTranscribe } from "@/hooks/useVoiceTranscribe";
 import { ShortcutInput } from "@/components/ShortcutInput";
 import { CompassPicker } from "@/components/CompassPicker";
 import { CategoryPicker } from "@/components/CategoryPicker";
@@ -51,6 +53,10 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
 
   const descShortcuts = useDescriptionShortcuts();
   const locShortcuts = useLocationShortcuts();
+
+  const voice = useVoiceTranscribe((text) => {
+    setDescription((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+  });
 
   const entryType = entry?.entry_type ?? "inventory";
   const templateCategories = useTemplateCategories(templateId, entryType);
@@ -139,7 +145,60 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             placeholder="Select category…"
           />
 
-          <Text style={labelStyle}>Description</Text>
+          <View style={styles.labelRow}>
+            <Text style={labelStyle}>Description</Text>
+            {isDefect && (
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  if (voice.isRecording) {
+                    voice.stop();
+                  } else if (voice.isTranscribing) {
+                    // no-op while waiting
+                  } else {
+                    voice.start();
+                  }
+                }}
+                style={[
+                  styles.micBtn,
+                  {
+                    backgroundColor: voice.isRecording
+                      ? "#ef4444"
+                      : voice.isTranscribing
+                      ? colors.muted
+                      : colors.card,
+                    borderColor: voice.isRecording
+                      ? "#ef4444"
+                      : colors.border,
+                  },
+                ]}
+                hitSlop={8}
+                activeOpacity={0.7}
+                disabled={voice.isTranscribing}
+              >
+                {voice.isTranscribing ? (
+                  <ActivityIndicator size="small" color={colors.mutedForeground} />
+                ) : voice.isRecording ? (
+                  <Feather name="square" size={14} color="#fff" />
+                ) : (
+                  <Feather
+                    name="mic"
+                    size={15}
+                    color={voice.state === "error" ? colors.destructive : colors.mutedForeground}
+                  />
+                )}
+              </TouchableOpacity>
+            )}
+          </View>
+          {voice.state === "recording" && (
+            <View style={[styles.recordingBar, { backgroundColor: "#ef444418", borderColor: "#ef4444" }]}>
+              <View style={[styles.recordingDot, { backgroundColor: "#ef4444" }]} />
+              <Text style={[styles.recordingText, { color: "#ef4444" }]}>Recording… tap ■ to finish</Text>
+            </View>
+          )}
+          {voice.state === "error" && voice.errorMsg && (
+            <Text style={[styles.voiceError, { color: colors.destructive }]}>{voice.errorMsg}</Text>
+          )}
           <ShortcutInput
             value={description}
             onChangeText={setDescription}
@@ -240,6 +299,27 @@ const styles = StyleSheet.create({
   typeDot: { width: 10, height: 10, borderRadius: 5 },
   sheetTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
   form: { paddingHorizontal: 20, gap: 8, paddingBottom: 24 },
+  labelRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  micBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  recordingBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  recordingDot: { width: 8, height: 8, borderRadius: 4 },
+  recordingText: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  voiceError: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: -4 },
   label: {
     fontSize: 12,
     fontFamily: "Inter_600SemiBold",
