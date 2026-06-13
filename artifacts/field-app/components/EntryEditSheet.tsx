@@ -64,6 +64,9 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   const hasPending = rewriter.pendingText !== null;
   const isBlocked = rewriter.isLoading || rewriter.isQueued || voice.isRecording || hasPending;
 
+  const [isEditingRewrite, setIsEditingRewrite] = useState(false);
+  const [editRewriteText, setEditRewriteText] = useState("");
+
   const entryType = entry?.entry_type ?? "inventory";
   const templateCategories = useTemplateCategories(templateId, entryType);
   const customCats = useCustomCategories(entryType);
@@ -86,6 +89,13 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
       rewriter.discard();
     }
   }, [visible]);
+
+  useEffect(() => {
+    if (!hasPending) {
+      setIsEditingRewrite(false);
+      setEditRewriteText("");
+    }
+  }, [hasPending]);
 
   const handleSave = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -256,13 +266,42 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
           )}
           {hasPending && (
             <View style={[styles.previewCard, { backgroundColor: colors.card, borderColor: colors.primary }]}>
-              <Text style={[styles.previewLabel, { color: colors.primary }]}>✦ Suggested rewrite</Text>
-              <Text style={[styles.previewText, { color: colors.foreground }]}>{rewriter.pendingText}</Text>
+              <View style={styles.previewHeader}>
+                <Text style={[styles.previewLabel, { color: colors.primary }]}>✦ Suggested rewrite</Text>
+                {!isEditingRewrite && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setEditRewriteText(rewriter.pendingText ?? "");
+                      setIsEditingRewrite(true);
+                    }}
+                    hitSlop={8}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.previewEditBtn, { color: colors.primary }]}>Edit</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              {isEditingRewrite ? (
+                <TextInput
+                  value={editRewriteText}
+                  onChangeText={setEditRewriteText}
+                  style={[
+                    styles.previewEditInput,
+                    { borderColor: colors.primary, backgroundColor: colors.background, color: colors.foreground },
+                  ]}
+                  multiline
+                  autoFocus
+                  placeholderTextColor={colors.mutedForeground}
+                />
+              ) : (
+                <Text style={[styles.previewText, { color: colors.foreground }]}>{rewriter.pendingText}</Text>
+              )}
               <View style={styles.previewActions}>
                 <TouchableOpacity
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    rewriter.accept();
+                    rewriter.accept(isEditingRewrite ? editRewriteText.trim() : undefined);
                   }}
                   style={[styles.previewBtn, styles.previewBtnAccept, { backgroundColor: colors.primary }]}
                   activeOpacity={0.8}
@@ -272,12 +311,19 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
                 <TouchableOpacity
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    rewriter.discard();
+                    if (isEditingRewrite) {
+                      setIsEditingRewrite(false);
+                      setEditRewriteText("");
+                    } else {
+                      rewriter.discard();
+                    }
                   }}
                   style={[styles.previewBtn, styles.previewBtnDiscard, { borderColor: colors.border }]}
                   activeOpacity={0.8}
                 >
-                  <Text style={[styles.previewBtnText, { color: colors.mutedForeground }]}>Discard</Text>
+                  <Text style={[styles.previewBtnText, { color: colors.mutedForeground }]}>
+                    {isEditingRewrite ? "Cancel" : "Discard"}
+                  </Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -465,16 +511,36 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 10,
   },
+  previewHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
   previewLabel: {
     fontSize: 11,
     fontFamily: "Inter_600SemiBold",
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
+  previewEditBtn: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
   previewText: {
     fontSize: 15,
     fontFamily: "Inter_400Regular",
     lineHeight: 22,
+  },
+  previewEditInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 22,
+    minHeight: 72,
+    textAlignVertical: "top",
   },
   previewActions: { flexDirection: "row", gap: 8 },
   previewBtn: {

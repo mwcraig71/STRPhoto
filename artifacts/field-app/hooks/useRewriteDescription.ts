@@ -94,9 +94,10 @@ export function useRewriteDescription(onResult: (text: string) => void) {
     [isOnline]
   );
 
-  const accept = useCallback(() => {
-    if (pendingText) {
-      onResult(pendingText);
+  const accept = useCallback((overrideText?: string) => {
+    const text = overrideText ?? pendingText;
+    if (text) {
+      onResult(text);
       setPendingText(null);
     }
   }, [pendingText, onResult]);
