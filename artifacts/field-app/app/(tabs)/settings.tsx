@@ -59,12 +59,13 @@ export default function SettingsScreen() {
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const cat = editing.category.trim() || null;
     if (editing.kind === "description") {
-      if (editing.id) desc.update(editing.id, text);
-      else desc.add(text);
+      if (editing.id) desc.update(editing.id, text, cat);
+      else desc.add(text, cat);
     } else {
-      if (editing.id) loc.update(editing.id, text);
-      else loc.add(text);
+      if (editing.id) loc.update(editing.id, text, cat);
+      else loc.add(text, cat);
     }
     setEditing(null);
   };
@@ -110,7 +111,7 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         <ShortcutSection
           label="Description Shortcuts"
-          hint="Tap while typing a description to quickly fill it in. Shortcuts match any text you've already typed."
+          hint="Tap while typing a description to auto-fill. Category-tagged shortcuts surface first when a matching category is active."
           items={desc.shortcuts}
           onAdd={() => openAdd("description")}
           onEdit={(item) => openEdit("description", item)}
@@ -120,7 +121,7 @@ export default function SettingsScreen() {
 
         <ShortcutSection
           label="Location Shortcuts"
-          hint="Tap while typing a location to quickly fill it in — useful for span numbers, lane positions, and other repeating location phrases."
+          hint="Tap while typing a location to auto-fill. Deck shortcuts include span and lane variants — add your own to match the structure."
           items={loc.shortcuts}
           onAdd={() => openAdd("location")}
           onEdit={(item) => openEdit("location", item)}
@@ -170,6 +171,21 @@ export default function SettingsScreen() {
               numberOfLines={editing?.kind === "description" ? 3 : 1}
             />
 
+            <Text style={[styles.label, { color: colors.mutedForeground }]}>
+              Category <Text style={{ fontFamily: "Inter_400Regular", textTransform: "none" }}>(optional)</Text>
+            </Text>
+            <TextInput
+              style={inputBase}
+              value={editing?.category ?? ""}
+              onChangeText={(t) => setEditing((e) => e && { ...e, category: t })}
+              placeholder={
+                editing?.kind === "location" ? "e.g. Deck, Bearings, Abutment" : "e.g. Deck and Joints"
+              }
+              placeholderTextColor={colors.mutedForeground}
+            />
+            <Text style={[styles.hint, { color: colors.mutedForeground }]}>
+              When an entry with this category is open, this shortcut will appear first in the chip list.
+            </Text>
           </ScrollView>
 
           <View

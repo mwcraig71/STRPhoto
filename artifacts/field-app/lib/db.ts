@@ -79,9 +79,24 @@ export function initDb(): void {
     );
   `);
 
-  // Remove any previously-seeded default location shortcuts
-  _db!.execSync(`
-    DELETE FROM location_shortcuts
-    WHERE id IN ('loc-seed-1','loc-seed-2','loc-seed-3','loc-seed-4','loc-seed-5','loc-seed-6');
-  `);
+  const locCount = _db!.getFirstSync<{ c: number }>(
+    `SELECT COUNT(*) AS c FROM location_shortcuts`
+  );
+  if ((locCount?.c ?? 0) === 0) {
+    const ts = new Date().toISOString();
+    const seeds: Array<[string, string, string, number]> = [
+      ["loc-seed-1", "Top of deck", "Deck", 1],
+      ["loc-seed-2", "Underside of deck", "Deck", 2],
+      ["loc-seed-3", "Top of deck, Span 1", "Deck", 3],
+      ["loc-seed-4", "Underside of deck, Span 1", "Deck", 4],
+      ["loc-seed-5", "Top of deck, Span 2", "Deck", 5],
+      ["loc-seed-6", "Underside of deck, Span 2", "Deck", 6],
+    ];
+    for (const [id, text, category, so] of seeds) {
+      _db!.runSync(
+        `INSERT INTO location_shortcuts (id, text, category, sort_order, created_at) VALUES (?, ?, ?, ?, ?)`,
+        [id, text, category, so, ts]
+      );
+    }
+  }
 }
