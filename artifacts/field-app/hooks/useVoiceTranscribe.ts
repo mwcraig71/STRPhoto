@@ -44,7 +44,7 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
       });
 
       await recorder.prepareToRecordAsync();
-      recorder.record();
+      await recorder.record();
       setState("recording");
     } catch (err) {
       setErrorMsg("Could not start recording.");
