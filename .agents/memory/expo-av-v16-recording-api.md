@@ -1,34 +1,57 @@
 ---
-name: expo-av v16 recording API change
-description: expo-av v16 (Expo SDK 54) changed the Audio.Recording API — old 3-step pattern breaks silently
+name: expo-audio migration (replaces expo-av)
+description: expo-av is deprecated in Expo SDK 54 — use expo-audio instead; recording API changed significantly
 ---
 
-# expo-av v16 Recording API
+# expo-audio Migration (replaces expo-av)
 
 ## Rule
-Expo SDK 54 requires `expo-av ~16.0.8`. The old 3-step recording pattern from v15 silently throws "Could not start recording":
+`expo-av` is fully deprecated in Expo SDK 54. Use `expo-audio ~1.1.1` instead. `expo-av` will print a console warning and was removed from Expo's recommended packages.
 
+## Recording API change
+
+**Old (expo-av v15/16 — do not use):**
 ```ts
-// BROKEN in v16
+import { Audio } from "expo-av";
 const recording = new Audio.Recording();
-await recording.prepareToRecordAsync(options);
+await recording.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
 await recording.startAsync();
+// stop:
+await recording.stopAndUnloadAsync();
+const uri = recording.getURI();
 ```
 
-Use the single `createAsync` call instead:
-
+**New (expo-audio v1.1.1):**
 ```ts
-// CORRECT for v16
-const { recording } = await Audio.Recording.createAsync(
-  Audio.RecordingOptionsPresets.HIGH_QUALITY
-);
+import { useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync } from "expo-audio";
+// call at hook top level:
+const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+// start:
+await recorder.prepareToRecordAsync();
+recorder.record();           // synchronous
+// stop:
+await recorder.stop();
+const uri = recorder.uri;   // property, not method
 ```
 
-`stopAndUnloadAsync()` and `getURI()` are unchanged.
+## AudioMode field names changed
+```ts
+// OLD (expo-av)
+await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
+// NEW (expo-audio)
+await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+```
 
-**Why:** expo-av 16 consolidated the three-step recording lifecycle into a single factory method. The old constructor path still exists but fails at runtime on Expo SDK 54.
+## Permissions
+```ts
+// OLD: Audio.requestPermissionsAsync()
+// NEW: requestRecordingPermissionsAsync() — returns { granted, status, ... }
+const { granted } = await requestRecordingPermissionsAsync();
+```
 
-**How to apply:** Any time voice recording is added or touched in the field app, verify `expo-av` is `~16.0.8` in `artifacts/field-app/package.json` and that `Audio.Recording.createAsync()` is used (not `new Audio.Recording()`).
+**Why:** Expo split expo-av into expo-audio and expo-video in SDK 54. The imperative `new Audio.Recording()` pattern was replaced by a hook-based `useAudioRecorder` that owns the recorder lifecycle.
+
+**How to apply:** Any recording code in field-app should use `expo-audio`, not `expo-av`. Check `package.json` — `expo-audio ~1.1.1` in dependencies, `expo-av` should not appear at all.
 
 ## Also note
-After updating expo-av, Metro may crash on first start with `ENOENT: watch …/expo-av_tmp_*/android/…` — the package extracts native code to a temp dir during install that Metro watches then loses. A clean `restart_workflow` always resolves it.
+After installing `expo-audio`, Metro may crash on first start with ENOENT on a temp dir — always do a clean `restart_workflow` after package installs for the field app.

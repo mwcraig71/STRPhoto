@@ -1,5 +1,10 @@
-import { useCallback, useRef, useState } from "react";
-import { Audio } from "expo-av";
+import { useCallback, useState } from "react";
+import {
+  useAudioRecorder,
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+} from "expo-audio";
 import * as FileSystem from "expo-file-system";
 
 export type VoiceState = "idle" | "requesting" | "recording" | "transcribing" | "error";
@@ -10,8 +15,7 @@ const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
  * Hook that records audio via the device microphone and transcribes it using
  * the server's Whisper endpoint. Appends the transcript to the target field.
  *
- * Uses the expo-av v16 API: Audio.Recording.createAsync() replaces the
- * three-step new/prepare/start pattern from v15.
+ * Uses expo-audio (replaces the deprecated expo-av).
  *
  * Usage:
  *   const voice = useVoiceTranscribe((text) => setDescription((d) => d ? d + " " + text : text));
@@ -20,48 +24,42 @@ const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 export function useVoiceTranscribe(onTranscript: (text: string) => void) {
   const [state, setState] = useState<VoiceState>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const recordingRef = useRef<Audio.Recording | null>(null);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
   const start = useCallback(async () => {
     setErrorMsg(null);
     setState("requesting");
 
     try {
-      const { status } = await Audio.requestPermissionsAsync();
-      if (status !== "granted") {
+      const { granted } = await requestRecordingPermissionsAsync();
+      if (!granted) {
         setErrorMsg("Microphone permission denied.");
         setState("error");
         return;
       }
 
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
       });
 
-      const { recording } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY
-      );
-      recordingRef.current = recording;
+      await recorder.prepareToRecordAsync();
+      recorder.record();
       setState("recording");
     } catch (err) {
       setErrorMsg("Could not start recording.");
       setState("error");
     }
-  }, []);
+  }, [recorder]);
 
   const stop = useCallback(async () => {
-    const recording = recordingRef.current;
-    if (!recording) return;
-
     setState("transcribing");
 
     try {
-      await recording.stopAndUnloadAsync();
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
-      recordingRef.current = null;
+      await recorder.stop();
+      await setAudioModeAsync({ allowsRecording: false });
 
-      const uri = recording.getURI();
+      const uri = recorder.uri;
       if (!uri) throw new Error("No audio file produced.");
 
       const audio = await FileSystem.readAsStringAsync(uri, {
@@ -85,20 +83,16 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
       setErrorMsg("Transcription failed — please try again.");
       setState("error");
     }
-  }, [onTranscript]);
+  }, [recorder, onTranscript]);
 
   const cancel = useCallback(async () => {
-    const recording = recordingRef.current;
-    if (recording) {
-      try {
-        await recording.stopAndUnloadAsync();
-      } catch {}
-      recordingRef.current = null;
-    }
-    await Audio.setAudioModeAsync({ allowsRecordingIOS: false }).catch(() => {});
+    try {
+      await recorder.stop();
+    } catch {}
+    await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
     setState("idle");
     setErrorMsg(null);
-  }, []);
+  }, [recorder]);
 
   return {
     state,
