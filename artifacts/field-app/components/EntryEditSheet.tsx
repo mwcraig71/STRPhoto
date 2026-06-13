@@ -15,6 +15,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortcuts";
+import { ShortcutInput } from "@/components/ShortcutInput";
 import { LocalEntry } from "@/lib/logsDb";
 
 export interface EntryEditValues {
@@ -42,6 +44,9 @@ export function EntryEditSheet({ visible, entry, onClose, onSave, onDuplicate, o
   const [location, setLocation] = useState("");
   const [looking, setLooking] = useState("");
   const [required, setRequired] = useState(false);
+
+  const descShortcuts = useDescriptionShortcuts();
+  const locShortcuts = useLocationShortcuts();
 
   useEffect(() => {
     if (entry) {
@@ -86,7 +91,10 @@ export function EntryEditSheet({ visible, entry, onClose, onSave, onDuplicate, o
     onClose();
   };
 
-  const inputStyle = [styles.input, { borderColor: colors.border, backgroundColor: colors.card, color: colors.foreground }];
+  const inputStyle = [
+    styles.input,
+    { borderColor: colors.border, backgroundColor: colors.card, color: colors.foreground },
+  ];
   const labelStyle = [styles.label, { color: colors.mutedForeground }];
   const isDefect = entry?.entry_type === "defect";
 
@@ -110,7 +118,10 @@ export function EntryEditSheet({ visible, entry, onClose, onSave, onDuplicate, o
           </TouchableOpacity>
         </View>
 
-        <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={styles.form}
+          keyboardShouldPersistTaps="handled"
+        >
           <Text style={labelStyle}>Category</Text>
           <TextInput
             style={inputStyle}
@@ -121,20 +132,23 @@ export function EntryEditSheet({ visible, entry, onClose, onSave, onDuplicate, o
           />
 
           <Text style={labelStyle}>Description</Text>
-          <TextInput
-            style={[inputStyle, styles.multiline]}
+          <ShortcutInput
             value={description}
             onChangeText={setDescription}
+            shortcuts={descShortcuts.shortcuts}
+            activeCategory={category}
             placeholder="What the photo shows"
             placeholderTextColor={colors.mutedForeground}
             multiline
+            inputStyle={[styles.multiline]}
           />
 
           <Text style={labelStyle}>Location</Text>
-          <TextInput
-            style={inputStyle}
+          <ShortcutInput
             value={location}
             onChangeText={setLocation}
+            shortcuts={locShortcuts.shortcuts}
+            activeCategory={category}
             placeholder="e.g. South Approach"
             placeholderTextColor={colors.mutedForeground}
           />
@@ -150,29 +164,54 @@ export function EntryEditSheet({ visible, entry, onClose, onSave, onDuplicate, o
 
           <TouchableOpacity
             style={[styles.toggleRow, { borderColor: colors.border, backgroundColor: colors.card }]}
-            onPress={() => { Haptics.selectionAsync(); setRequired((r) => !r); }}
+            onPress={() => {
+              Haptics.selectionAsync();
+              setRequired((r) => !r);
+            }}
             activeOpacity={0.7}
           >
             <Text style={[styles.toggleLabel, { color: colors.foreground }]}>Required photo</Text>
-            <View style={[styles.checkbox, { borderColor: required ? colors.primary : colors.border, backgroundColor: required ? colors.primary : "transparent" }]}>
+            <View
+              style={[
+                styles.checkbox,
+                {
+                  borderColor: required ? colors.primary : colors.border,
+                  backgroundColor: required ? colors.primary : "transparent",
+                },
+              ]}
+            >
               {required && <Feather name="check" size={14} color={colors.primaryForeground} />}
             </View>
           </TouchableOpacity>
 
           <View style={styles.secondaryActions}>
-            <TouchableOpacity style={[styles.secondaryBtn, { borderColor: colors.border }]} onPress={handleDuplicate}>
+            <TouchableOpacity
+              style={[styles.secondaryBtn, { borderColor: colors.border }]}
+              onPress={handleDuplicate}
+            >
               <Feather name="copy" size={16} color={colors.foreground} />
               <Text style={[styles.secondaryBtnText, { color: colors.foreground }]}>Duplicate</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.secondaryBtn, { borderColor: colors.destructive }]} onPress={handleDelete}>
+            <TouchableOpacity
+              style={[styles.secondaryBtn, { borderColor: colors.destructive }]}
+              onPress={handleDelete}
+            >
               <Feather name="trash-2" size={16} color={colors.destructive} />
               <Text style={[styles.secondaryBtnText, { color: colors.destructive }]}>Delete</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
 
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 12, borderTopColor: colors.border }]}>
-          <TouchableOpacity onPress={handleSave} style={[styles.saveBtn, { backgroundColor: colors.primary }]}>
+        <View
+          style={[
+            styles.footer,
+            { paddingBottom: insets.bottom + 12, borderTopColor: colors.border },
+          ]}
+        >
+          <TouchableOpacity
+            onPress={handleSave}
+            style={[styles.saveBtn, { backgroundColor: colors.primary }]}
+          >
             <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>Save Entry</Text>
           </TouchableOpacity>
         </View>
@@ -195,7 +234,13 @@ const styles = StyleSheet.create({
   typeDot: { width: 10, height: 10, borderRadius: 5 },
   sheetTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
   form: { paddingHorizontal: 20, gap: 8, paddingBottom: 24 },
-  label: { fontSize: 12, fontFamily: "Inter_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginTop: 8 },
+  label: {
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+    marginTop: 8,
+  },
   input: {
     borderWidth: 1,
     borderRadius: 8,
@@ -236,7 +281,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   secondaryBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  footer: { paddingHorizontal: 20, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   saveBtn: { borderRadius: 10, paddingVertical: 15, alignItems: "center" },
   saveBtnText: { fontSize: 16, fontFamily: "Inter_700Bold" },
 });
