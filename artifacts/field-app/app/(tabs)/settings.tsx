@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortcuts";
 import { useAllCustomCategories } from "@/hooks/useCategories";
+import { useRewritePrompt } from "@/hooks/useRewritePrompt";
 import { DescriptionShortcut, LocationShortcut } from "@/lib/shortcutsDb";
 import { CustomCategory } from "@/lib/categoriesDb";
 
@@ -51,6 +52,13 @@ export default function SettingsScreen() {
   const desc = useDescriptionShortcuts();
   const loc = useLocationShortcuts();
   const customCats = useAllCustomCategories();
+  const rewritePrompt = useRewritePrompt();
+
+  const [rewritePromptText, setRewritePromptText] = useState(rewritePrompt.prompt);
+
+  React.useEffect(() => {
+    setRewritePromptText(rewritePrompt.prompt);
+  }, [rewritePrompt.prompt]);
 
   const [editing, setEditing] = useState<EditState | null>(null);
   const [catEditing, setCatEditing] = useState<CatEditState | null>(null);
@@ -167,6 +175,45 @@ export default function SettingsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+        {/* ── AI Rewrite Prompt ─────────────────────────────── */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionLabel, { color: colors.foreground }]}>AI Rewrite Prompt</Text>
+            {rewritePrompt.saved && (
+              <View style={[styles.savedBadge, { backgroundColor: "#22c55e18" }]}>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#16a34a" }}>Saved ✓</Text>
+              </View>
+            )}
+          </View>
+
+          <Text style={[styles.sectionHint, { color: colors.mutedForeground }]}>
+            Instructions sent to the AI when you tap ✦ next to a defect description. The AI sees the description, location, and looking direction.
+          </Text>
+
+          <TextInput
+            style={[
+              inputBase,
+              { minHeight: 100, textAlignVertical: "top" },
+            ]}
+            value={rewritePromptText}
+            onChangeText={setRewritePromptText}
+            multiline
+            numberOfLines={5}
+            placeholderTextColor={colors.mutedForeground}
+          />
+
+          <TouchableOpacity
+            onPress={() => {
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              rewritePrompt.save(rewritePromptText);
+            }}
+            style={[styles.promptSaveBtn, { backgroundColor: colors.primary }]}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.promptSaveBtnText, { color: colors.primaryForeground }]}>Save Prompt</Text>
+          </TouchableOpacity>
+        </View>
+
         {/* ── Custom Categories ─────────────────────────────── */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -627,6 +674,14 @@ const styles = StyleSheet.create({
   },
   typeBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
 
+  savedBadge: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
+  promptSaveBtn: {
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: "center",
+    marginTop: 10,
+  },
+  promptSaveBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
   sheet: { flex: 1, paddingTop: 8 },
   handle: { width: 36, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 12 },
   sheetHeader: {

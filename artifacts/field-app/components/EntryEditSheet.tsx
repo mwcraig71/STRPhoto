@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortcuts";
 import { useVoiceTranscribe } from "@/hooks/useVoiceTranscribe";
+import { useRewriteDescription } from "@/hooks/useRewriteDescription";
 import { ShortcutInput } from "@/components/ShortcutInput";
 import { CompassPicker } from "@/components/CompassPicker";
 import { CategoryPicker } from "@/components/CategoryPicker";
@@ -57,6 +58,8 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   const voice = useVoiceTranscribe((text) => {
     setDescription((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
   });
+
+  const rewriter = useRewriteDescription((text) => setDescription(text));
 
   const entryType = entry?.entry_type ?? "inventory";
   const templateCategories = useTemplateCategories(templateId, entryType);
@@ -148,46 +151,72 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
           <View style={styles.labelRow}>
             <Text style={labelStyle}>Description</Text>
             {isDefect && (
-              <TouchableOpacity
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  if (voice.isRecording) {
-                    voice.stop();
-                  } else if (voice.isTranscribing) {
-                    // no-op while waiting
-                  } else {
-                    voice.start();
-                  }
-                }}
-                style={[
-                  styles.micBtn,
-                  {
-                    backgroundColor: voice.isRecording
-                      ? "#ef4444"
-                      : voice.isTranscribing
-                      ? colors.muted
-                      : colors.card,
-                    borderColor: voice.isRecording
-                      ? "#ef4444"
-                      : colors.border,
-                  },
-                ]}
-                hitSlop={8}
-                activeOpacity={0.7}
-                disabled={voice.isTranscribing}
-              >
-                {voice.isTranscribing ? (
-                  <ActivityIndicator size="small" color={colors.mutedForeground} />
-                ) : voice.isRecording ? (
-                  <Feather name="square" size={14} color="#fff" />
-                ) : (
-                  <Feather
-                    name="mic"
-                    size={15}
-                    color={voice.state === "error" ? colors.destructive : colors.mutedForeground}
-                  />
-                )}
-              </TouchableOpacity>
+              <View style={styles.descActions}>
+                {/* Sparkle / AI rewrite button */}
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    rewriter.rewrite(description, location, looking);
+                  }}
+                  style={[
+                    styles.iconCircleBtn,
+                    {
+                      backgroundColor: rewriter.isLoading ? colors.muted : colors.card,
+                      borderColor: colors.border,
+                      opacity: !description.trim() || rewriter.isLoading || voice.isRecording ? 0.4 : 1,
+                    },
+                  ]}
+                  hitSlop={8}
+                  activeOpacity={0.7}
+                  disabled={!description.trim() || rewriter.isLoading || voice.isRecording}
+                >
+                  {rewriter.isLoading ? (
+                    <ActivityIndicator size="small" color={colors.mutedForeground} />
+                  ) : (
+                    <Text style={[styles.sparkleText, { color: colors.mutedForeground }]}>✦</Text>
+                  )}
+                </TouchableOpacity>
+
+                {/* Mic / voice dictation button */}
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    if (voice.isRecording) {
+                      voice.stop();
+                    } else if (voice.isTranscribing) {
+                      // no-op while waiting
+                    } else {
+                      voice.start();
+                    }
+                  }}
+                  style={[
+                    styles.iconCircleBtn,
+                    {
+                      backgroundColor: voice.isRecording
+                        ? "#ef4444"
+                        : voice.isTranscribing
+                        ? colors.muted
+                        : colors.card,
+                      borderColor: voice.isRecording ? "#ef4444" : colors.border,
+                    },
+                  ]}
+                  hitSlop={8}
+                  activeOpacity={0.7}
+                  disabled={voice.isTranscribing || rewriter.isLoading}
+                >
+                  {voice.isTranscribing ? (
+                    <ActivityIndicator size="small" color={colors.mutedForeground} />
+                  ) : voice.isRecording ? (
+                    <Feather name="square" size={14} color="#fff" />
+                  ) : (
+                    <Feather
+                      name="mic"
+                      size={15}
+                      color={voice.state === "error" ? colors.destructive : colors.mutedForeground}
+                    />
+                  )}
+                </TouchableOpacity>
+              </View>
             )}
           </View>
           {voice.state === "recording" && (
@@ -198,6 +227,9 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
           )}
           {voice.state === "error" && voice.errorMsg && (
             <Text style={[styles.voiceError, { color: colors.destructive }]}>{voice.errorMsg}</Text>
+          )}
+          {rewriter.errorMsg && (
+            <Text style={[styles.voiceError, { color: colors.destructive }]}>{rewriter.errorMsg}</Text>
           )}
           <ShortcutInput
             value={description}
@@ -300,7 +332,8 @@ const styles = StyleSheet.create({
   sheetTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
   form: { paddingHorizontal: 20, gap: 8, paddingBottom: 24 },
   labelRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  micBtn: {
+  descActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  iconCircleBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
@@ -308,6 +341,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  sparkleText: { fontSize: 15, lineHeight: 18 },
   recordingBar: {
     flexDirection: "row",
     alignItems: "center",

@@ -6,6 +6,19 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Added — AI rewrite button for defect descriptions
+
+Defect entries in EntryEditSheet now show a **✦ sparkle button** next to the mic button in the Description label row.
+
+- Tapping ✦ sends the current description (plus location and looking direction as context) to a new `POST /api/rewrite-description` server endpoint, which calls OpenAI `gpt-5-mini` and returns a technically precise rewrite.
+- The button is disabled while the description is empty, while a rewrite is in progress, or while voice recording is active. A spinner replaces the ✦ icon during the request.
+- Errors surface inline below the description field (same pattern as voice transcription errors).
+- The **AI Rewrite Prompt** section in Settings (above Custom Categories) lets inspectors customize the system prompt. The default instructs the model to produce concise, technically accurate bridge inspection notes using standard terminology. Changes are persisted in AsyncStorage and a green "Saved ✓" badge confirms the save.
+
+New files: `artifacts/field-app/lib/rewritePrompt.ts`, `artifacts/field-app/hooks/useRewritePrompt.ts`, `artifacts/field-app/hooks/useRewriteDescription.ts`, `artifacts/api-server/src/routes/rewrite.ts`.
+
+---
+
 ### Changed — Photos Working: log links show team name + photo count
 
 Log links in the entry toolbar (e.g. "187 entries …") now display the team member name instead of the log title, followed by the number of photos assigned in that log in parentheses — e.g. `KLR (23)`. Falls back to the log title if no team is set.
