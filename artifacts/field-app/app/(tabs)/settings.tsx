@@ -16,9 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortcuts";
-import { useCategories } from "@/hooks/useCategories";
 import { DescriptionShortcut, LocationShortcut } from "@/lib/shortcutsDb";
-import { Category } from "@/lib/categoriesDb";
 
 type AnyShortcut = DescriptionShortcut | LocationShortcut;
 
@@ -27,11 +25,6 @@ interface EditState {
   id: string | null;
   text: string;
   category: string;
-}
-
-interface CatEditState {
-  id: string | null;
-  name: string;
 }
 
 function emptyEdit(kind: "description" | "location"): EditState {
@@ -45,10 +38,8 @@ export default function SettingsScreen() {
 
   const desc = useDescriptionShortcuts();
   const loc = useLocationShortcuts();
-  const cats = useCategories();
 
   const [editing, setEditing] = useState<EditState | null>(null);
-  const [catEditing, setCatEditing] = useState<CatEditState | null>(null);
 
   const openAdd = (kind: "description" | "location") => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -77,29 +68,6 @@ export default function SettingsScreen() {
       else loc.add(text, cat);
     }
     setEditing(null);
-  };
-
-  const handleCatSave = () => {
-    if (!catEditing) return;
-    const name = catEditing.name.trim();
-    if (!name) { Alert.alert("Required", "Category name cannot be empty."); return; }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    if (catEditing.id) cats.update(catEditing.id, name);
-    else cats.add(name);
-    setCatEditing(null);
-  };
-
-  const handleCatDelete = (id: string) => {
-    Alert.alert("Delete category", "Remove this category?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete", style: "destructive",
-        onPress: () => {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-          cats.remove(id);
-        },
-      },
-    ]);
   };
 
   const handleDelete = (kind: "description" | "location", id: string) => {
@@ -141,63 +109,6 @@ export default function SettingsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
-        {/* ── Categories ── */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionTitleRow}>
-              <Text style={[styles.sectionLabel, { color: colors.foreground }]}>Categories</Text>
-              <View style={[styles.countBadge, { backgroundColor: colors.muted }]}>
-                <Text style={[styles.countText, { color: colors.mutedForeground }]}>{cats.categories.length}</Text>
-              </View>
-            </View>
-            <TouchableOpacity
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setCatEditing({ id: null, name: "" }); }}
-              style={[styles.addBtn, { backgroundColor: colors.primary }]}
-            >
-              <Feather name="plus" size={16} color={colors.primaryForeground} />
-              <Text style={[styles.addBtnText, { color: colors.primaryForeground }]}>Add</Text>
-            </TouchableOpacity>
-          </View>
-          <Text style={[styles.sectionHint, { color: colors.mutedForeground }]}>
-            These appear in the Category dropdown when editing an entry. You can also type a custom value at any time.
-          </Text>
-          {cats.categories.length === 0 ? (
-            <View style={[styles.empty, { borderColor: colors.border }]}>
-              <Feather name="tag" size={22} color={colors.mutedForeground} />
-              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>No categories yet</Text>
-            </View>
-          ) : (
-            <View style={[styles.list, { borderColor: colors.border }]}>
-              {cats.categories.map((item: Category, idx: number) => (
-                <View
-                  key={item.id}
-                  style={[
-                    styles.row,
-                    { backgroundColor: colors.card, borderColor: colors.border },
-                    idx < cats.categories.length - 1 && styles.rowBorder,
-                  ]}
-                >
-                  <TouchableOpacity
-                    style={styles.rowContent}
-                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setCatEditing({ id: item.id, name: item.name }); }}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.rowText, { color: colors.foreground }]} numberOfLines={1}>{item.name}</Text>
-                  </TouchableOpacity>
-                  <View style={styles.rowActions}>
-                    <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setCatEditing({ id: item.id, name: item.name }); }} style={styles.iconBtn} hitSlop={8}>
-                      <Feather name="edit-2" size={16} color={colors.mutedForeground} />
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => handleCatDelete(item.id)} style={styles.iconBtn} hitSlop={8}>
-                      <Feather name="trash-2" size={16} color={colors.destructive} />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
-
         <ShortcutSection
           label="Description Shortcuts"
           hint="Tap while typing a description to auto-fill. Category-tagged shortcuts surface first when a matching category is active."
@@ -219,50 +130,6 @@ export default function SettingsScreen() {
         />
       </ScrollView>
 
-      {/* ── Category edit modal ── */}
-      <Modal
-        visible={!!catEditing}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setCatEditing(null)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={[styles.sheet, { backgroundColor: colors.background }]}
-        >
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <View style={styles.sheetHeader}>
-            <Text style={[styles.sheetTitle, { color: colors.foreground }]}>
-              {catEditing?.id ? "Edit Category" : "New Category"}
-            </Text>
-            <TouchableOpacity onPress={() => setCatEditing(null)} hitSlop={12}>
-              <Feather name="x" size={22} color={colors.mutedForeground} />
-            </TouchableOpacity>
-          </View>
-          <ScrollView contentContainerStyle={styles.sheetForm} keyboardShouldPersistTaps="handled">
-            <Text style={[styles.label, { color: colors.mutedForeground }]}>Category name</Text>
-            <TextInput
-              style={{
-                borderWidth: 1, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 12,
-                fontSize: 15, fontFamily: "Inter_400Regular",
-                borderColor: colors.border, backgroundColor: colors.card, color: colors.foreground,
-              }}
-              value={catEditing?.name ?? ""}
-              onChangeText={(t) => setCatEditing((e) => e && { ...e, name: t })}
-              placeholder="e.g. Girders"
-              placeholderTextColor={colors.mutedForeground}
-              autoFocus
-            />
-          </ScrollView>
-          <View style={[styles.sheetFooter, { paddingBottom: insets.bottom + 12, borderTopColor: colors.border }]}>
-            <TouchableOpacity onPress={handleCatSave} style={[styles.saveBtn, { backgroundColor: colors.primary }]}>
-              <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>Save Category</Text>
-            </TouchableOpacity>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* ── Shortcut edit modal ── */}
       <Modal
         visible={!!editing}
         animationType="slide"

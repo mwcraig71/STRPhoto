@@ -18,8 +18,6 @@ import { useColors } from "@/hooks/useColors";
 import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortcuts";
 import { ShortcutInput } from "@/components/ShortcutInput";
 import { CompassPicker } from "@/components/CompassPicker";
-import { CategoryPicker } from "@/components/CategoryPicker";
-import { useCategories } from "@/hooks/useCategories";
 import { LocalEntry } from "@/lib/logsDb";
 
 export interface EntryEditValues {
@@ -50,7 +48,6 @@ export function EntryEditSheet({ visible, entry, onClose, onSave, onDuplicate, o
 
   const descShortcuts = useDescriptionShortcuts();
   const locShortcuts = useLocationShortcuts();
-  const { categories } = useCategories();
 
   useEffect(() => {
     if (entry) {
@@ -127,10 +124,12 @@ export function EntryEditSheet({ visible, entry, onClose, onSave, onDuplicate, o
           keyboardShouldPersistTaps="handled"
         >
           <Text style={labelStyle}>Category</Text>
-          <CategoryPicker
+          <TextInput
+            style={inputStyle}
             value={category}
-            onChange={setCategory}
-            categories={categories}
+            onChangeText={setCategory}
+            placeholder="e.g. Deck and Joints"
+            placeholderTextColor={colors.mutedForeground}
           />
 
           <Text style={labelStyle}>Description</Text>
