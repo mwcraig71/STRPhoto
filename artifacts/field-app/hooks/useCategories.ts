@@ -1,0 +1,117 @@
+import { useCallback, useEffect, useState } from "react";
+import { Platform } from "react-native";
+import { useDb } from "@/context/DbContext";
+import {
+  getTemplateCategoriesFromDb,
+  getCustomCategories,
+  getAllCustomCategories,
+  createCustomCategory,
+  updateCustomCategory,
+  deleteCustomCategory,
+  CustomCategory,
+} from "@/lib/categoriesDb";
+import { getTemplateCategories } from "@/lib/templateData";
+
+/**
+ * Returns the ordered category list for a given template + entry type.
+ * Reads from the `template_categories` table (synced from server).
+ * Falls back to the hardcoded `templateData.ts` list when the DB table
+ * is empty (e.g. first launch before first sync).
+ */
+export function useTemplateCategories(
+  templateId: string | null | undefined,
+  entryType: string
+): string[] {
+  const { ready } = useDb();
+  const [categories, setCategories] = useState<string[]>(() =>
+    getTemplateCategories(templateId, entryType)
+  );
+
+  const load = useCallback(() => {
+    if (!ready || Platform.OS === "web" || !templateId) {
+      setCategories(getTemplateCategories(templateId, entryType));
+      return;
+    }
+    const fromDb = getTemplateCategoriesFromDb(templateId, entryType);
+    if (fromDb.length > 0) {
+      setCategories(fromDb);
+    } else {
+      // Fallback: hardcoded definitions (covers first-launch before sync)
+      setCategories(getTemplateCategories(templateId, entryType));
+    }
+  }, [ready, templateId, entryType]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return categories;
+}
+
+/**
+ * All custom categories for a specific entry type, managed in local SQLite.
+ */
+export function useCustomCategories(entryType: string) {
+  const { ready } = useDb();
+  const [categories, setCategories] = useState<CustomCategory[]>([]);
+
+  const load = useCallback(() => {
+    if (!ready || Platform.OS === "web") return;
+    setCategories(getCustomCategories(entryType));
+  }, [ready, entryType]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return {
+    categories,
+    add: (text: string) => {
+      createCustomCategory(text, entryType);
+      load();
+    },
+    update: (id: string, text: string, newEntryType: string) => {
+      updateCustomCategory(id, text, newEntryType);
+      load();
+    },
+    remove: (id: string) => {
+      deleteCustomCategory(id);
+      load();
+    },
+    refresh: load,
+  };
+}
+
+/**
+ * All custom categories regardless of entry type (for the Settings screen).
+ */
+export function useAllCustomCategories() {
+  const { ready } = useDb();
+  const [categories, setCategories] = useState<CustomCategory[]>([]);
+
+  const load = useCallback(() => {
+    if (!ready || Platform.OS === "web") return;
+    setCategories(getAllCustomCategories());
+  }, [ready]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return {
+    categories,
+    add: (text: string, entryType: string) => {
+      createCustomCategory(text, entryType);
+      load();
+    },
+    update: (id: string, text: string, entryType: string) => {
+      updateCustomCategory(id, text, entryType);
+      load();
+    },
+    remove: (id: string) => {
+      deleteCustomCategory(id);
+      load();
+    },
+    refresh: load,
+  };
+}

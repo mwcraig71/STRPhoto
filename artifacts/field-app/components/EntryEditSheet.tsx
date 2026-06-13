@@ -20,7 +20,7 @@ import { ShortcutInput } from "@/components/ShortcutInput";
 import { CompassPicker } from "@/components/CompassPicker";
 import { CategoryPicker } from "@/components/CategoryPicker";
 import { LocalEntry } from "@/lib/logsDb";
-import { getTemplateCategories } from "@/lib/templateData";
+import { useTemplateCategories, useCustomCategories } from "@/hooks/useCategories";
 
 export interface EntryEditValues {
   category: string;
@@ -52,10 +52,9 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   const descShortcuts = useDescriptionShortcuts();
   const locShortcuts = useLocationShortcuts();
 
-  const templateCategories = getTemplateCategories(
-    templateId,
-    entry?.entry_type ?? "inventory"
-  );
+  const entryType = entry?.entry_type ?? "inventory";
+  const templateCategories = useTemplateCategories(templateId, entryType);
+  const customCats = useCustomCategories(entryType);
 
   useEffect(() => {
     if (entry) {
@@ -135,7 +134,8 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
           <CategoryPicker
             value={category}
             onChange={setCategory}
-            categories={templateCategories}
+            templateCategories={templateCategories}
+            customCategories={customCats.categories.map((c) => c.text)}
             placeholder="Select category…"
           />
 

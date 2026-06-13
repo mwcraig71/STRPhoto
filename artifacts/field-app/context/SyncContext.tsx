@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import NetInfo from "@react-native-community/netinfo";
-import { pullLogs, flushQueue, type SyncOptions } from "@/lib/sync";
+import { pullLogs, pullTemplateCategories, flushQueue, type SyncOptions } from "@/lib/sync";
 import { getPendingCount } from "@/lib/syncQueue";
 import { useDb } from "@/context/DbContext";
 
@@ -48,6 +48,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       setLastError(null);
       try {
         await pullLogs();
+        await pullTemplateCategories();
         const res = await flushQueue(opts);
         setLastSyncAt(new Date());
         if (res.errors > 0) {

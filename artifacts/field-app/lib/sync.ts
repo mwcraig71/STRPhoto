@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import { getDb } from "./db";
 import { getPendingOps, dequeue, markAttempt } from "./syncQueue";
 import { upsertLogFromServer, upsertEntryFromServer, getLog, getEntry } from "./logsDb";
+import { upsertTemplateCategoriesForType } from "./categoriesDb";
 import { localId, now } from "./localId";
 
 const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
@@ -69,6 +70,38 @@ export async function pullLogs(): Promise<void> {
     } catch {
       // entries pull is best-effort
     }
+  }
+}
+
+/**
+ * Pull template definitions from the server and cache their unique ordered
+ * categories in the local `template_categories` table. Best-effort — silently
+ * skips on network failure so offline mode is unaffected.
+ */
+export async function pullTemplateCategories(): Promise<void> {
+  if (Platform.OS === "web") return;
+  try {
+    const templates = await apiFetch("/api/templates");
+    for (const tpl of templates as any[]) {
+      const templateId: string = tpl.id;
+      const entries: any[] = tpl.entries ?? [];
+
+      for (const entryType of ["inventory", "defect"] as const) {
+        const seen = new Set<string>();
+        const ordered: string[] = [];
+        for (const e of entries) {
+          if (e.entryType !== entryType) continue;
+          const cat = (e.category ?? "").trim();
+          if (cat && !seen.has(cat)) {
+            seen.add(cat);
+            ordered.push(cat);
+          }
+        }
+        upsertTemplateCategoriesForType(templateId, entryType, ordered);
+      }
+    }
+  } catch {
+    // Best-effort: offline or server error → keep using cached / hardcoded data.
   }
 }
 

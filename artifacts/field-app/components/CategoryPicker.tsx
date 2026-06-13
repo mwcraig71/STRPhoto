@@ -14,13 +14,24 @@ import { useColors } from "@/hooks/useColors";
 interface Props {
   value: string;
   onChange: (cat: string) => void;
-  categories: string[];
+  templateCategories: string[];
+  customCategories: string[];
   placeholder?: string;
 }
 
-export function CategoryPicker({ value, onChange, categories, placeholder = "Select category…" }: Props) {
+export function CategoryPicker({
+  value,
+  onChange,
+  templateCategories = [],
+  customCategories = [],
+  placeholder = "Select category…",
+}: Props) {
   const colors = useColors();
   const [open, setOpen] = useState(false);
+
+  const hasTemplate = templateCategories.length > 0;
+  const hasCustom = customCategories.length > 0;
+  const hasAny = hasTemplate || hasCustom;
 
   const inputBase = {
     borderWidth: 1 as const,
@@ -34,8 +45,8 @@ export function CategoryPicker({ value, onChange, categories, placeholder = "Sel
     color: colors.foreground,
   };
 
-  // No template categories → free-text fallback
-  if (categories.length === 0) {
+  // No categories at all → free-text fallback
+  if (!hasAny) {
     return (
       <TextInput
         style={inputBase as TextInputProps["style"]}
@@ -46,6 +57,40 @@ export function CategoryPicker({ value, onChange, categories, placeholder = "Sel
       />
     );
   }
+
+  const renderItem = (cat: string, idx: number, isLast: boolean) => {
+    const selected = cat === value;
+    return (
+      <TouchableOpacity
+        key={cat + idx}
+        onPress={() => {
+          Haptics.selectionAsync();
+          onChange(cat);
+          setOpen(false);
+        }}
+        activeOpacity={0.7}
+        style={[
+          styles.item,
+          { borderColor: colors.border },
+          !isLast && styles.itemBorder,
+          selected && { backgroundColor: colors.primary + "18" },
+        ]}
+      >
+        <Text
+          style={[
+            styles.itemText,
+            { color: selected ? colors.primary : colors.foreground },
+          ]}
+          numberOfLines={1}
+        >
+          {cat}
+        </Text>
+        {selected && (
+          <Feather name="check" size={15} color={colors.primary} />
+        )}
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <View>
@@ -88,39 +133,30 @@ export function CategoryPicker({ value, onChange, categories, placeholder = "Sel
             { borderColor: colors.border, backgroundColor: colors.card },
           ]}
         >
-          {categories.map((cat, idx) => {
-            const selected = cat === value;
-            return (
-              <TouchableOpacity
-                key={cat}
-                onPress={() => {
-                  Haptics.selectionAsync();
-                  onChange(cat);
-                  setOpen(false);
-                }}
-                activeOpacity={0.7}
+          {/* Template-sourced categories */}
+          {templateCategories.map((cat, idx) =>
+            renderItem(cat, idx, !hasCustom && idx === templateCategories.length - 1)
+          )}
+
+          {/* Divider + custom categories */}
+          {hasCustom && (
+            <>
+              <View
                 style={[
-                  styles.item,
-                  { borderColor: colors.border },
-                  idx < categories.length - 1 && styles.itemBorder,
-                  selected && { backgroundColor: colors.primary + "18" },
+                  styles.divider,
+                  { backgroundColor: colors.muted, borderColor: colors.border },
                 ]}
               >
-                <Text
-                  style={[
-                    styles.itemText,
-                    { color: selected ? colors.primary : colors.foreground },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {cat}
+                <Feather name="alert-triangle" size={11} color={colors.mutedForeground} />
+                <Text style={[styles.dividerText, { color: colors.mutedForeground }]}>
+                  Only use if no option above applies
                 </Text>
-                {selected && (
-                  <Feather name="check" size={15} color={colors.primary} />
-                )}
-              </TouchableOpacity>
-            );
-          })}
+              </View>
+              {customCategories.map((cat, idx) =>
+                renderItem(cat, idx + templateCategories.length, idx === customCategories.length - 1)
+              )}
+            </>
+          )}
         </View>
       )}
     </View>
@@ -164,5 +200,20 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: "Inter_500Medium",
     marginRight: 8,
+  },
+  divider: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  dividerText: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 0.3,
+    flex: 1,
   },
 });

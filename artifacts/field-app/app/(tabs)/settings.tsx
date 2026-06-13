@@ -16,7 +16,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortcuts";
+import { useAllCustomCategories } from "@/hooks/useCategories";
 import { DescriptionShortcut, LocationShortcut } from "@/lib/shortcutsDb";
+import { CustomCategory } from "@/lib/categoriesDb";
 
 type AnyShortcut = DescriptionShortcut | LocationShortcut;
 
@@ -27,8 +29,18 @@ interface EditState {
   category: string;
 }
 
+interface CatEditState {
+  id: string | null;
+  text: string;
+  entryType: "inventory" | "defect";
+}
+
 function emptyEdit(kind: "description" | "location"): EditState {
   return { kind, id: null, text: "", category: "" };
+}
+
+function emptyCatEdit(): CatEditState {
+  return { id: null, text: "", entryType: "defect" };
 }
 
 export default function SettingsScreen() {
@@ -38,8 +50,10 @@ export default function SettingsScreen() {
 
   const desc = useDescriptionShortcuts();
   const loc = useLocationShortcuts();
+  const customCats = useAllCustomCategories();
 
   const [editing, setEditing] = useState<EditState | null>(null);
+  const [catEditing, setCatEditing] = useState<CatEditState | null>(null);
 
   const openAdd = (kind: "description" | "location") => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -85,6 +99,50 @@ export default function SettingsScreen() {
     ]);
   };
 
+  const openCatAdd = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setCatEditing(emptyCatEdit());
+  };
+
+  const openCatEdit = (item: CustomCategory) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setCatEditing({
+      id: item.id,
+      text: item.text,
+      entryType: item.entry_type as "inventory" | "defect",
+    });
+  };
+
+  const handleCatSave = () => {
+    if (!catEditing) return;
+    const text = catEditing.text.trim();
+    if (!text) {
+      Alert.alert("Required", "Category name cannot be empty.");
+      return;
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (catEditing.id) {
+      customCats.update(catEditing.id, text, catEditing.entryType);
+    } else {
+      customCats.add(text, catEditing.entryType);
+    }
+    setCatEditing(null);
+  };
+
+  const handleCatDelete = (id: string) => {
+    Alert.alert("Delete category", "Remove this custom category?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          customCats.remove(id);
+        },
+      },
+    ]);
+  };
+
   const inputBase = {
     borderWidth: 1,
     borderRadius: 8,
@@ -109,6 +167,102 @@ export default function SettingsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+        {/* ── Custom Categories ─────────────────────────────── */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={[styles.sectionLabel, { color: colors.foreground }]}>Custom Categories</Text>
+              <View style={[styles.countBadge, { backgroundColor: colors.muted }]}>
+                <Text style={[styles.countText, { color: colors.mutedForeground }]}>
+                  {customCats.categories.length}
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              onPress={openCatAdd}
+              style={[styles.addBtn, { backgroundColor: colors.primary }]}
+            >
+              <Feather name="plus" size={16} color={colors.primaryForeground} />
+              <Text style={[styles.addBtnText, { color: colors.primaryForeground }]}>Add</Text>
+            </TouchableOpacity>
+          </View>
+
+          <Text style={[styles.sectionHint, { color: colors.mutedForeground }]}>
+            Extra categories that appear at the bottom of the category picker for all logs. These should only be used when no standard template category fits.
+          </Text>
+
+          {customCats.categories.length === 0 ? (
+            <View style={[styles.empty, { borderColor: colors.border }]}>
+              <Feather name="tag" size={22} color={colors.mutedForeground} />
+              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>No custom categories yet</Text>
+            </View>
+          ) : (
+            <View style={[styles.list, { borderColor: colors.border }]}>
+              {customCats.categories.map((item, idx) => (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.row,
+                    { borderColor: colors.border, backgroundColor: colors.card },
+                    idx < customCats.categories.length - 1 && styles.rowBorder,
+                  ]}
+                >
+                  <TouchableOpacity
+                    style={styles.rowContent}
+                    onPress={() => openCatEdit(item)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.rowText, { color: colors.foreground }]} numberOfLines={1}>
+                      {item.text}
+                    </Text>
+                    <View
+                      style={[
+                        styles.catBadge,
+                        {
+                          backgroundColor:
+                            item.entry_type === "defect"
+                              ? "#f59e0b22"
+                              : colors.primary + "22",
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.catText,
+                          {
+                            color:
+                              item.entry_type === "defect" ? "#d97706" : colors.primary,
+                          },
+                        ]}
+                      >
+                        {item.entry_type === "defect" ? "Defect" : "Inventory"}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+
+                  <View style={styles.rowActions}>
+                    <TouchableOpacity
+                      onPress={() => openCatEdit(item)}
+                      style={styles.iconBtn}
+                      hitSlop={8}
+                    >
+                      <Feather name="edit-2" size={16} color={colors.mutedForeground} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleCatDelete(item.id)}
+                      style={styles.iconBtn}
+                      hitSlop={8}
+                    >
+                      <Feather name="trash-2" size={16} color={colors.destructive} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
+        {/* ── Description & Location Shortcuts ─────────────── */}
         <ShortcutSection
           label="Description Shortcuts"
           hint="Tap while typing a description to auto-fill. Category-tagged shortcuts surface first when a matching category is active."
@@ -130,6 +284,7 @@ export default function SettingsScreen() {
         />
       </ScrollView>
 
+      {/* ── Shortcut edit modal ───────────────────────────── */}
       <Modal
         visible={!!editing}
         animationType="slide"
@@ -200,6 +355,97 @@ export default function SettingsScreen() {
             >
               <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>
                 Save Shortcut
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* ── Custom category edit modal ────────────────────── */}
+      <Modal
+        visible={!!catEditing}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setCatEditing(null)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={[styles.sheet, { backgroundColor: colors.background }]}
+        >
+          <View style={[styles.handle, { backgroundColor: colors.border }]} />
+
+          <View style={styles.sheetHeader}>
+            <Text style={[styles.sheetTitle, { color: colors.foreground }]}>
+              {catEditing?.id ? "Edit Category" : "New Category"}
+            </Text>
+            <TouchableOpacity onPress={() => setCatEditing(null)} hitSlop={12}>
+              <Feather name="x" size={22} color={colors.mutedForeground} />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView
+            contentContainerStyle={styles.sheetForm}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text style={[styles.label, { color: colors.mutedForeground }]}>Category name</Text>
+            <TextInput
+              style={inputBase}
+              value={catEditing?.text ?? ""}
+              onChangeText={(t) => setCatEditing((e) => e && { ...e, text: t })}
+              placeholder="e.g. Abutment Walls"
+              placeholderTextColor={colors.mutedForeground}
+              autoFocus
+            />
+
+            <Text style={[styles.label, { color: colors.mutedForeground }]}>Entry type</Text>
+            <View style={styles.typeRow}>
+              {(["inventory", "defect"] as const).map((t) => {
+                const active = catEditing?.entryType === t;
+                return (
+                  <TouchableOpacity
+                    key={t}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      setCatEditing((e) => e && { ...e, entryType: t });
+                    }}
+                    activeOpacity={0.7}
+                    style={[
+                      styles.typeBtn,
+                      {
+                        borderColor: active ? colors.primary : colors.border,
+                        backgroundColor: active ? colors.primary + "18" : colors.card,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.typeBtnText,
+                        { color: active ? colors.primary : colors.mutedForeground },
+                      ]}
+                    >
+                      {t === "inventory" ? "Inventory" : "Defect"}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Text style={[styles.hint, { color: colors.mutedForeground }]}>
+              This category will appear at the bottom of the category picker for all {catEditing?.entryType ?? "defect"} entries, below standard template categories.
+            </Text>
+          </ScrollView>
+
+          <View
+            style={[
+              styles.sheetFooter,
+              { paddingBottom: insets.bottom + 12, borderTopColor: colors.border },
+            ]}
+          >
+            <TouchableOpacity
+              onPress={handleCatSave}
+              style={[styles.saveBtn, { backgroundColor: colors.primary }]}
+            >
+              <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>
+                Save Category
               </Text>
             </TouchableOpacity>
           </View>
@@ -370,6 +616,16 @@ const styles = StyleSheet.create({
   catText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   rowActions: { flexDirection: "row", gap: 4 },
   iconBtn: { padding: 6 },
+
+  typeRow: { flexDirection: "row", gap: 10 },
+  typeBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  typeBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
 
   sheet: { flex: 1, paddingTop: 8 },
   handle: { width: 36, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 12 },

@@ -77,6 +77,22 @@ export function initDb(): void {
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS template_categories (
+      id          TEXT PRIMARY KEY,
+      template_id TEXT NOT NULL,
+      category    TEXT NOT NULL,
+      entry_type  TEXT NOT NULL,
+      sort_order  INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS custom_categories (
+      id         TEXT PRIMARY KEY,
+      text       TEXT NOT NULL,
+      entry_type TEXT NOT NULL DEFAULT 'defect',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
   `);
 
   const locCount = _db!.getFirstSync<{ c: number }>(
