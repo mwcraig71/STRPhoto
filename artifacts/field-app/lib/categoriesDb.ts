@@ -100,3 +100,54 @@ export function deleteCustomCategory(id: string): void {
   if (Platform.OS === "web") return;
   getDb().runSync(`DELETE FROM custom_categories WHERE id = ?`, [id]);
 }
+
+const RECENT_LIMIT = 5;
+
+/**
+ * Record a category selection in the recents list for the given template + entry type.
+ * Keeps only the most recent RECENT_LIMIT entries per template+entryType.
+ */
+export function recordRecentCategory(
+  templateId: string,
+  entryType: string,
+  category: string
+): void {
+  if (Platform.OS === "web" || !templateId || !category) return;
+  const db = getDb();
+  const id = `${templateId}:${entryType}:${category}`;
+  db.runSync(
+    `INSERT OR REPLACE INTO recent_categories (id, template_id, entry_type, category, used_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [id, templateId, entryType, category, new Date().toISOString()]
+  );
+  db.runSync(
+    `DELETE FROM recent_categories
+     WHERE template_id = ? AND entry_type = ?
+       AND id NOT IN (
+         SELECT id FROM recent_categories
+         WHERE template_id = ? AND entry_type = ?
+         ORDER BY used_at DESC
+         LIMIT ?
+       )`,
+    [templateId, entryType, templateId, entryType, RECENT_LIMIT]
+  );
+}
+
+/**
+ * Get the most recently used categories for a template + entry type,
+ * ordered most-recent first.
+ */
+export function getRecentCategories(
+  templateId: string | null | undefined,
+  entryType: string
+): string[] {
+  if (Platform.OS === "web" || !templateId) return [];
+  const rows = getDb().getAllSync<{ category: string }>(
+    `SELECT category FROM recent_categories
+     WHERE template_id = ? AND entry_type = ?
+     ORDER BY used_at DESC
+     LIMIT ?`,
+    [templateId, entryType, RECENT_LIMIT]
+  );
+  return rows.map((r) => r.category);
+}

@@ -93,6 +93,14 @@ export function initDb(): void {
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS recent_categories (
+      id          TEXT PRIMARY KEY,
+      template_id TEXT NOT NULL,
+      entry_type  TEXT NOT NULL,
+      category    TEXT NOT NULL,
+      used_at     TEXT NOT NULL
+    );
   `);
 
   const locCount = _db!.getFirstSync<{ c: number }>(

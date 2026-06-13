@@ -23,7 +23,8 @@ import { ShortcutInput } from "@/components/ShortcutInput";
 import { CompassPicker } from "@/components/CompassPicker";
 import { CategoryPicker } from "@/components/CategoryPicker";
 import { LocalEntry } from "@/lib/logsDb";
-import { useTemplateCategories, useCustomCategories } from "@/hooks/useCategories";
+import { useTemplateCategories, useCustomCategories, useRecentCategories } from "@/hooks/useCategories";
+import { recordRecentCategory } from "@/lib/categoriesDb";
 
 export interface EntryEditValues {
   category: string;
@@ -64,6 +65,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   const entryType = entry?.entry_type ?? "inventory";
   const templateCategories = useTemplateCategories(templateId, entryType);
   const customCats = useCustomCategories(entryType);
+  const { recents, refresh: refreshRecents } = useRecentCategories(templateId, entryType);
 
   useEffect(() => {
     if (entry) {
@@ -75,10 +77,18 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
     }
   }, [entry]);
 
+  useEffect(() => {
+    if (visible) refreshRecents();
+  }, [visible]);
+
   const handleSave = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const trimmedCategory = category.trim();
+    if (templateId && trimmedCategory) {
+      recordRecentCategory(templateId, entryType, trimmedCategory);
+    }
     onSave({
-      category: category.trim(),
+      category: trimmedCategory,
       description: description.trim(),
       location: location.trim(),
       looking: looking.trim(),
@@ -145,6 +155,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             onChange={setCategory}
             templateCategories={templateCategories}
             customCategories={customCats.categories.map((c) => c.text)}
+            recentCategories={recents}
             placeholder="Select category…"
           />
 

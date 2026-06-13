@@ -8,6 +8,7 @@ import {
   createCustomCategory,
   updateCustomCategory,
   deleteCustomCategory,
+  getRecentCategories,
   CustomCategory,
 } from "@/lib/categoriesDb";
 import { getTemplateCategories } from "@/lib/templateData";
@@ -80,6 +81,32 @@ export function useCustomCategories(entryType: string) {
     },
     refresh: load,
   };
+}
+
+/**
+ * Returns the most recently selected categories for a template + entry type.
+ * Refreshed each time the sheet opens (caller controls when to reload via `refresh`).
+ */
+export function useRecentCategories(
+  templateId: string | null | undefined,
+  entryType: string
+) {
+  const { ready } = useDb();
+  const [recents, setRecents] = useState<string[]>([]);
+
+  const load = useCallback(() => {
+    if (!ready || Platform.OS === "web" || !templateId) {
+      setRecents([]);
+      return;
+    }
+    setRecents(getRecentCategories(templateId, entryType));
+  }, [ready, templateId, entryType]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  return { recents, refresh: load };
 }
 
 /**

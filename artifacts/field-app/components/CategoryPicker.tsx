@@ -16,6 +16,7 @@ interface Props {
   onChange: (cat: string) => void;
   templateCategories: string[];
   customCategories: string[];
+  recentCategories?: string[];
   placeholder?: string;
 }
 
@@ -24,11 +25,13 @@ export function CategoryPicker({
   onChange,
   templateCategories = [],
   customCategories = [],
+  recentCategories = [],
   placeholder = "Select category…",
 }: Props) {
   const colors = useColors();
   const [open, setOpen] = useState(false);
 
+  const hasRecent = recentCategories.length > 0;
   const hasTemplate = templateCategories.length > 0;
   const hasCustom = customCategories.length > 0;
   const hasAny = hasTemplate || hasCustom;
@@ -133,9 +136,36 @@ export function CategoryPicker({
             { borderColor: colors.border, backgroundColor: colors.card },
           ]}
         >
+          {/* Recently used categories */}
+          {hasRecent && (
+            <>
+              <View
+                style={[
+                  styles.divider,
+                  { backgroundColor: colors.muted, borderColor: colors.border },
+                ]}
+              >
+                <Feather name="clock" size={11} color={colors.mutedForeground} />
+                <Text style={[styles.dividerText, { color: colors.mutedForeground }]}>
+                  Recently used
+                </Text>
+              </View>
+              {recentCategories.map((cat, idx) =>
+                renderItem(
+                  cat,
+                  idx,
+                  !hasTemplate && !hasCustom && idx === recentCategories.length - 1
+                )
+              )}
+              {(hasTemplate || hasCustom) && (
+                <View style={[styles.sectionGap, { borderColor: colors.border }]} />
+              )}
+            </>
+          )}
+
           {/* Template-sourced categories */}
           {templateCategories.map((cat, idx) =>
-            renderItem(cat, idx, !hasCustom && idx === templateCategories.length - 1)
+            renderItem(cat, idx + recentCategories.length, !hasCustom && idx === templateCategories.length - 1)
           )}
 
           {/* Divider + custom categories */}
@@ -153,7 +183,7 @@ export function CategoryPicker({
                 </Text>
               </View>
               {customCategories.map((cat, idx) =>
-                renderItem(cat, idx + templateCategories.length, idx === customCategories.length - 1)
+                renderItem(cat, idx + recentCategories.length + templateCategories.length, idx === customCategories.length - 1)
               )}
             </>
           )}
@@ -215,5 +245,9 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_600SemiBold",
     letterSpacing: 0.3,
     flex: 1,
+  },
+  sectionGap: {
+    height: StyleSheet.hairlineWidth,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });
