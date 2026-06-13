@@ -14,6 +14,13 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  runOnJS,
+  Easing,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortcuts";
@@ -67,6 +74,21 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   const [isEditingRewrite, setIsEditingRewrite] = useState(false);
   const [editRewriteText, setEditRewriteText] = useState("");
 
+  const cardOpacity = useSharedValue(0);
+  const cardTranslateY = useSharedValue(10);
+
+  const animatedCardStyle = useAnimatedStyle(() => ({
+    opacity: cardOpacity.value,
+    transform: [{ translateY: cardTranslateY.value }],
+  }));
+
+  const dismissCard = (onDone: () => void) => {
+    cardOpacity.value = withTiming(0, { duration: 160, easing: Easing.out(Easing.ease) }, (finished) => {
+      if (finished) runOnJS(onDone)();
+    });
+    cardTranslateY.value = withTiming(6, { duration: 160, easing: Easing.out(Easing.ease) });
+  };
+
   const entryType = entry?.entry_type ?? "inventory";
   const templateCategories = useTemplateCategories(templateId, entryType);
   const customCats = useCustomCategories(entryType);
@@ -91,7 +113,12 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   }, [visible]);
 
   useEffect(() => {
-    if (!hasPending) {
+    if (hasPending) {
+      cardOpacity.value = 0;
+      cardTranslateY.value = 10;
+      cardOpacity.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.ease) });
+      cardTranslateY.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.ease) });
+    } else {
       setIsEditingRewrite(false);
       setEditRewriteText("");
     }
@@ -265,7 +292,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             </Text>
           )}
           {hasPending && (
-            <View style={[styles.previewCard, { backgroundColor: colors.card, borderColor: colors.primary }]}>
+            <Animated.View style={[styles.previewCard, { backgroundColor: colors.card, borderColor: colors.primary }, animatedCardStyle]}>
               <View style={styles.previewHeader}>
                 <Text style={[styles.previewLabel, { color: colors.primary }]}>✦ Suggested rewrite</Text>
                 {!isEditingRewrite && (
@@ -301,7 +328,8 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
                 <TouchableOpacity
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    rewriter.accept(isEditingRewrite ? editRewriteText.trim() : undefined);
+                    const text = isEditingRewrite ? editRewriteText.trim() : undefined;
+                    dismissCard(() => rewriter.accept(text));
                   }}
                   style={[styles.previewBtn, styles.previewBtnAccept, { backgroundColor: colors.primary }]}
                   activeOpacity={0.8}
@@ -315,7 +343,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
                       setIsEditingRewrite(false);
                       setEditRewriteText("");
                     } else {
-                      rewriter.discard();
+                      dismissCard(() => rewriter.discard());
                     }
                   }}
                   style={[styles.previewBtn, styles.previewBtnDiscard, { borderColor: colors.border }]}
@@ -326,7 +354,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
                   </Text>
                 </TouchableOpacity>
               </View>
-            </View>
+            </Animated.View>
           )}
           <ShortcutInput
             value={description}
