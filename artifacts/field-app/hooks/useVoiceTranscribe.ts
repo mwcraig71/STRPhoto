@@ -3,7 +3,6 @@ import {
   useAudioRecorder,
   RecordingPresets,
   requestRecordingPermissionsAsync,
-  setAudioModeAsync,
 } from "expo-audio";
 import * as FileSystem from "expo-file-system";
 
@@ -38,13 +37,13 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
         return;
       }
 
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true,
-      });
-
+      // prepareToRecordAsync configures the iOS audio session internally —
+      // do NOT call setAudioModeAsync before it; that causes a double-configure
+      // which makes the session setup fail on device.
       await recorder.prepareToRecordAsync();
-      await recorder.record();
+
+      // record() is synchronous (returns void); no await needed.
+      recorder.record();
       setState("recording");
     } catch (err) {
       setErrorMsg("Could not start recording.");
@@ -57,7 +56,6 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
 
     try {
       await recorder.stop();
-      await setAudioModeAsync({ allowsRecording: false });
 
       const uri = recorder.uri;
       if (!uri) throw new Error("No audio file produced.");
@@ -89,7 +87,6 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
     try {
       await recorder.stop();
     } catch {}
-    await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
     setState("idle");
     setErrorMsg(null);
   }, [recorder]);

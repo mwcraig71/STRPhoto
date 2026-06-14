@@ -235,13 +235,13 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
                 {/* Mic / voice dictation button */}
                 <TouchableOpacity
                   onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
                     if (voice.isRecording) {
-                      voice.stop();
+                      voice.stop().catch(() => {});
                     } else if (voice.isTranscribing) {
                       // no-op while waiting
                     } else {
-                      voice.start();
+                      voice.start().catch(() => {});
                     }
                   }}
                   style={[
