@@ -135,6 +135,7 @@ export function initDb(): void {
 
   // Schema migrations — each is a no-op if the column already exists.
   try { _db!.execSync(`ALTER TABLE photo_logs ADD COLUMN stations_ahead TEXT`); } catch {}
+  try { _db!.execSync(`ALTER TABLE photo_logs ADD COLUMN field_complete INTEGER NOT NULL DEFAULT 0`); } catch {}
 
   const locCount = _db!.getFirstSync<{ c: number }>(
     `SELECT COUNT(*) AS c FROM location_shortcuts`

@@ -14,6 +14,7 @@ export interface LocalLog {
   team: string | null;
   date: string | null;
   stations_ahead: string | null;
+  field_complete: number;
   synced: number;
   dirty: number;
   created_at: string;
@@ -174,6 +175,15 @@ export function updateLog(
   }
 }
 
+export function setLogComplete(id: string, complete: boolean): void {
+  if (Platform.OS === "web") return;
+  const db = getDb();
+  db.runSync(
+    `UPDATE photo_logs SET field_complete=?, dirty=1, updated_at=? WHERE id=?`,
+    [complete ? 1 : 0, now(), id]
+  );
+}
+
 export function upsertEntryFromServer(
   e: {
     id: number;
@@ -238,7 +248,7 @@ export function upsertLogFromServer(log: {
   createdAt: string;
   updatedAt: string;
 }): LocalLog {
-  if (Platform.OS === "web") return { id: "", server_id: log.id, title: log.title ?? null, state: log.state ?? null, structure_id: log.structureId ?? null, team: log.team ?? null, date: log.date ?? null, stations_ahead: log.stationsAhead ?? null, synced: 1, dirty: 0, created_at: log.createdAt, updated_at: log.updatedAt };
+  if (Platform.OS === "web") return { id: "", server_id: log.id, title: log.title ?? null, state: log.state ?? null, structure_id: log.structureId ?? null, team: log.team ?? null, date: log.date ?? null, stations_ahead: log.stationsAhead ?? null, field_complete: 0, synced: 1, dirty: 0, created_at: log.createdAt, updated_at: log.updatedAt };
   const db = getDb();
   const ts = now();
   const existing = db.getFirstSync<LocalLog>(

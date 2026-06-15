@@ -6,6 +6,13 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Added — Mark Inspection Complete (field app)
+- Checkmark button in the log detail header lets the inspector mark an inspection as field-complete
+- Before confirming, the app checks all inventory entries flagged as `is_required` that don't yet have a photo; if any are missing it lists them by category/description and gives the option to "Mark Complete Anyway" or go back and add the photos
+- A green "Complete" badge appears in the header when the log is marked complete; tapping the button again offers to reopen
+- An amber "N photos needed" badge shows when there are missing required photos but the log isn't complete yet
+- `field_complete` column added to local SQLite via migration (no app reinstall required)
+
 ### Added — Compass auto-fill on photo capture + persistent category selection (field app)
 - **Compass on camera**: when the Camera button is tapped and the Looking field is empty, the app reads the device compass heading immediately before the camera opens (while the user is positioned facing the subject) and fills Looking with the cardinal direction after the shot is confirmed. Falls back silently if location permission is denied or heading unavailable.
 - **Persistent category**: the last saved category is remembered per entry type (Inventory / Defect) within a log session. New entries opened via "Add Entry" pre-populate the Category field with that value, so back-to-back defect entries of the same type don't require re-selecting the category each time.

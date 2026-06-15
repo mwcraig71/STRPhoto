@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Platform,
   RefreshControl,
   SectionList,
@@ -19,7 +20,7 @@ import { SyncBanner } from "@/components/SyncBanner";
 import { useSyncContext } from "@/context/SyncContext";
 import { useColors } from "@/hooks/useColors";
 import { useLog } from "@/hooks/useLogs";
-import { LocalEntry, createEntry, updateEntry, duplicateEntry, deleteEntry } from "@/lib/logsDb";
+import { LocalEntry, createEntry, updateEntry, duplicateEntry, deleteEntry, setLogComplete } from "@/lib/logsDb";
 
 type Tab = "inventory" | "defect";
 
@@ -107,6 +108,65 @@ export default function LogDetailScreen() {
     refresh();
   }, [editing, refresh]);
 
+  const handleMarkComplete = useCallback(() => {
+    if (!log) return;
+
+    if (log.field_complete) {
+      Alert.alert(
+        "Reopen Inspection?",
+        "This will mark the inspection as incomplete again.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Reopen",
+            onPress: () => { setLogComplete(id, false); refresh(); },
+          },
+        ]
+      );
+      return;
+    }
+
+    // Check for required inventory entries without a photo
+    const missing = entries.filter(
+      (e) => e.entry_type === "inventory" && e.is_required && !e.photo_url && !e.local_photo
+    );
+
+    const doComplete = () => { setLogComplete(id, true); refresh(); };
+
+    if (missing.length === 0) {
+      Alert.alert(
+        "Mark Inspection Complete?",
+        "All required inventory photos are present. Mark this inspection as complete?",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Mark Complete", onPress: doComplete },
+        ]
+      );
+      return;
+    }
+
+    const lines = missing
+      .map((e) => {
+        const cat = e.category?.trim() || "Uncategorized";
+        const desc = e.description?.trim();
+        return desc ? `• ${cat}: ${desc}` : `• ${cat}`;
+      })
+      .join("\n");
+
+    Alert.alert(
+      `${missing.length} Required Photo${missing.length === 1 ? "" : "s"} Missing`,
+      `The following inventory entries still need photos:\n\n${lines}\n\nYou can mark complete anyway or go back and add the photos.`,
+      [
+        { text: "Go Back", style: "cancel" },
+        {
+          text: "Mark Complete Anyway",
+          style: "destructive",
+          onPress: doComplete,
+        },
+      ]
+    );
+  }, [log, entries, id, refresh]);
+
   if (!log) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
@@ -119,6 +179,10 @@ export default function LogDetailScreen() {
   const defCount = entries.filter((e) => e.entry_type === "defect").length;
   const withPhoto = entries.filter((e) => e.local_photo || e.photo_url).length;
   const needsSync = !!log.dirty && !log.synced;
+  const isComplete = !!log.field_complete;
+  const missingCount = entries.filter(
+    (e) => e.entry_type === "inventory" && e.is_required && !e.photo_url && !e.local_photo
+  ).length;
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -137,6 +201,18 @@ export default function LogDetailScreen() {
             {log.state && (
               <Text style={[styles.metaChip, { color: colors.mutedForeground }]}>{log.state}</Text>
             )}
+            {isComplete && (
+              <View style={[styles.completeBadge, { backgroundColor: "#16a34a22" }]}>
+                <Feather name="check-circle" size={11} color="#16a34a" />
+                <Text style={[styles.completeBadgeText, { color: "#16a34a" }]}>Complete</Text>
+              </View>
+            )}
+            {!isComplete && missingCount > 0 && (
+              <View style={[styles.completeBadge, { backgroundColor: colors.warning + "22" }]}>
+                <Feather name="alert-circle" size={11} color={colors.warning} />
+                <Text style={[styles.completeBadgeText, { color: colors.warning }]}>{missingCount} photo{missingCount === 1 ? "" : "s"} needed</Text>
+              </View>
+            )}
             {needsSync && (
               <View style={[styles.syncBadge, { backgroundColor: colors.warning + "22" }]}>
                 <Feather name="upload-cloud" size={11} color={colors.warning} />
@@ -145,6 +221,23 @@ export default function LogDetailScreen() {
             )}
           </View>
         </View>
+        <TouchableOpacity
+          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); handleMarkComplete(); }}
+          hitSlop={12}
+          style={[
+            styles.completeBtn,
+            {
+              backgroundColor: isComplete ? "#16a34a22" : colors.card,
+              borderColor: isComplete ? "#16a34a" : colors.border,
+            },
+          ]}
+        >
+          <Feather
+            name={isComplete ? "check-circle" : "circle"}
+            size={18}
+            color={isComplete ? "#16a34a" : colors.mutedForeground}
+          />
+        </TouchableOpacity>
       </View>
 
       <SyncBanner />
@@ -256,6 +349,9 @@ const styles = StyleSheet.create({
   metaChip: { fontSize: 12, fontFamily: "Inter_400Regular" },
   syncBadge: { flexDirection: "row", gap: 4, alignItems: "center", borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
   syncBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  completeBadge: { flexDirection: "row", gap: 4, alignItems: "center", borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
+  completeBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  completeBtn: { width: 36, height: 36, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center", marginLeft: 4 },
   stats: {
     flexDirection: "row",
     borderBottomWidth: 1,
