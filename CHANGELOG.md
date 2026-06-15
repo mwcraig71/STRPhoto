@@ -6,6 +6,11 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Added — Swipe-to-delete on entry rows (field app)
+- Swipe left on any inventory or defect entry to reveal a red Delete button
+- Tapping Delete shows a confirmation: "Are you sure you want to delete this [category]?" with Cancel and Delete options
+- Cancel snaps the row back closed; Delete removes the entry immediately with haptic feedback
+
 ### Added — Mark Inspection Complete (field app)
 - Checkmark button in the log detail header lets the inspector mark an inspection as field-complete
 - Before confirming, the app checks all inventory entries flagged as `is_required` that don't yet have a photo; if any are missing it lists them by category/description and gives the option to "Mark Complete Anyway" or go back and add the photos

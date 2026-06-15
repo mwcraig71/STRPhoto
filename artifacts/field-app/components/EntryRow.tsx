@@ -1,10 +1,11 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Alert, Image, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Swipeable } from "react-native-gesture-handler";
 import { useColors } from "@/hooks/useColors";
-import { LocalEntry } from "@/lib/logsDb";
+import { LocalEntry, deleteEntry } from "@/lib/logsDb";
 import { getDb } from "@/lib/db";
 import { enqueue, hasPendingRewrite } from "@/lib/syncQueue";
 import { now } from "@/lib/localId";
@@ -19,7 +20,43 @@ export function EntryRow({ entry, onRefresh, onEdit }: Props) {
   const colors = useColors();
   const [picking, setPicking] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const swipeRef = useRef<Swipeable>(null);
   const pendingRewrite = Platform.OS !== "web" && hasPendingRewrite(entry.id);
+
+  const handleDelete = () => {
+    const label = entry.category?.trim() || (entry.entry_type === "defect" ? "defect" : "item");
+    Alert.alert(
+      "Delete Entry",
+      `Are you sure you want to delete this ${label}?`,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+          onPress: () => swipeRef.current?.close(),
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+            deleteEntry(entry.id);
+            onRefresh();
+          },
+        },
+      ]
+    );
+  };
+
+  const renderRightActions = () => (
+    <TouchableOpacity
+      style={[styles.deleteAction, { backgroundColor: colors.destructive }]}
+      onPress={handleDelete}
+      activeOpacity={0.85}
+    >
+      <Feather name="trash-2" size={20} color="#fff" />
+      <Text style={styles.deleteActionText}>Delete</Text>
+    </TouchableOpacity>
+  );
 
   const hasPhoto = !!(entry.local_photo || entry.photo_url);
   const photoSrc = entry.local_photo
@@ -87,6 +124,12 @@ export function EntryRow({ entry, onRefresh, onEdit }: Props) {
   const dotColor = isDefect ? "#f59e0b" : colors.mutedForeground;
 
   return (
+    <Swipeable
+      ref={swipeRef}
+      renderRightActions={renderRightActions}
+      rightThreshold={60}
+      overshootRight={false}
+    >
     <View style={[styles.row, { borderColor: colors.border, backgroundColor: colors.card }]}>
       <TouchableOpacity
         style={styles.left}
@@ -197,6 +240,7 @@ export function EntryRow({ entry, onRefresh, onEdit }: Props) {
         </Modal>
       )}
     </View>
+    </Swipeable>
   );
 }
 
@@ -299,6 +343,19 @@ const styles = StyleSheet.create({
   previewReplaceText: {
     color: "#fff",
     fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
+  },
+  deleteAction: {
+    width: 80,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: "transparent",
+  },
+  deleteActionText: {
+    color: "#fff",
+    fontSize: 12,
     fontFamily: "Inter_600SemiBold",
   },
   actions: { flexDirection: "row", gap: 6 },
