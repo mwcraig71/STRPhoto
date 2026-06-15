@@ -6,6 +6,16 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Fixed — Voice transcription & photo upload broke under expo-file-system SDK 54 (deprecated `readAsStringAsync`)
+
+On iOS, voice dictation failed with "Transcription failed — Method `readAsStringAsync` imported from 'expo-file-system' is deprecated."
+
+- Root cause: in Expo SDK 54 (`expo-file-system` 19.x), the classic functions (`readAsStringAsync`, `getInfoAsync`, `uploadAsync`, `FileSystemUploadType`, …) were removed from the package's main entry point and now **throw** a migration error directing callers to `expo-file-system/legacy`. The error message is surfaced to the user as the transcription failure.
+- Fix: import the classic API from `expo-file-system/legacy` instead of `expo-file-system`.
+  - `artifacts/field-app/hooks/useVoiceTranscribe.ts` — reads the recorded audio as base64.
+  - `artifacts/field-app/lib/sync.ts` — photo compression/upload (`getInfoAsync`, `uploadAsync`) used the same deprecated functions and would fail identically; migrated all three dynamic imports.
+- No behavior change beyond the import path; the legacy API is a drop-in for these functions. **Requires rebuilding/republishing the field app to take effect on devices.**
+
 ### Fixed — Voice transcription failing only in production (missing ffmpeg)
 
 Voice dictation worked in development but returned "Transcription failed" in the deployed app.

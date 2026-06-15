@@ -311,7 +311,7 @@ export async function flushQueue(opts?: SyncOptions): Promise<{ flushed: number;
 async function compressToTarget(uri: string, targetKb: number): Promise<string> {
   try {
     const ImageManipulator = await import("expo-image-manipulator" as any);
-    const FileSystem = await import("expo-file-system" as any);
+    const FileSystem = await import("expo-file-system/legacy" as any);
     const targetBytes = targetKb * 1024;
 
     // Probe original dimensions (no-op manipulation) so we never upscale.
@@ -344,7 +344,7 @@ async function compressToTarget(uri: string, targetKb: number): Promise<string> 
 
 async function uploadPhoto(localUri: string, targetKb?: number): Promise<string | null> {
   try {
-    const FileSystem = await import("expo-file-system" as any);
+    const FileSystem = await import("expo-file-system/legacy" as any);
 
     // Optionally shrink to the agency-required size before uploading.
     const uploadUri = targetKb && targetKb > 0 ? await compressToTarget(localUri, targetKb) : localUri;
@@ -384,7 +384,7 @@ async function uploadPhoto(localUri: string, targetKb?: number): Promise<string 
  */
 export async function getPendingPhotoStats(): Promise<PendingPhotoStats> {
   if (Platform.OS === "web") return { count: 0, totalBytes: 0 };
-  const FileSystem = await import("expo-file-system" as any);
+  const FileSystem = await import("expo-file-system/legacy" as any);
   const ops = getPendingOps().filter((op) => op.op_type === "upload_photo");
   let totalBytes = 0;
   for (const op of ops) {
