@@ -6,6 +6,10 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Added — Compass auto-fill on photo capture + persistent category selection (field app)
+- **Compass on camera**: when the Camera button is tapped and the Looking field is empty, the app reads the device compass heading immediately before the camera opens (while the user is positioned facing the subject) and fills Looking with the cardinal direction after the shot is confirmed. Falls back silently if location permission is denied or heading unavailable.
+- **Persistent category**: the last saved category is remembered per entry type (Inventory / Defect) within a log session. New entries opened via "Add Entry" pre-populate the Category field with that value, so back-to-back defect entries of the same type don't require re-selecting the category each time.
+
 ### Changed — Defect entries no longer pre-created on log creation (SCDOT and all templates)
 - Only `entryType: "inventory"` entries are seeded when a new log is created; defect entries are excluded
 - Defect categories still appear in the "Add Entry" dropdown (sourced from template data, not pre-seeded rows)

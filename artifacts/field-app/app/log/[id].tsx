@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -32,6 +32,8 @@ export default function LogDetailScreen() {
   const [tab, setTab] = useState<Tab>("inventory");
   const [editing, setEditing] = useState<LocalEntry | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Remembers the last saved category per entry type so new entries pre-populate.
+  const lastCategoryRef = useRef<Record<Tab, string>>({ inventory: "", defect: "" });
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const filtered = useMemo(
@@ -66,7 +68,11 @@ export default function LogDetailScreen() {
   const handleAdd = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const lookingDir = log?.stations_ahead ? `Looking ${log.stations_ahead}` : undefined;
-    const created = createEntry(id, tab, lookingDir ? { looking: lookingDir } : undefined);
+    const lastCat = lastCategoryRef.current[tab];
+    const created = createEntry(id, tab, {
+      ...(lookingDir ? { looking: lookingDir } : {}),
+      ...(lastCat ? { category: lastCat } : {}),
+    });
     refresh();
     if (created) {
       setEditing(created);
@@ -76,6 +82,9 @@ export default function LogDetailScreen() {
 
   const handleSave = useCallback((values: EntryEditValues) => {
     if (!editing) return;
+    if (values.category) {
+      lastCategoryRef.current[editing.entry_type as Tab] = values.category;
+    }
     updateEntry(editing.id, {
       category: values.category,
       description: values.description,

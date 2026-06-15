@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
+import * as Location from "expo-location";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -104,6 +105,34 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
     }
   };
 
+  /** Quick one-shot compass read; resolves to degrees or null on failure. */
+  const readHeadingOnce = async (): Promise<number | null> => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") return null;
+      return await new Promise<number | null>((resolve) => {
+        let sub: Location.LocationSubscription | null = null;
+        const timer = setTimeout(() => { sub?.remove(); resolve(null); }, 2000);
+        Location.watchHeadingAsync((h) => {
+          const deg = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
+          if (deg >= 0) { clearTimeout(timer); sub?.remove(); resolve(deg); }
+        }).then((s) => { sub = s; });
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  const headingToLabel = (deg: number): string => {
+    const DIRS = ["N","NE","E","SE","S","SW","W","NW"] as const;
+    const LABELS: Record<typeof DIRS[number], string> = {
+      N:"North", NE:"North East", E:"East", SE:"South East",
+      S:"South", SW:"South West", W:"West", NW:"North West",
+    };
+    const idx = Math.round(((deg % 360) + 360) % 360 / 45) % 8;
+    return LABELS[DIRS[idx]];
+  };
+
   const takePhoto = async () => {
     if (picking || Platform.OS === "web") return;
     try {
@@ -114,12 +143,20 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
       }
       setPicking(true);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+      // Grab compass heading now — while user is positioned facing the subject.
+      // Only capture if looking isn't already set.
+      const headingDeg = !looking.trim() ? await readHeadingOnce() : null;
+
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: false,
         quality: 0.85,
       });
       if (!result.canceled && result.assets[0]) {
         setLocalPhotoUri(result.assets[0].uri);
+        if (!looking.trim() && headingDeg !== null) {
+          setLooking(headingToLabel(headingDeg));
+        }
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
     } catch {
