@@ -3,6 +3,7 @@ import { getDb } from "./db";
 import { localId, now } from "./localId";
 import { enqueue } from "./syncQueue";
 import { TEMPLATE_ENTRIES } from "./templateData";
+import { getTemplateEntriesFromDb } from "./categoriesDb";
 
 export interface LocalLog {
   id: string;
@@ -67,12 +68,38 @@ export function getEntry(id: string): LocalEntry | null {
   return db.getFirstSync<LocalEntry>(`SELECT * FROM photo_entries WHERE id = ?`, [id]) ?? null;
 }
 
+/**
+ * Pre-seed a new log's entries from its template. Prefers the full template
+ * entries synced from the server (so inventory + defect tabs are pre-populated
+ * exactly like the web), and falls back to the hardcoded defaults only when the
+ * template hasn't been synced to this device yet.
+ */
 export function seedEntriesFromTemplate(logLocalId: string, templateId: string): void {
   if (Platform.OS === "web") return;
-  const entries = TEMPLATE_ENTRIES[templateId];
-  if (!entries || entries.length === 0) return;
   const db = getDb();
   const ts = now();
+
+  const synced = getTemplateEntriesFromDb(templateId);
+  if (synced.length > 0) {
+    for (const e of synced) {
+      const entryId = localId();
+      db.runSync(
+        `INSERT INTO photo_entries
+          (id,server_id,log_id,sort_order,dso,entry_type,photo_number,category,location,looking,description,fua,is_required,photo_url,local_photo,synced,dirty,created_at,updated_at)
+         VALUES (?,NULL,?,?,?,?,NULL,?,?,?,?,?,?,NULL,NULL,0,1,?,?)`,
+        [
+          entryId, logLocalId, e.sort_order, e.dso ?? null, e.entry_type,
+          e.category ?? "", e.location ?? null, e.looking ?? null,
+          e.description ?? "", e.fua ?? 0, e.is_required ?? 0, ts, ts,
+        ]
+      );
+      enqueue("create_entry", { localEntryId: entryId, localLogId: logLocalId });
+    }
+    return;
+  }
+
+  const entries = TEMPLATE_ENTRIES[templateId];
+  if (!entries || entries.length === 0) return;
   for (const e of entries) {
     const entryId = localId();
     db.runSync(

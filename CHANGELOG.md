@@ -6,6 +6,19 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Added — Field app pre-seeds Inventory entries from the real template (parity with web)
+
+In the Expo field app, creating a log only pre-populated the **Defects** tab; the **Inventory** tab came up empty (a lone "Uncategorized" entry), and the inventory category picker showed a free-text box instead of the template's categories. The web pre-fills both tabs from the contract-state template (e.g. SC: Posting Signs, Approaches, Profiles, …).
+
+- Root cause: log seeding (`seedEntriesFromTemplate`) read a hardcoded fallback list (`templateData.ts`) that has no SC inventory entries, and the category picker only had categories after a manual sync.
+- Fix: the field app now caches the **full template entries** pulled from `/api/templates` in a new local `template_entries` table, and seeds new logs from that — so Inventory entries (with their categories, DSO, descriptions) are pre-populated grouped exactly like the web. The hardcoded list remains only as a first-launch (never-synced) fallback.
+  - `artifacts/field-app/lib/db.ts` — new `template_entries` table (created via `CREATE TABLE IF NOT EXISTS`, no data reset).
+  - `artifacts/field-app/lib/categoriesDb.ts` — `getTemplateEntriesFromDb` / `upsertTemplateEntries`.
+  - `artifacts/field-app/lib/sync.ts` — `pullTemplateCategories` → `pullTemplates`, now caches full entries + categories from one fetch.
+  - `artifacts/field-app/lib/logsDb.ts` — `seedEntriesFromTemplate` seeds from synced entries first, hardcoded fallback otherwise.
+  - `artifacts/field-app/context/SyncContext.tsx` — pull logs and templates independently so a log-pull failure no longer blocks caching templates.
+- Each seeded entry's category remains editable via the existing dropdown. **Note:** seeding runs at log creation, so existing logs are not retroactively re-populated — sync once to cache the template, then create a new log to see the pre-filled Inventory tab.
+
 ### Fixed — Voice transcription & photo upload broke under expo-file-system SDK 54 (deprecated `readAsStringAsync`)
 
 On iOS, voice dictation failed with "Transcription failed — Method `readAsStringAsync` imported from 'expo-file-system' is deprecated."

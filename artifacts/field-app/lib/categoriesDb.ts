@@ -56,6 +56,75 @@ export function upsertTemplateCategoriesForType(
   });
 }
 
+export interface TemplateEntryRow {
+  id: string;
+  template_id: string;
+  sort_order: number;
+  dso: number | null;
+  entry_type: string;
+  category: string | null;
+  description: string | null;
+  looking: string | null;
+  location: string | null;
+  fua: number | null;
+  is_required: number | null;
+}
+
+export interface IncomingTemplateEntry {
+  sortOrder?: number;
+  dso?: number | null;
+  entryType: string;
+  category?: string | null;
+  description?: string | null;
+  looking?: string | null;
+  location?: string | null;
+  fua?: boolean | null;
+  isRequired?: boolean | null;
+}
+
+/** Return the full synced template entries for a template, ordered by sort order. */
+export function getTemplateEntriesFromDb(templateId: string): TemplateEntryRow[] {
+  if (Platform.OS === "web") return [];
+  return getDb().getAllSync<TemplateEntryRow>(
+    `SELECT * FROM template_entries WHERE template_id = ? ORDER BY sort_order ASC`,
+    [templateId]
+  );
+}
+
+/**
+ * Replace the cached full template entries for one template with a fresh set
+ * pulled from the server. Used so log creation can pre-seed inventory + defect
+ * entries from the real template, not just a hardcoded fallback.
+ */
+export function upsertTemplateEntries(
+  templateId: string,
+  entries: IncomingTemplateEntry[]
+): void {
+  if (Platform.OS === "web") return;
+  const db = getDb();
+  db.runSync(`DELETE FROM template_entries WHERE template_id = ?`, [templateId]);
+  entries.forEach((e, idx) => {
+    db.runSync(
+      `INSERT INTO template_entries
+        (id, template_id, sort_order, dso, entry_type, category, description, looking, location, fua, is_required)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        `${templateId}-entry-${idx}`,
+        templateId,
+        e.sortOrder ?? idx,
+        e.dso ?? null,
+        e.entryType,
+        e.category ?? null,
+        e.description ?? null,
+        e.looking ?? null,
+        e.location ?? null,
+        e.fua ? 1 : 0,
+        e.isRequired ? 1 : 0,
+      ]
+    );
+  });
+}
+
 export function getCustomCategories(entryType: string): CustomCategory[] {
   if (Platform.OS === "web") return [];
   return getDb().getAllSync<CustomCategory>(

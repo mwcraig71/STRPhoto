@@ -33,3 +33,10 @@ Any Expo package imported in field-app code (`expo-file-system`, `expo-image-man
 **Why version skew was a red herring here:** an earlier theory blamed cross-package version mismatch and even pinned `expo-file-system` down to `19.0.22` (wrong — reverted). `expo install --fix` to align the whole SDK set (expo `54.0.35`, file-system `19.0.23`, image-manipulator `14.0.8`, font `14.0.12`, router `6.0.24`) is good hygiene and clears the doctor warning, but the actual on-device error was the bundle-download timeout above.
 
 **Debugging notes:** the `/tmp/logs` files from `refresh_all_logs` are SNAPSHOTS from when that tool last ran — they do NOT update on `restart_workflow`; re-run `refresh_all_logs` for current Metro output instead of `tail`-ing the stale file. Expo's Metro can survive `restart_workflow` (traps the signal); to truly restart, `pkill -9 -f "expo start"` then restart. After any `pnpm install`/`expo install`, re-verify workspace deps resolve from their consuming package dirs (root-level resolution showing "missing" is normal under pnpm isolated node_modules).
+
+## Field app caches full template entries; seeds new logs from them
+The phone caches each template's FULL entry rows (synced from `/api/templates`) in a local `template_entries` table, separate from the deduped `template_categories` table used by the picker. `pullTemplates()` populates both from one fetch. New-log seeding (`seedEntriesFromTemplate`) reads `template_entries` first and only falls back to the hardcoded `templateData.ts` list when the template was never synced.
+
+**Why:** the hardcoded fallback was missing inventory entries for some templates (e.g. SC had defects only), so the field app's Inventory tab came up empty while the web pre-filled it. DB is source of truth; user-edited/created templates must reach the phone via sync, not code.
+
+**How to apply:** seeding runs ONLY at log creation — existing logs are never retroactively re-seeded. A device must sync at least once to cache a template before a new log will pre-fill. Keep `pullTemplates` populating entries + categories together so the two tables stay consistent.

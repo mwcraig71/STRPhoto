@@ -144,6 +144,7 @@ Bridge inspectors currently manage photo logs using spreadsheets, paper forms, o
 - Log and entry data readable and editable offline
 - Mutations queued and replayed when the user manually syncs
 - Photo uploads queued offline with status indicators
+- The field app caches each template's full entry set (synced from the server) on-device; new logs are pre-populated with both Inventory and Defect entries from the contract-state template — categories, DSO, and descriptions — grouped exactly like the web. Seeding happens at log creation, so a device must sync at least once to cache the template before creating a log; existing logs are not retroactively re-seeded.
 
 ### 3.8 Manual Sync (Expo field app)
 

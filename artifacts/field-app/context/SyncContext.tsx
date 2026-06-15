@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import NetInfo from "@react-native-community/netinfo";
-import { pullLogs, pullTemplateCategories, flushQueue, type SyncOptions } from "@/lib/sync";
+import { pullLogs, pullTemplates, flushQueue, type SyncOptions } from "@/lib/sync";
 import { getPendingCount } from "@/lib/syncQueue";
 import { useDb } from "@/context/DbContext";
 
@@ -47,8 +47,15 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       setIsSyncing(true);
       setLastError(null);
       try {
-        await pullLogs();
-        await pullTemplateCategories();
+        // Pull logs and templates independently so a failure in one (e.g. a
+        // bad log payload) doesn't block caching the template entries the
+        // picker and log pre-seeding depend on.
+        try {
+          await pullLogs();
+        } catch (err) {
+          setLastError(String(err));
+        }
+        await pullTemplates();
         const res = await flushQueue(opts);
         setLastSyncAt(new Date());
         if (res.errors > 0) {

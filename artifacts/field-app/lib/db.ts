@@ -86,6 +86,20 @@ export function initDb(): void {
       sort_order  INTEGER NOT NULL DEFAULT 0
     );
 
+    CREATE TABLE IF NOT EXISTS template_entries (
+      id          TEXT PRIMARY KEY,
+      template_id TEXT NOT NULL,
+      sort_order  INTEGER NOT NULL DEFAULT 0,
+      dso         INTEGER,
+      entry_type  TEXT NOT NULL,
+      category    TEXT,
+      description TEXT,
+      looking     TEXT,
+      location    TEXT,
+      fua         INTEGER,
+      is_required INTEGER
+    );
+
     CREATE TABLE IF NOT EXISTS custom_categories (
       id         TEXT PRIMARY KEY,
       text       TEXT NOT NULL,
