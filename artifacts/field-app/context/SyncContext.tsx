@@ -90,6 +90,15 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     return () => unsub();
   }, []);
 
+  // Silently pull fresh templates on startup the first time the app is online
+  // so the local cache stays current without requiring a manual sync.
+  const startupTemplatePullDone = useRef(false);
+  useEffect(() => {
+    if (!ready || !isOnline || startupTemplatePullDone.current) return;
+    startupTemplatePullDone.current = true;
+    pullTemplates().catch(() => {});
+  }, [ready, isOnline]);
+
   // Keep the pending badge fresh, but never sync on a timer.
   useEffect(() => {
     if (!ready) return;

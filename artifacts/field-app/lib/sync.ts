@@ -1,9 +1,11 @@
 import { Platform } from "react-native";
-import { getDb } from "./db";
+import { getDb, getMetaValue, setMetaValue } from "./db";
 import { getPendingOps, dequeue, markAttempt } from "./syncQueue";
 import { upsertLogFromServer, upsertEntryFromServer, getLog, getEntry } from "./logsDb";
 import { upsertTemplateCategoriesForType, upsertTemplateEntries } from "./categoriesDb";
 import { localId, now } from "./localId";
+
+const TEMPLATES_FINGERPRINT_KEY = "templates_fingerprint";
 
 const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 
@@ -74,16 +76,47 @@ export async function pullLogs(): Promise<void> {
 }
 
 /**
+ * Compute a change-detection fingerprint for a set of templates returned by the
+ * server. Two identical sets of templates (same IDs, same entry counts, same
+ * latest updatedAt) produce the same string so we can skip unnecessary DB writes.
+ */
+function templatesFingerprint(templates: any[]): string {
+  const rows = (templates as any[])
+    .map((tpl) => {
+      const entries: any[] = tpl.entries ?? [];
+      const latest = entries.reduce(
+        (m: string, e: any) => ((e.updatedAt ?? "") > m ? (e.updatedAt ?? "") : m),
+        ""
+      );
+      return `${tpl.id}:${entries.length}:${latest}`;
+    })
+    .sort()
+    .join("|");
+  return rows;
+}
+
+/**
  * Pull template definitions from the server and cache them locally:
  *  - the full ordered entry rows in `template_entries` (so new logs can be
  *    pre-seeded with the real inventory + defect entries, like the web), and
  *  - their unique ordered categories in `template_categories` (for the picker).
+ *
+ * Change detection: a fingerprint of the fetched data (entry count + latest
+ * updatedAt per template) is stored in the `meta` table. If the fingerprint
+ * matches the stored value the local DB is left untouched, avoiding unnecessary
+ * writes on every app open.
+ *
  * Best-effort — silently skips on network failure so offline mode is unaffected.
  */
 export async function pullTemplates(): Promise<void> {
   if (Platform.OS === "web") return;
   try {
     const templates = await apiFetch("/api/templates");
+
+    const incoming = templatesFingerprint(templates);
+    const stored = getMetaValue(TEMPLATES_FINGERPRINT_KEY);
+    if (incoming === stored) return; // nothing changed — skip all DB writes
+
     for (const tpl of templates as any[]) {
       const templateId: string = tpl.id;
       const entries: any[] = tpl.entries ?? [];
@@ -104,6 +137,8 @@ export async function pullTemplates(): Promise<void> {
         upsertTemplateCategoriesForType(templateId, entryType, ordered);
       }
     }
+
+    setMetaValue(TEMPLATES_FINGERPRINT_KEY, incoming);
   } catch {
     // Best-effort: offline or server error → keep using cached / hardcoded data.
   }

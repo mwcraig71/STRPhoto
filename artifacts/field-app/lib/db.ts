@@ -8,6 +8,17 @@ export function getDb(): SQLiteDatabase {
   return _db;
 }
 
+export function getMetaValue(key: string): string | null {
+  if (!_db) return null;
+  const row = _db.getFirstSync<{ value: string }>(`SELECT value FROM meta WHERE key = ?`, [key]);
+  return row?.value ?? null;
+}
+
+export function setMetaValue(key: string, value: string): void {
+  if (!_db) return;
+  _db.runSync(`INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, [key, value]);
+}
+
 export function initDb(): void {
   if (Platform.OS === "web") return;
   if (_db) return;
@@ -114,6 +125,11 @@ export function initDb(): void {
       entry_type  TEXT NOT NULL,
       category    TEXT NOT NULL,
       used_at     TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS meta (
+      key   TEXT PRIMARY KEY,
+      value TEXT NOT NULL
     );
   `);
 

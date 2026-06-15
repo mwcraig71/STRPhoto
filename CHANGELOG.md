@@ -6,6 +6,14 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Fixed — Templates auto-refresh on startup with change detection
+
+Templates were only refreshed during a manual sync. Now the field app silently pulls templates from the server the first time it comes online after launch (without showing the sync spinner). A fingerprint of each template's entry count and latest `updatedAt` timestamp is stored in a new `meta` SQLite table; if the fingerprint matches the stored value the DB is not rewritten, so there's no unnecessary churn on every app open.
+
+- `artifacts/field-app/lib/db.ts` — new `meta (key, value)` table; `getMetaValue`/`setMetaValue` helpers
+- `artifacts/field-app/lib/sync.ts` — `pullTemplates` now computes and compares a fingerprint before writing, saves new fingerprint on change
+- `artifacts/field-app/context/SyncContext.tsx` — startup effect silently calls `pullTemplates` the first time `ready + isOnline` are both true
+
 ### Fixed — SCDOT template inventory entries missing from hardcoded fallback
 
 Both the field app (`artifacts/field-app/lib/templateData.ts`) and the web (`artifacts/photo-log/src/lib/nc-template.ts`) hardcoded SC fallback data contained only the 7 defect entries. The 18 inventory entries (Posting Signs, Approaches, Profiles, Feature Intersected, Asset ID Plaque, Roadside Hardware, Top of Deck, Joints, Superstructure, Bearings, Substructure ×2) were missing entirely. When a new log was created before the device/browser had synced template data, the Inventory tab came up empty while Defects showed correctly. Both fallbacks now include all 25 SC entries (18 inventory + 7 defect) matching the server data exactly.
