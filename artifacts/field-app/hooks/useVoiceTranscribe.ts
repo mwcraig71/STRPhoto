@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   useAudioRecorder,
   RecordingPresets,
@@ -11,6 +11,22 @@ import * as FileSystem from "expo-file-system";
 export type VoiceState = "idle" | "requesting" | "recording" | "transcribing" | "error";
 
 const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
+
+// The HIGH_QUALITY preset requests numberOfChannels: 2 (stereo). The iPhone's
+// built-in microphone is MONO, so AVAudioRecorder.prepareToRecord() returns
+// false ("Failed to prepare recorder") when asked for 2 channels. Force mono —
+// it also halves file size and is ideal for speech-to-text.
+const VOICE_RECORDING_OPTIONS = {
+  ...RecordingPresets.HIGH_QUALITY,
+  numberOfChannels: 1,
+};
+
+// Deactivate & reset the iOS audio session so other audio can resume. Safe to
+// call repeatedly; each call swallows its own errors.
+async function deactivateSession() {
+  await setIsAudioActiveAsync(false).catch(() => {});
+  await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
+}
 
 /**
  * Hook that records audio via the device microphone and transcribes it using
@@ -26,9 +42,16 @@ const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 export function useVoiceTranscribe(onTranscript: (text: string) => void) {
   const [state, setState] = useState<VoiceState>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorder = useAudioRecorder(VOICE_RECORDING_OPTIONS);
+
+  // Tracks whether a start/record cycle is in flight, so rapid double-taps or a
+  // close-while-recording can't trigger overlapping start/stop calls. A ref (not
+  // state) gives us a synchronous, race-free guard.
+  const busyRef = useRef(false);
 
   const start = useCallback(async () => {
+    if (busyRef.current) return; // ignore re-entry while already starting/recording
+    busyRef.current = true;
     setErrorMsg(null);
     setState("requesting");
 
@@ -37,6 +60,7 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
       if (!granted) {
         setErrorMsg("Microphone permission denied. Enable it in Settings → Privacy → Microphone.");
         setState("error");
+        busyRef.current = false;
         return;
       }
 
@@ -59,22 +83,29 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
       console.error("[useVoiceTranscribe] start failed:", detail);
       setErrorMsg(`Could not start recording. (${detail})`);
       setState("error");
-      setIsAudioActiveAsync(false).catch(() => {});
-      setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
+      busyRef.current = false;
+      await deactivateSession();
     }
   }, [recorder]);
 
   const stop = useCallback(async () => {
+    if (!busyRef.current) return; // nothing recording — ignore stray stop
     setState("transcribing");
 
+    let uri: string | null = null;
     try {
       await recorder.stop();
+      uri = recorder.uri;
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      console.error("[useVoiceTranscribe] recorder.stop failed:", detail);
+    } finally {
+      // Always release the session, even if recorder.stop() threw.
+      await deactivateSession();
+      busyRef.current = false;
+    }
 
-      // Deactivate session so other audio (system sounds, music) can resume.
-      await setIsAudioActiveAsync(false).catch(() => {});
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
-
-      const uri = recorder.uri;
+    try {
       if (!uri) throw new Error("No audio file produced.");
 
       const audio = await FileSystem.readAsStringAsync(uri, {
@@ -96,7 +127,7 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
       setState("idle");
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
-      console.error("[useVoiceTranscribe] stop/transcribe failed:", detail);
+      console.error("[useVoiceTranscribe] transcribe failed:", detail);
       setErrorMsg(`Transcription failed — ${detail}`);
       setState("error");
     }
@@ -106,8 +137,8 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
     try {
       await recorder.stop();
     } catch {}
-    setIsAudioActiveAsync(false).catch(() => {});
-    setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
+    await deactivateSession();
+    busyRef.current = false;
     setState("idle");
     setErrorMsg(null);
   }, [recorder]);

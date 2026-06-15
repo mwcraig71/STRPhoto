@@ -161,6 +161,13 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
     onClose();
   };
 
+  // Tear down any in-flight recording/audio session before dismissing, so the
+  // mic and AVAudioSession aren't left active when the sheet closes.
+  const handleClose = () => {
+    voice.cancel().catch(() => {});
+    onClose();
+  };
+
   const inputStyle = [
     styles.input,
     { borderColor: colors.border, backgroundColor: colors.card, color: colors.foreground },
@@ -169,7 +176,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   const isDefect = entry?.entry_type === "defect";
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={[styles.sheet, { backgroundColor: colors.background }]}
@@ -183,7 +190,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
               {isDefect ? "Defect Entry" : "Inventory Entry"}
             </Text>
           </View>
-          <TouchableOpacity onPress={onClose} hitSlop={12}>
+          <TouchableOpacity onPress={handleClose} hitSlop={12}>
             <Feather name="x" size={22} color={colors.mutedForeground} />
           </TouchableOpacity>
         </View>

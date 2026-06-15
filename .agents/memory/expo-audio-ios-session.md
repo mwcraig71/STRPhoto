@@ -26,6 +26,24 @@ setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(()
 ```
 This lets system sounds and music resume normally.
 
+## Mono channel rule (the real "Failed to prepare recorder" cause)
+`RecordingPresets.HIGH_QUALITY` requests `numberOfChannels: 2` (stereo). The
+iPhone built-in microphone is MONO, so `AVAudioRecorder.prepareToRecord()`
+returns `false` and expo-audio throws "Audio recording error: Failed to prepare
+recorder" — even with the session correctly activated.
+
+**Fix:** always record voice in mono:
+```ts
+const opts = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1 };
+useAudioRecorder(opts);
+```
+Mono is also ideal for speech-to-text and halves the upload size.
+
+**Why this was hard to spot:** the error points at `prepareToRecordAsync`, which
+makes it look like a session/permission/order problem. Session activation
+(`setIsAudioActiveAsync`) is necessary but NOT sufficient — the channel count
+must also match the hardware.
+
 ## Gotcha
 `record()` returns `void` in expo-audio v1 — do NOT `await` it.
 `prepareToRecordAsync()` returns `Promise<void>` — DO `await` it.

@@ -6,6 +6,16 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Fixed — Voice dictation "Failed to prepare recorder" on iOS
+
+Voice-to-text in the field app failed with *"Could not start recording … Audio recording error: Failed to prepare recorder"* on iPhone.
+
+- Root cause: `RecordingPresets.HIGH_QUALITY` requests **2 channels (stereo)**, but the iPhone built-in microphone is **mono**, so `AVAudioRecorder.prepareToRecord()` returned `false`.
+- Fix: record in **mono** (`numberOfChannels: 1`) via a `VOICE_RECORDING_OPTIONS` override in `useVoiceTranscribe.ts`. Mono is also ideal for speech-to-text and halves upload size.
+- Also corrected the iOS audio-session lifecycle: `setAudioModeAsync({ allowsRecording: true })` → `setIsAudioActiveAsync(true)` → `prepareToRecordAsync()` → `record()`, with the session deactivated (`setIsAudioActiveAsync(false)`) after stop/cancel/error so other audio can resume.
+
+---
+
 ### Added — AI rewrite button for defect descriptions
 
 Defect entries in EntryEditSheet now show a **✦ sparkle button** next to the mic button in the Description label row.
