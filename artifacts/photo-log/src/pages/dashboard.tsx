@@ -68,10 +68,17 @@ export default function Dashboard() {
 
   const handleOpenModal = () => {
     setStructureId("");
-    setTeam("");
     setState("");
     setStationsAhead("");
-    setTemplateId("__none__");
+    // Restore last-used template and team.
+    const savedTemplateId = localStorage.getItem("newlog:templateId") ?? "__none__";
+    const savedTeam = localStorage.getItem("newlog:team") ?? "";
+    setTeam(savedTeam);
+    setTemplateId(savedTemplateId);
+    if (savedTemplateId && savedTemplateId !== "__none__") {
+      const tpl = templateList.find((t) => t.id === savedTemplateId);
+      if (tpl) setState(deriveStateFromTemplateName(tpl.name));
+    }
     setOpen(true);
   };
 
@@ -112,6 +119,9 @@ export default function Dashboard() {
 
   const handleCreate = async () => {
     setIsCreating(true);
+    // Persist template and team so the next dialog opens pre-filled.
+    localStorage.setItem("newlog:templateId", templateId);
+    localStorage.setItem("newlog:team", team);
 
     const logData = {
       title: structureId

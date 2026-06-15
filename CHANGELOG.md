@@ -6,6 +6,10 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Added — Persistent template, title, and team on new inspection log dialog
+- **Field app** (`NewLogSheet`): when the "New Inspection Log" sheet opens, template, title, and team are pre-filled from the last successful log creation. Saved to the local SQLite `meta` table — persists across app restarts. Cancelling the sheet does not overwrite the saved values; only a successful create does.
+- **Web app** (dashboard): template selection and team are pre-filled from `localStorage` when the "Create New Photo Log" dialog opens. Structure ID and Stations Ahead are intentionally not persisted (bridge-specific per log).
+
 ### Added — Swipe-to-delete on entry rows (field app)
 - Swipe left on any inventory or defect entry to reveal a red Delete button
 - Tapping Delete shows a confirmation: "Are you sure you want to delete this [category]?" with Cancel and Delete options

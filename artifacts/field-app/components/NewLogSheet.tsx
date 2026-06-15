@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+import { getMetaValue, setMetaValue } from "@/lib/db";
 import { TEMPLATE_OPTIONS } from "@/lib/templateData";
 
 const DIRECTIONS = ["North", "East", "South", "West"] as const;
@@ -42,6 +43,18 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
   const [team, setTeam] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
 
+  // Pre-fill template, title, and team from the last successful create.
+  useEffect(() => {
+    if (!visible) return;
+    const savedTemplate = getMetaValue("newlog:template");
+    const savedTitle = getMetaValue("newlog:title");
+    const savedTeam = getMetaValue("newlog:team");
+    if (savedTemplate) setSelectedTemplate(savedTemplate);
+    if (savedTitle) setTitle(savedTitle);
+    if (savedTeam) setTeam(savedTeam);
+    setDate(new Date().toISOString().slice(0, 10));
+  }, [visible]);
+
   const reset = () => {
     setTitle(""); setSelectedTemplate(null); setSelectedDirection(null);
     setStructureId(""); setTeam("");
@@ -51,6 +64,10 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
   const handleCreate = () => {
     if (!selectedTemplate) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    // Persist template, title, and team for the next log creation.
+    setMetaValue("newlog:template", selectedTemplate);
+    setMetaValue("newlog:title", title.trim());
+    setMetaValue("newlog:team", team.trim());
     onCreate({
       title: title.trim() || undefined,
       state: selectedTemplate,
