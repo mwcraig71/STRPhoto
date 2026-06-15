@@ -3,6 +3,7 @@ import {
   useAudioRecorder,
   RecordingPresets,
   requestRecordingPermissionsAsync,
+  setAudioModeAsync,
 } from "expo-audio";
 import * as FileSystem from "expo-file-system";
 
@@ -16,9 +17,11 @@ const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
  *
  * Uses expo-audio (replaces the deprecated expo-av).
  *
- * Usage:
- *   const voice = useVoiceTranscribe((text) => setDescription((d) => d ? d + " " + text : text));
- *   <Button onPress={voice.state === "recording" ? voice.stop : voice.start} />
+ * iOS session flow:
+ *   1. requestRecordingPermissionsAsync — shows OS permission dialog on first call
+ *   2. setAudioModeAsync({ allowsRecording: true }) — sets AVAudioSessionCategoryPlayAndRecord
+ *   3. prepareToRecordAsync — sets up AVAudioRecorder against the now-correct session
+ *   4. record() — starts capture (returns void, not a Promise)
  */
 export function useVoiceTranscribe(onTranscript: (text: string) => void) {
   const [state, setState] = useState<VoiceState>("idle");
@@ -32,22 +35,31 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
     try {
       const { granted } = await requestRecordingPermissionsAsync();
       if (!granted) {
-        setErrorMsg("Microphone permission denied.");
+        setErrorMsg("Microphone permission denied. Enable it in Settings → Privacy → Microphone.");
         setState("error");
         return;
       }
 
-      // prepareToRecordAsync configures the iOS audio session internally —
-      // do NOT call setAudioModeAsync before it; that causes a double-configure
-      // which makes the session setup fail on device.
+      // Must set allowsRecording BEFORE prepareToRecordAsync so iOS switches
+      // the AVAudioSession category to PlayAndRecord. Without this the session
+      // stays in playback-only mode and prepareToRecordAsync fails.
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+
       await recorder.prepareToRecordAsync();
 
-      // record() is synchronous (returns void); no await needed.
+      // record() is synchronous on the JS side (returns void); no await needed.
       recorder.record();
       setState("recording");
     } catch (err) {
-      setErrorMsg("Could not start recording.");
+      const detail = err instanceof Error ? err.message : String(err);
+      console.error("[useVoiceTranscribe] start failed:", detail);
+      setErrorMsg(`Could not start recording. (${detail})`);
       setState("error");
+      // Best-effort: reset audio mode so other audio (playback) still works.
+      setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
     }
   }, [recorder]);
 
@@ -56,6 +68,9 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
 
     try {
       await recorder.stop();
+
+      // Restore normal playback session after recording ends.
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
 
       const uri = recorder.uri;
       if (!uri) throw new Error("No audio file produced.");
@@ -78,7 +93,9 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
 
       setState("idle");
     } catch (err) {
-      setErrorMsg("Transcription failed — please try again.");
+      const detail = err instanceof Error ? err.message : String(err);
+      console.error("[useVoiceTranscribe] stop/transcribe failed:", detail);
+      setErrorMsg(`Transcription failed — ${detail}`);
       setState("error");
     }
   }, [recorder, onTranscript]);
@@ -87,6 +104,7 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
     try {
       await recorder.stop();
     } catch {}
+    setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
     setState("idle");
     setErrorMsg(null);
   }, [recorder]);
