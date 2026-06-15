@@ -19,6 +19,15 @@ In the Expo field app, creating a log only pre-populated the **Defects** tab; th
   - `artifacts/field-app/context/SyncContext.tsx` — pull logs and templates independently so a log-pull failure no longer blocks caching templates.
 - Each seeded entry's category remains editable via the existing dropdown. **Note:** seeding runs at log creation, so existing logs are not retroactively re-populated — sync once to cache the template, then create a new log to see the pre-filled Inventory tab.
 
+### Added — Attach a photo while editing an entry (camera or photo library)
+
+The entry edit sheet (opened when you tap any inventory or defect entry) now has a **Photo** section below the "Required photo" toggle.
+
+- When no photo is attached: two large buttons — **Camera** (tap to take a new photo) and **Choose Photo** (pick from the device library).
+- When a photo is selected: a full-width preview thumbnail. A **Replace** button lets you swap it. A "Pending upload" badge appears until the photo syncs.
+- Saving the entry with a new or replaced photo commits it to the local DB and queues the upload automatically (same sync path as the existing row-level photo buttons).
+- `artifacts/field-app/components/EntryEditSheet.tsx` — new photo state, `takePhoto`/`pickPhoto` handlers, photo section UI, photo DB write on save.
+
 ### Fixed — Inventory category showed a free-text box instead of a dropdown
 
 The Inventory entry's Category field fell back to a plain text box (no dropdown) whenever the deduped `template_categories` cache had no inventory rows — which happens when a device last synced before the contract's template gained inventory entries (e.g. SC's inventory was added server-side after an earlier sync that only had defects).

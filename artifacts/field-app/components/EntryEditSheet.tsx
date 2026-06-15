@@ -1,9 +1,11 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -24,6 +26,9 @@ import { CategoryPicker } from "@/components/CategoryPicker";
 import { LocalEntry } from "@/lib/logsDb";
 import { useTemplateCategories, useCustomCategories, useRecentCategories } from "@/hooks/useCategories";
 import { recordRecentCategory } from "@/lib/categoriesDb";
+import { getDb } from "@/lib/db";
+import { enqueue } from "@/lib/syncQueue";
+import { now } from "@/lib/localId";
 
 export interface EntryEditValues {
   category: string;
@@ -51,6 +56,8 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   const [location, setLocation] = useState("");
   const [looking, setLooking] = useState("");
   const [required, setRequired] = useState(false);
+  const [localPhotoUri, setLocalPhotoUri] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
 
   const descShortcuts = useDescriptionShortcuts();
   const locShortcuts = useLocationShortcuts();
@@ -74,8 +81,53 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
       setLocation(entry.location ?? "");
       setLooking(entry.looking ?? "");
       setRequired(!!entry.is_required);
+      setLocalPhotoUri(entry.local_photo ?? null);
     }
   }, [entry]);
+
+  const pickPhoto = async () => {
+    if (picking) return;
+    setPicking(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: false,
+        quality: 0.85,
+      });
+      if (!result.canceled && result.assets[0]) {
+        setLocalPhotoUri(result.assets[0].uri);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+    } finally {
+      setPicking(false);
+    }
+  };
+
+  const takePhoto = async () => {
+    if (picking || Platform.OS === "web") return;
+    try {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert("Camera access needed", "Grant camera permission in Settings to take photos.");
+        return;
+      }
+      setPicking(true);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: false,
+        quality: 0.85,
+      });
+      if (!result.canceled && result.assets[0]) {
+        setLocalPhotoUri(result.assets[0].uri);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+    } catch {
+      Alert.alert("Camera unavailable", "Camera is not available on this device.");
+    } finally {
+      setPicking(false);
+    }
+  };
 
   useEffect(() => {
     if (visible) {
@@ -90,6 +142,17 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
     const trimmedCategory = category.trim();
     if (templateId && trimmedCategory) {
       recordRecentCategory(templateId, entryType, trimmedCategory);
+    }
+    // Save photo to DB if it changed (new pick or replaced)
+    if (entry && Platform.OS !== "web" && localPhotoUri !== (entry.local_photo ?? null)) {
+      const db = getDb();
+      db.runSync(
+        `UPDATE photo_entries SET local_photo=?, dirty=1, updated_at=? WHERE id=?`,
+        [localPhotoUri, now(), entry.id]
+      );
+      if (localPhotoUri) {
+        enqueue("upload_photo", { entryLocalId: entry.id, localUri: localPhotoUri });
+      }
     }
     onSave({
       category: trimmedCategory,
@@ -135,6 +198,13 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   ];
   const labelStyle = [styles.label, { color: colors.mutedForeground }];
   const isDefect = entry?.entry_type === "defect";
+
+  const photoSrc = localPhotoUri
+    ? { uri: localPhotoUri }
+    : entry?.photo_url
+    ? { uri: `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/storage${entry.photo_url}` }
+    : null;
+  const isPendingUpload = !!localPhotoUri && !entry?.photo_url;
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
@@ -309,6 +379,61 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             </View>
           </TouchableOpacity>
 
+          {/* ── Photo ── */}
+          <Text style={[labelStyle, { marginTop: 16 }]}>Photo</Text>
+          {photoSrc ? (
+            <View style={styles.photoPreviewWrap}>
+              <Image source={photoSrc} style={[styles.photoPreview, { borderColor: colors.border }]} resizeMode="cover" />
+              {isPendingUpload && (
+                <View style={styles.photoPendingBadge}>
+                  <Feather name="upload" size={11} color="#fff" />
+                  <Text style={styles.photoPendingText}>Pending upload</Text>
+                </View>
+              )}
+              <TouchableOpacity
+                style={[styles.photoReplaceBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
+                onPress={pickPhoto}
+                disabled={picking}
+                activeOpacity={0.7}
+                hitSlop={8}
+              >
+                <Feather name="refresh-cw" size={14} color={colors.mutedForeground} />
+                <Text style={[styles.photoReplaceBtnText, { color: colors.mutedForeground }]}>Replace</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={[styles.photoPickerRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              {Platform.OS !== "web" && (
+                <TouchableOpacity
+                  style={[styles.photoPickerBtn, { borderColor: colors.border }]}
+                  onPress={takePhoto}
+                  disabled={picking}
+                  activeOpacity={0.7}
+                >
+                  {picking ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <Feather name="camera" size={20} color={colors.primary} />
+                  )}
+                  <Text style={[styles.photoPickerBtnText, { color: colors.foreground }]}>Camera</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={[styles.photoPickerBtn, { borderColor: colors.border }]}
+                onPress={pickPhoto}
+                disabled={picking}
+                activeOpacity={0.7}
+              >
+                {picking ? (
+                  <ActivityIndicator size="small" color={colors.mutedForeground} />
+                ) : (
+                  <Feather name="image" size={20} color={colors.mutedForeground} />
+                )}
+                <Text style={[styles.photoPickerBtnText, { color: colors.foreground }]}>Choose Photo</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
           <View style={styles.secondaryActions}>
             <TouchableOpacity
               style={[styles.secondaryBtn, { borderColor: colors.border }]}
@@ -425,6 +550,56 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  photoPreviewWrap: { gap: 8 },
+  photoPreview: {
+    width: "100%",
+    height: 200,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  photoPendingBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(0,0,0,0.55)",
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginTop: -4,
+  },
+  photoPendingText: {
+    color: "#fff",
+    fontSize: 11,
+    fontFamily: "Inter_500Medium",
+  },
+  photoReplaceBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  photoReplaceBtnText: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  photoPickerRow: {
+    flexDirection: "row",
+    borderWidth: 1,
+    borderRadius: 10,
+    overflow: "hidden",
+  },
+  photoPickerBtn: {
+    flex: 1,
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 18,
+    borderRightWidth: StyleSheet.hairlineWidth,
+  },
+  photoPickerBtnText: { fontSize: 13, fontFamily: "Inter_500Medium" },
   secondaryActions: { flexDirection: "row", gap: 10, marginTop: 20 },
   secondaryBtn: {
     flex: 1,
