@@ -6,6 +6,11 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Changed — Defect entries no longer pre-created on log creation (SCDOT and all templates)
+- Only `entryType: "inventory"` entries are seeded when a new log is created; defect entries are excluded
+- Defect categories still appear in the "Add Entry" dropdown (sourced from template data, not pre-seeded rows)
+- Applies to both the web (online + offline paths) and the field app (synced-from-server + hardcoded-fallback paths)
+
 ### Added — SCDOT/NCDOT direction auto-fill from Stations Ahead
 - `applyStationsAhead()` resolves `XXXXX`/`XXXX` placeholders in template entry descriptions and `looking` fields at log-creation time, for any template that uses these patterns (currently SCDOT)
 - Rules: 1st "XXXXX Approach" → same as SA; 2nd → opposite (N↔S, E↔W); "Backstation (XXXXX…)" → opposite; "Upstation (XXXXX…)" → same as SA; 1st "Feature Intersected (Looking XXXX)" → 90° CW; 2nd → 270° CW

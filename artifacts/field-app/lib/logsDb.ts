@@ -80,7 +80,7 @@ export function seedEntriesFromTemplate(logLocalId: string, templateId: string, 
   const db = getDb();
   const ts = now();
 
-  const rawSynced = getTemplateEntriesFromDb(templateId);
+  const rawSynced = getTemplateEntriesFromDb(templateId).filter(e => e.entry_type === "inventory");
   const synced = rawSynced.length > 0 ? applyStationsAhead(
     rawSynced.map(e => ({
       category: e.category ?? "",
@@ -111,8 +111,8 @@ export function seedEntriesFromTemplate(logLocalId: string, templateId: string, 
     return;
   }
 
-  const rawEntries = TEMPLATE_ENTRIES[templateId];
-  if (!rawEntries || rawEntries.length === 0) return;
+  const rawEntries = (TEMPLATE_ENTRIES[templateId] ?? []).filter(e => e.entryType === "inventory");
+  if (rawEntries.length === 0) return;
   const entries = applyStationsAhead(rawEntries, stationsAhead);
   for (const e of entries) {
     const entryId = localId();

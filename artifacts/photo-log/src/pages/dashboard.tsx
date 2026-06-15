@@ -148,7 +148,7 @@ export default function Dashboard() {
 
     if (!navigator.onLine) {
       const tempId = makeTempId();
-      const templateEntries = applyStationsAhead(resolveEntries(), stationsAhead);
+      const templateEntries = applyStationsAhead(resolveEntries().filter(e => (e.entryType ?? "inventory") === "inventory"), stationsAhead);
 
       const fakeLog = {
         id: tempId,
@@ -206,7 +206,7 @@ export default function Dashboard() {
       { data: logData },
       {
         onSuccess: async (log) => {
-          const entries = applyStationsAhead(resolveEntries(), stationsAhead);
+          const entries = applyStationsAhead(resolveEntries().filter(e => (e.entryType ?? "inventory") === "inventory"), stationsAhead);
           if (entries.length > 0) await seedEntries(log.id, entries);
           queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
           setOpen(false);
