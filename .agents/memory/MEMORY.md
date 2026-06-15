@@ -1,4 +1,5 @@
 - [Photo upload flow (Expo)](photo-upload-flow.md) — two-step presigned-URL via expo-file-system; never `new File([uri],...)` or `/api/storage/upload`.
 - [Field app manual sync & size](field-app-sync.md) — sync is never automatic; per-template maxPhotoSizeKb; normalize template ids; declare Expo deps explicitly under pnpm.
 - [template-store hydration](template-store-hydration.md) — getTemplateList() returns an offline fallback w/o DB fields; gate preset-seeding on useTemplates() data.
+- [Deployment system deps](deployment-system-deps.md) — ffmpeg & other base binaries exist in dev but NOT in autoscale deploy; prefer removing the dep (OpenAI STT accepts m4a natively) over declaring it.
 - [expo-audio iOS session order](expo-audio-ios-session.md) — setAudioModeAsync({allowsRecording:true}) must come before prepareToRecordAsync; record() returns void not Promise.

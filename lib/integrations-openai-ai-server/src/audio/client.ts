@@ -96,14 +96,23 @@ export async function convertToWav(audioBuffer: Buffer): Promise<Buffer> {
 }
 
 /**
- * Auto-detect and convert audio to OpenAI-compatible format.
+ * Auto-detect and return an OpenAI-compatible audio buffer + format.
+ *
+ * OpenAI's transcription API natively accepts wav, mp3, mp4/m4a, webm and ogg,
+ * so those formats are passed through untouched. ffmpeg conversion is only used
+ * as a last resort for unrecognized formats — and ffmpeg is NOT available in
+ * production deployments (only declared modules are bundled), so the common iOS
+ * case (m4a/mp4) must never depend on it.
  */
 export async function ensureCompatibleFormat(
   audioBuffer: Buffer
-): Promise<{ buffer: Buffer; format: "wav" | "mp3" }> {
+): Promise<{ buffer: Buffer; format: "wav" | "mp3" | "mp4" | "webm" | "ogg" }> {
   const detected = detectAudioFormat(audioBuffer);
-  if (detected === "wav") return { buffer: audioBuffer, format: "wav" };
-  if (detected === "mp3") return { buffer: audioBuffer, format: "mp3" };
+  if (detected !== "unknown") {
+    return { buffer: audioBuffer, format: detected };
+  }
+  // Unknown container — attempt ffmpeg conversion (dev only). Will throw in
+  // production if ffmpeg is missing, which is the correct, explicit failure.
   const wavBuffer = await convertToWav(audioBuffer);
   return { buffer: wavBuffer, format: "wav" };
 }
@@ -219,7 +228,7 @@ export async function textToSpeechStream(
 /** Speech-to-Text using gpt-4o-mini-transcribe. */
 export async function speechToText(
   audioBuffer: Buffer,
-  format: "wav" | "mp3" | "webm" = "wav"
+  format: "wav" | "mp3" | "webm" | "mp4" | "ogg" = "wav"
 ): Promise<string> {
   const file = await toFile(audioBuffer, `audio.${format}`);
   const response = await openai.audio.transcriptions.create({
@@ -232,7 +241,7 @@ export async function speechToText(
 /** Streaming Speech-to-Text. */
 export async function speechToTextStream(
   audioBuffer: Buffer,
-  format: "wav" | "mp3" | "webm" = "wav"
+  format: "wav" | "mp3" | "webm" | "mp4" | "ogg" = "wav"
 ): Promise<AsyncIterable<string>> {
   const file = await toFile(audioBuffer, `audio.${format}`);
   const stream = await openai.audio.transcriptions.create({

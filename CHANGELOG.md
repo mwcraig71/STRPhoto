@@ -6,6 +6,16 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Fixed — Voice transcription failing only in production (missing ffmpeg)
+
+Voice dictation worked in development but returned "Transcription failed" in the deployed app.
+
+- Root cause: the iPhone records audio as **M4A (MP4 container)**. The server's `ensureCompatibleFormat` ran every non-wav/mp3 clip through **ffmpeg** to convert it to WAV. ffmpeg is present in the Replit dev environment but is **not bundled in the autoscale deployment** (only declared modules ship), so `spawn("ffmpeg")` failed with ENOENT in production.
+- Fix: pass m4a/mp4/webm/ogg straight to OpenAI's `gpt-4o-mini-transcribe`, which accepts them natively — no conversion needed. ffmpeg is now only a last-resort fallback for truly unknown formats. This removes the production dependency entirely and is faster.
+- Changed in `lib/integrations-openai-ai-server/src/audio/client.ts` (the package the API server actually imports, `@workspace/integrations-openai-ai-server/audio`): `ensureCompatibleFormat` now returns the detected format for all OpenAI-supported containers; `speechToText`/`speechToTextStream` accept `mp4`/`ogg`. **Requires re-publishing the app to take effect in production.**
+
+---
+
 ### Fixed — Voice dictation "Failed to prepare recorder" on iOS
 
 Voice-to-text in the field app failed with *"Could not start recording … Audio recording error: Failed to prepare recorder"* on iPhone.
