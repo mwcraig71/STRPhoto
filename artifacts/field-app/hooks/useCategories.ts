@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import { useDb } from "@/context/DbContext";
 import {
   getTemplateCategoriesFromDb,
+  getTemplateEntriesFromDb,
   getCustomCategories,
   getAllCustomCategories,
   createCustomCategory,
@@ -38,10 +39,27 @@ export function useTemplateCategories(
     const fromDb = getTemplateCategoriesFromDb(templateId, entryType);
     if (fromDb.length > 0) {
       setCategories(fromDb);
-    } else {
-      // Fallback: hardcoded definitions (covers first-launch before sync)
-      setCategories(getTemplateCategories(templateId, entryType));
+      return;
     }
+    // Secondary source: derive distinct categories from the cached full
+    // template entries (also populated by sync). Keeps the dropdown working
+    // even if the deduped category table is empty for this entry type.
+    const seen = new Set<string>();
+    const derived: string[] = [];
+    for (const e of getTemplateEntriesFromDb(templateId)) {
+      if (e.entry_type !== entryType) continue;
+      const cat = (e.category ?? "").trim();
+      if (cat && !seen.has(cat)) {
+        seen.add(cat);
+        derived.push(cat);
+      }
+    }
+    if (derived.length > 0) {
+      setCategories(derived);
+      return;
+    }
+    // Final fallback: hardcoded definitions (covers first-launch before sync)
+    setCategories(getTemplateCategories(templateId, entryType));
   }, [ready, templateId, entryType]);
 
   useEffect(() => {

@@ -19,6 +19,13 @@ In the Expo field app, creating a log only pre-populated the **Defects** tab; th
   - `artifacts/field-app/context/SyncContext.tsx` — pull logs and templates independently so a log-pull failure no longer blocks caching templates.
 - Each seeded entry's category remains editable via the existing dropdown. **Note:** seeding runs at log creation, so existing logs are not retroactively re-populated — sync once to cache the template, then create a new log to see the pre-filled Inventory tab.
 
+### Fixed — Inventory category showed a free-text box instead of a dropdown
+
+The Inventory entry's Category field fell back to a plain text box (no dropdown) whenever the deduped `template_categories` cache had no inventory rows — which happens when a device last synced before the contract's template gained inventory entries (e.g. SC's inventory was added server-side after an earlier sync that only had defects).
+
+- `artifacts/field-app/hooks/useCategories.ts` — `useTemplateCategories` now derives categories from the cached full `template_entries` table as a secondary source before falling back to the hardcoded list. Both tables are populated by the same template sync, so one **Sync** now reliably powers the dropdown for inventory and defects on existing and new logs.
+- The dropdown still requires the template to have been synced at least once; if the contract's template changed on the server (new inventory categories), tap **Sync** again to pull them.
+
 ### Fixed — Voice transcription & photo upload broke under expo-file-system SDK 54 (deprecated `readAsStringAsync`)
 
 On iOS, voice dictation failed with "Transcription failed — Method `readAsStringAsync` imported from 'expo-file-system' is deprecated."
