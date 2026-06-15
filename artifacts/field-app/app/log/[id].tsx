@@ -126,9 +126,9 @@ export default function LogDetailScreen() {
       return;
     }
 
-    // Check for required inventory entries without a photo
+    // Check for any inventory entry without a photo
     const missing = entries.filter(
-      (e) => e.entry_type === "inventory" && e.is_required && !e.photo_url && !e.local_photo
+      (e) => e.entry_type === "inventory" && !e.photo_url && !e.local_photo
     );
 
     const doComplete = () => { setLogComplete(id, true); refresh(); };
@@ -136,7 +136,7 @@ export default function LogDetailScreen() {
     if (missing.length === 0) {
       Alert.alert(
         "Mark Inspection Complete?",
-        "All required inventory photos are present. Mark this inspection as complete?",
+        "All inventory entries have photos. Mark this inspection as complete?",
         [
           { text: "Cancel", style: "cancel" },
           { text: "Mark Complete", onPress: doComplete },
@@ -154,8 +154,8 @@ export default function LogDetailScreen() {
       .join("\n");
 
     Alert.alert(
-      `${missing.length} Required Photo${missing.length === 1 ? "" : "s"} Missing`,
-      `The following inventory entries still need photos:\n\n${lines}\n\nYou can mark complete anyway or go back and add the photos.`,
+      `${missing.length} Inventor${missing.length === 1 ? "y Entry" : "y Entries"} Without a Photo`,
+      `The following inventory entries don't have a photo yet:\n\n${lines}\n\nYou can go back and add photos, or mark complete anyway.`,
       [
         { text: "Go Back", style: "cancel" },
         {
@@ -181,7 +181,7 @@ export default function LogDetailScreen() {
   const needsSync = !!log.dirty && !log.synced;
   const isComplete = !!log.field_complete;
   const missingCount = entries.filter(
-    (e) => e.entry_type === "inventory" && e.is_required && !e.photo_url && !e.local_photo
+    (e) => e.entry_type === "inventory" && !e.photo_url && !e.local_photo
   ).length;
 
   return (

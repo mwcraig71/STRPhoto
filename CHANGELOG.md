@@ -15,11 +15,17 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 - Tapping Delete shows a confirmation: "Are you sure you want to delete this [category]?" with Cancel and Delete options
 - Cancel snaps the row back closed; Delete removes the entry immediately with haptic feedback
 
+### Changed — Mark Complete checks all inventory entries for photos (not just required)
+- The missing-photo check when marking an inspection complete now covers every inventory entry, not only ones flagged `is_required`
+- Warning dialog title updated to "N Inventory Entries Without a Photo" with a bulleted list by category/description
+- Header amber badge count now reflects all inventory entries missing a photo
+- "All inventory entries have photos" confirmation shown when nothing is missing
+
 ### Added — Mark Inspection Complete (field app)
 - Checkmark button in the log detail header lets the inspector mark an inspection as field-complete
-- Before confirming, the app checks all inventory entries flagged as `is_required` that don't yet have a photo; if any are missing it lists them by category/description and gives the option to "Mark Complete Anyway" or go back and add the photos
+- Before confirming, the app checks all inventory entries that don't yet have a photo; if any are missing it lists them by category/description and gives the option to "Mark Complete Anyway" or go back and add the photos
 - A green "Complete" badge appears in the header when the log is marked complete; tapping the button again offers to reopen
-- An amber "N photos needed" badge shows when there are missing required photos but the log isn't complete yet
+- An amber "N photos needed" badge shows when there are inventory entries without photos but the log isn't complete yet
 - `field_complete` column added to local SQLite via migration (no app reinstall required)
 
 ### Added — Compass auto-fill on photo capture + persistent category selection (field app)
