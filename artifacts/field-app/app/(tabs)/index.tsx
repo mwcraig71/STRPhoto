@@ -25,7 +25,7 @@ export default function LogsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { ready } = useDb();
-  const { logs, addLog, refresh } = useLogs();
+  const { logs, addLog, refresh, removeLog } = useLogs();
   const { isSyncing } = useSyncContext();
   const [showNew, setShowNew] = useState(false);
 
@@ -60,6 +60,7 @@ export default function LogsScreen() {
           <LogCard
             log={item}
             onPress={() => router.push({ pathname: "/log/[id]", params: { id: item.id } })}
+            onDelete={() => removeLog(item.id)}
           />
         )}
         scrollEnabled={!!logs.length}

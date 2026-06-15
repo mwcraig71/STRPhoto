@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { getLogs, getLog, getEntries, createLog, updateLog, LocalLog, LocalEntry } from "@/lib/logsDb";
+import { getLogs, getLog, getEntries, createLog, updateLog, deleteLog, LocalLog, LocalEntry } from "@/lib/logsDb";
 import { useSyncContext } from "@/context/SyncContext";
 import { useDb } from "@/context/DbContext";
 
@@ -34,7 +34,15 @@ export function useLogs() {
     [refresh]
   );
 
-  return { logs, refresh, addLog, editLog };
+  const removeLog = useCallback(
+    (id: string) => {
+      deleteLog(id);
+      refresh();
+    },
+    [refresh]
+  );
+
+  return { logs, refresh, addLog, editLog, removeLog };
 }
 
 export function useLog(id: string) {

@@ -19,6 +19,15 @@ In the Expo field app, creating a log only pre-populated the **Defects** tab; th
   - `artifacts/field-app/context/SyncContext.tsx` — pull logs and templates independently so a log-pull failure no longer blocks caching templates.
 - Each seeded entry's category remains editable via the existing dropdown. **Note:** seeding runs at log creation, so existing logs are not retroactively re-populated — sync once to cache the template, then create a new log to see the pre-filled Inventory tab.
 
+### Added — Swipe left to delete a log from the phone
+
+On the Inspection Logs screen, swipe any row left to reveal a red **Delete** button. Tapping it shows a confirmation: *"Delete log from phone? This removes the log from your phone only. If it was already synced, it stays on the website."* Confirming deletes the log and all its entries from the local SQLite database — the server copy is untouched.
+
+- `artifacts/field-app/lib/logsDb.ts` — new `deleteLog(id)`: deletes `photo_entries` then `photo_logs` locally; intentionally does not enqueue a server-side delete.
+- `artifacts/field-app/hooks/useLogs.ts` — `removeLog(id)` wraps `deleteLog` and refreshes the list.
+- `artifacts/field-app/components/LogCard.tsx` — wrapped with `ReanimatedSwipeable`; right-swipe reveals a full-height red Delete button that fades in as you pull; tapping shows the Alert confirmation.
+- `artifacts/field-app/app/(tabs)/index.tsx` — passes `onDelete` to each `LogCard`.
+
 ### Added — Attach a photo while editing an entry (camera or photo library)
 
 The entry edit sheet (opened when you tap any inventory or defect entry) now has a **Photo** section below the "Required photo" toggle.

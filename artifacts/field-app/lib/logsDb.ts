@@ -351,6 +351,17 @@ export function updateEntry(
   }
 }
 
+/**
+ * Delete a log and all its entries from the local device only.
+ * Intentionally does NOT enqueue a server-side delete — the web copy is preserved.
+ */
+export function deleteLog(id: string): void {
+  if (Platform.OS === "web") return;
+  const db = getDb();
+  db.runSync(`DELETE FROM photo_entries WHERE log_id = ?`, [id]);
+  db.runSync(`DELETE FROM photo_logs WHERE id = ?`, [id]);
+}
+
 export function deleteEntry(entryId: string): void {
   if (Platform.OS === "web") return;
   const db = getDb();
