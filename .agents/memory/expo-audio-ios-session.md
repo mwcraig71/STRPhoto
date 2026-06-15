@@ -4,24 +4,27 @@ description: Required call order for expo-audio recording on iOS — setAudioMod
 ---
 
 ## Rule
-On iOS, always call `setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true })`
-**before** `prepareToRecordAsync()` when starting a recording session.
+Three calls are required in order before `prepareToRecordAsync()` can succeed on iOS:
 
-**Why:** iOS keeps the `AVAudioSession` in playback-only mode by default.
-`setAudioModeAsync` switches the category to `AVAudioSessionCategoryPlayAndRecord`.
-Without that switch, `prepareToRecordAsync` fails because the session category
-doesn't allow recording. The error propagates as a native CodedError and is caught
-by the JS try/catch, showing "Could not start recording."
-
-**How to apply:** Every time expo-audio recording is started:
-1. `requestRecordingPermissionsAsync()`
-2. `setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true })`
+1. `setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true })`
+   — switches AVAudioSession **category** to PlayAndRecord
+2. `setIsAudioActiveAsync(true)`
+   — calls `AVAudioSession.setActive(true)`, which the recorder REQUIRES
 3. `await recorder.prepareToRecordAsync()`
+   — creates & prepares the AVAudioRecorder against the now-active session
 4. `recorder.record()` — returns void, no await needed
 
-After stop/cancel/error, reset with:
-`setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {})`
-so normal playback is not blocked.
+**Why:** `setAudioModeAsync` only sets the category; it does NOT activate the session.
+`AVAudioRecorder.prepareToRecord()` requires the session to be both in the correct
+category AND active. Without `setIsAudioActiveAsync(true)` the native call returns
+`false` and expo-audio throws "Audio recording error: Failed to prepare recorder."
+
+**How to tear down:** after stop/cancel/error:
+```ts
+setIsAudioActiveAsync(false).catch(() => {});
+setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
+```
+This lets system sounds and music resume normally.
 
 ## Gotcha
 `record()` returns `void` in expo-audio v1 — do NOT `await` it.

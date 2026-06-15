@@ -4,6 +4,7 @@ import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
+  setIsAudioActiveAsync,
 } from "expo-audio";
 import * as FileSystem from "expo-file-system";
 
@@ -15,13 +16,12 @@ const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
  * Hook that records audio via the device microphone and transcribes it using
  * the server's Whisper endpoint. Appends the transcript to the target field.
  *
- * Uses expo-audio (replaces the deprecated expo-av).
- *
- * iOS session flow:
- *   1. requestRecordingPermissionsAsync — shows OS permission dialog on first call
+ * iOS session flow (order matters):
+ *   1. requestRecordingPermissionsAsync — shows OS dialog on first call
  *   2. setAudioModeAsync({ allowsRecording: true }) — sets AVAudioSessionCategoryPlayAndRecord
- *   3. prepareToRecordAsync — sets up AVAudioRecorder against the now-correct session
- *   4. record() — starts capture (returns void, not a Promise)
+ *   3. setIsAudioActiveAsync(true) — calls AVAudioSession.setActive(true)
+ *   4. prepareToRecordAsync — creates & prepares AVAudioRecorder (needs active session)
+ *   5. record() — starts capture (returns void, NOT a Promise)
  */
 export function useVoiceTranscribe(onTranscript: (text: string) => void) {
   const [state, setState] = useState<VoiceState>("idle");
@@ -40,17 +40,18 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
         return;
       }
 
-      // Must set allowsRecording BEFORE prepareToRecordAsync so iOS switches
-      // the AVAudioSession category to PlayAndRecord. Without this the session
-      // stays in playback-only mode and prepareToRecordAsync fails.
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true,
-      });
+      // Step 1: switch session category to PlayAndRecord (allows mic input)
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
 
+      // Step 2: activate the session — AVAudioRecorder.prepareToRecord() needs
+      // the session to be *active*, not just configured. Missing this causes
+      // "Audio recording error: Failed to prepare recorder".
+      await setIsAudioActiveAsync(true);
+
+      // Step 3: create & prepare the AVAudioRecorder against the active session
       await recorder.prepareToRecordAsync();
 
-      // record() is synchronous on the JS side (returns void); no await needed.
+      // Step 4: start capture — record() is synchronous (returns void)
       recorder.record();
       setState("recording");
     } catch (err) {
@@ -58,7 +59,7 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
       console.error("[useVoiceTranscribe] start failed:", detail);
       setErrorMsg(`Could not start recording. (${detail})`);
       setState("error");
-      // Best-effort: reset audio mode so other audio (playback) still works.
+      setIsAudioActiveAsync(false).catch(() => {});
       setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
     }
   }, [recorder]);
@@ -69,7 +70,8 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
     try {
       await recorder.stop();
 
-      // Restore normal playback session after recording ends.
+      // Deactivate session so other audio (system sounds, music) can resume.
+      await setIsAudioActiveAsync(false).catch(() => {});
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
 
       const uri = recorder.uri;
@@ -104,6 +106,7 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
     try {
       await recorder.stop();
     } catch {}
+    setIsAudioActiveAsync(false).catch(() => {});
     setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
     setState("idle");
     setErrorMsg(null);
