@@ -54,6 +54,8 @@ export interface PhotoLog {
   photoPrefix?: string | null;
   /** @nullable */
   photoPad?: number | null;
+  /** @nullable */
+  stationsAhead?: string | null;
   createdAt: string;
   updatedAt: string;
 }

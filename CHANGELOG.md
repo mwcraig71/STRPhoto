@@ -6,6 +6,23 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Added — Stations Ahead direction field on new inspection logs
+
+A "Stations Ahead" picker (North / East / South / West) is now shown in the new-log creation dialog on both the web and field app. The selected direction:
+
+- Is stored on the `photo_logs` record (`stations_ahead` column, Postgres and SQLite).
+- Is carried through offline log creation (both the field app queue and the web's optimistic cache include it).
+- Automatically pre-fills the **Looking** field on any manually added entry for that log (e.g. "Looking North"). Template-seeded entries keep their own baked-in looking directions.
+
+Changes:
+- `lib/db/src/schema/photoLogs.ts` — new `stationsAhead: text("stations_ahead")` column; Drizzle push applied.
+- `lib/api-spec/openapi.yaml` — `stationsAhead` added to `PhotoLog`, `PhotoLogInput`, `PhotoLogUpdate`, `PhotoLogWithEntries`; codegen re-run.
+- `artifacts/field-app/lib/db.ts` — `ALTER TABLE photo_logs ADD COLUMN stations_ahead TEXT` migration (no-op if column exists).
+- `artifacts/field-app/lib/logsDb.ts` — `LocalLog.stations_ahead`; `createLog` and `upsertLogFromServer` updated.
+- `artifacts/field-app/components/NewLogSheet.tsx` — direction chip row (N/E/S/W) below the template chips.
+- `artifacts/field-app/app/log/[id].tsx` — `handleAdd` pre-fills `looking` from `log.stations_ahead`.
+- `artifacts/photo-log/src/pages/dashboard.tsx` — "Stations Ahead" Select added to the create dialog; included in `logData` and offline `fakeLog`.
+
 ### Fixed — Templates auto-refresh on startup with change detection
 
 Templates were only refreshed during a manual sync. Now the field app silently pulls templates from the server the first time it comes online after launch (without showing the sync spinner). A fingerprint of each template's entry count and latest `updatedAt` timestamp is stored in a new `meta` SQLite table; if the fingerprint matches the stored value the DB is not rewritten, so there's no unnecessary churn on every app open.

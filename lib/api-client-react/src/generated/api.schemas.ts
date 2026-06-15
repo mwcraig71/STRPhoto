@@ -57,6 +57,8 @@ export interface PhotoLog {
   photoPrefix?: string | null;
   /** @nullable */
   photoPad?: number | null;
+  /** @nullable */
+  stationsAhead?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -85,6 +87,7 @@ export interface PhotoLogInput {
   sheetOf?: number;
   photoPrefix?: string;
   photoPad?: number;
+  stationsAhead?: string;
 }
 
 export interface PhotoLogUpdate {
@@ -111,6 +114,7 @@ export interface PhotoLogUpdate {
   sheetOf?: number;
   photoPrefix?: string;
   photoPad?: number;
+  stationsAhead?: string;
 }
 
 export type PhotoEntryEntryType =
@@ -200,6 +204,8 @@ export interface PhotoLogWithEntries {
   photoPrefix?: string | null;
   /** @nullable */
   photoPad?: number | null;
+  /** @nullable */
+  stationsAhead?: string | null;
   createdAt: string;
   updatedAt: string;
   entries: PhotoEntry[];

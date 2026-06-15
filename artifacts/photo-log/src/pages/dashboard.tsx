@@ -40,6 +40,7 @@ export default function Dashboard() {
   const [structureId, setStructureId] = useState("");
   const [team, setTeam] = useState("");
   const [state, setState] = useState("");
+  const [stationsAhead, setStationsAhead] = useState("");
   const [templateId, setTemplateId] = useState("__none__");
   const [isCreating, setIsCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; title: string } | null>(null);
@@ -68,6 +69,7 @@ export default function Dashboard() {
     setStructureId("");
     setTeam("");
     setState("");
+    setStationsAhead("");
     setTemplateId("__none__");
     setOpen(true);
   };
@@ -118,6 +120,7 @@ export default function Dashboard() {
       structureId: structureId || undefined,
       team: team || undefined,
       date: new Date().toISOString().split("T")[0],
+      stationsAhead: stationsAhead || undefined,
     };
 
     // Resolve template entries: prefer server data snapshot (most current),
@@ -153,6 +156,7 @@ export default function Dashboard() {
         structureId: structureId || null,
         team: team || null,
         date: logData.date,
+        stationsAhead: stationsAhead || null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -347,6 +351,20 @@ export default function Dashboard() {
                 onChange={(e) => setState(e.target.value.toUpperCase())}
                 data-testid="input-state"
               />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="stationsAhead">Stations Ahead</Label>
+              <Select value={stationsAhead} onValueChange={setStationsAhead}>
+                <SelectTrigger id="stationsAhead">
+                  <SelectValue placeholder="Select direction" />
+                </SelectTrigger>
+                <SelectContent>
+                  {["North", "East", "South", "West"].map((d) => (
+                    <SelectItem key={d} value={d}>{d}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="flex flex-col gap-1.5">

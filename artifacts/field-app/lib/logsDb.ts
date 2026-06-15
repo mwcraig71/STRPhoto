@@ -13,6 +13,7 @@ export interface LocalLog {
   structure_id: string | null;
   team: string | null;
   date: string | null;
+  stations_ahead: string | null;
   synced: number;
   dirty: number;
   created_at: string;
@@ -118,15 +119,16 @@ export function createLog(data: {
   structure_id?: string;
   team?: string;
   date?: string;
+  stations_ahead?: string;
 }): LocalLog | null {
   if (Platform.OS === "web") return null;
   const db = getDb();
   const id = localId();
   const ts = now();
   db.runSync(
-    `INSERT INTO photo_logs (id, server_id, title, state, structure_id, team, date, synced, dirty, created_at, updated_at)
-     VALUES (?, NULL, ?, ?, ?, ?, ?, 0, 1, ?, ?)`,
-    [id, data.title ?? null, data.state ?? null, data.structure_id ?? null, data.team ?? null, data.date ?? null, ts, ts]
+    `INSERT INTO photo_logs (id, server_id, title, state, structure_id, team, date, stations_ahead, synced, dirty, created_at, updated_at)
+     VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)`,
+    [id, data.title ?? null, data.state ?? null, data.structure_id ?? null, data.team ?? null, data.date ?? null, data.stations_ahead ?? null, ts, ts]
   );
   enqueue("create_log", { localId: id, ...data });
   if (data.state) seedEntriesFromTemplate(id, data.state);
@@ -219,10 +221,11 @@ export function upsertLogFromServer(log: {
   structureId?: string | null;
   team?: string | null;
   date?: string | null;
+  stationsAhead?: string | null;
   createdAt: string;
   updatedAt: string;
 }): LocalLog {
-  if (Platform.OS === "web") return { id: "", server_id: log.id, title: log.title ?? null, state: log.state ?? null, structure_id: log.structureId ?? null, team: log.team ?? null, date: log.date ?? null, synced: 1, dirty: 0, created_at: log.createdAt, updated_at: log.updatedAt };
+  if (Platform.OS === "web") return { id: "", server_id: log.id, title: log.title ?? null, state: log.state ?? null, structure_id: log.structureId ?? null, team: log.team ?? null, date: log.date ?? null, stations_ahead: log.stationsAhead ?? null, synced: 1, dirty: 0, created_at: log.createdAt, updated_at: log.updatedAt };
   const db = getDb();
   const ts = now();
   const existing = db.getFirstSync<LocalLog>(
@@ -232,17 +235,17 @@ export function upsertLogFromServer(log: {
   if (existing) {
     if (!existing.dirty) {
       db.runSync(
-        `UPDATE photo_logs SET title=?,state=?,structure_id=?,team=?,date=?,synced=1,dirty=0,updated_at=? WHERE server_id=?`,
-        [log.title ?? null, log.state ?? null, log.structureId ?? null, log.team ?? null, log.date ?? null, log.updatedAt, log.id]
+        `UPDATE photo_logs SET title=?,state=?,structure_id=?,team=?,date=?,stations_ahead=?,synced=1,dirty=0,updated_at=? WHERE server_id=?`,
+        [log.title ?? null, log.state ?? null, log.structureId ?? null, log.team ?? null, log.date ?? null, log.stationsAhead ?? null, log.updatedAt, log.id]
       );
     }
     return getLog(existing.id)!;
   } else {
     const localLogId = localId();
     db.runSync(
-      `INSERT INTO photo_logs (id,server_id,title,state,structure_id,team,date,synced,dirty,created_at,updated_at)
-       VALUES (?,?,?,?,?,?,?,1,0,?,?)`,
-      [localLogId, log.id, log.title ?? null, log.state ?? null, log.structureId ?? null, log.team ?? null, log.date ?? null, log.createdAt ?? ts, log.updatedAt ?? ts]
+      `INSERT INTO photo_logs (id,server_id,title,state,structure_id,team,date,stations_ahead,synced,dirty,created_at,updated_at)
+       VALUES (?,?,?,?,?,?,?,?,1,0,?,?)`,
+      [localLogId, log.id, log.title ?? null, log.state ?? null, log.structureId ?? null, log.team ?? null, log.date ?? null, log.stationsAhead ?? null, log.createdAt ?? ts, log.updatedAt ?? ts]
     );
     return getLog(localLogId)!;
   }

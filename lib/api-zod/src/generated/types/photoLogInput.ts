@@ -30,4 +30,5 @@ export interface PhotoLogInput {
   sheetOf?: number;
   photoPrefix?: string;
   photoPad?: number;
+  stationsAhead?: string;
 }

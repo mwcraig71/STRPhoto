@@ -468,6 +468,8 @@ components:
           type: ["string", "null"]
         photoPad:
           type: ["integer", "null"]
+        stationsAhead:
+          type: ["string", "null"]
         createdAt:
           type: string
         updatedAt:
@@ -522,6 +524,8 @@ components:
           type: string
         photoPad:
           type: integer
+        stationsAhead:
+          type: string
 
     PhotoLogUpdate:
       type: object
@@ -572,6 +576,8 @@ components:
           type: string
         photoPad:
           type: integer
+        stationsAhead:
+          type: string
 
     PhotoLogWithEntries:
       type: object
@@ -625,6 +631,8 @@ components:
           type: ["string", "null"]
         photoPad:
           type: ["integer", "null"]
+        stationsAhead:
+          type: ["string", "null"]
         createdAt:
           type: string
         updatedAt:

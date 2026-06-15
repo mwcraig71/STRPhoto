@@ -16,6 +16,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { TEMPLATE_OPTIONS } from "@/lib/templateData";
 
+const DIRECTIONS = ["North", "East", "South", "West"] as const;
+type Direction = typeof DIRECTIONS[number];
+
 interface Props {
   visible: boolean;
   onClose: () => void;
@@ -25,6 +28,7 @@ interface Props {
     structure_id?: string;
     team?: string;
     date?: string;
+    stations_ahead?: string;
   }) => void;
 }
 
@@ -33,12 +37,14 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
   const insets = useSafeAreaInsets();
   const [title, setTitle] = useState("");
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
+  const [selectedDirection, setSelectedDirection] = useState<Direction | null>(null);
   const [structureId, setStructureId] = useState("");
   const [team, setTeam] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
 
   const reset = () => {
-    setTitle(""); setSelectedTemplate(null); setStructureId(""); setTeam("");
+    setTitle(""); setSelectedTemplate(null); setSelectedDirection(null);
+    setStructureId(""); setTeam("");
     setDate(new Date().toISOString().slice(0, 10));
   };
 
@@ -51,6 +57,7 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
       structure_id: structureId.trim() || undefined,
       team: team.trim() || undefined,
       date: date.trim() || undefined,
+      stations_ahead: selectedDirection ?? undefined,
     });
     reset();
     onClose();
@@ -97,6 +104,31 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
                 >
                   <Text style={[styles.templateChipText, { color: active ? colors.primaryForeground : colors.foreground }]}>
                     {tpl.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* Stations Ahead selector */}
+          <Text style={labelStyle}>Stations Ahead</Text>
+          <View style={styles.templateRow}>
+            {DIRECTIONS.map((dir) => {
+              const active = selectedDirection === dir;
+              return (
+                <TouchableOpacity
+                  key={dir}
+                  onPress={() => { Haptics.selectionAsync(); setSelectedDirection(active ? null : dir); }}
+                  style={[
+                    styles.templateChip,
+                    {
+                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? colors.primary : colors.card,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.templateChipText, { color: active ? colors.primaryForeground : colors.foreground }]}>
+                    {dir}
                   </Text>
                 </TouchableOpacity>
               );

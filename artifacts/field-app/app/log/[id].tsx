@@ -65,7 +65,8 @@ export default function LogDetailScreen() {
 
   const handleAdd = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const created = createEntry(id, tab);
+    const lookingDir = log?.stations_ahead ? `Looking ${log.stations_ahead}` : undefined;
+    const created = createEntry(id, tab, lookingDir ? { looking: lookingDir } : undefined);
     refresh();
     if (created) {
       setEditing(created);

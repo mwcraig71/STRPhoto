@@ -55,6 +55,8 @@ export interface PhotoLogWithEntries {
   photoPrefix?: string | null;
   /** @nullable */
   photoPad?: number | null;
+  /** @nullable */
+  stationsAhead?: string | null;
   createdAt: string;
   updatedAt: string;
   entries: PhotoEntry[];

@@ -30,4 +30,5 @@ export interface PhotoLogUpdate {
   sheetOf?: number;
   photoPrefix?: string;
   photoPad?: number;
+  stationsAhead?: string;
 }
