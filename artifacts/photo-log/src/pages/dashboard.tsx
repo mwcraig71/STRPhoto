@@ -15,6 +15,7 @@ import { format } from "date-fns";
 import { useTemplates } from "@/lib/use-templates";
 import { getTemplateEntries } from "@/lib/template-store";
 import type { NcTemplateEntry } from "@/lib/template-store";
+import { applyStationsAhead } from "@/lib/nc-template";
 import { Trash2, Plus, WifiOff } from "lucide-react";
 import AppNav from "@/components/app-nav";
 
@@ -147,7 +148,7 @@ export default function Dashboard() {
 
     if (!navigator.onLine) {
       const tempId = makeTempId();
-      const templateEntries = resolveEntries();
+      const templateEntries = applyStationsAhead(resolveEntries(), stationsAhead);
 
       const fakeLog = {
         id: tempId,
@@ -205,7 +206,7 @@ export default function Dashboard() {
       { data: logData },
       {
         onSuccess: async (log) => {
-          const entries = resolveEntries();
+          const entries = applyStationsAhead(resolveEntries(), stationsAhead);
           if (entries.length > 0) await seedEntries(log.id, entries);
           queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
           setOpen(false);

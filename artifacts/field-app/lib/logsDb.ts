@@ -2,7 +2,7 @@ import { Platform } from "react-native";
 import { getDb } from "./db";
 import { localId, now } from "./localId";
 import { enqueue } from "./syncQueue";
-import { TEMPLATE_ENTRIES } from "./templateData";
+import { TEMPLATE_ENTRIES, applyStationsAhead } from "./templateData";
 import { getTemplateEntriesFromDb } from "./categoriesDb";
 
 export interface LocalLog {
@@ -75,12 +75,24 @@ export function getEntry(id: string): LocalEntry | null {
  * exactly like the web), and falls back to the hardcoded defaults only when the
  * template hasn't been synced to this device yet.
  */
-export function seedEntriesFromTemplate(logLocalId: string, templateId: string): void {
+export function seedEntriesFromTemplate(logLocalId: string, templateId: string, stationsAhead?: string | null): void {
   if (Platform.OS === "web") return;
   const db = getDb();
   const ts = now();
 
-  const synced = getTemplateEntriesFromDb(templateId);
+  const rawSynced = getTemplateEntriesFromDb(templateId);
+  const synced = rawSynced.length > 0 ? applyStationsAhead(
+    rawSynced.map(e => ({
+      category: e.category ?? "",
+      description: e.description ?? "",
+      looking: e.looking ?? undefined,
+      location: e.location ?? undefined,
+      sortOrder: e.sort_order,
+      entryType: e.entry_type as "inventory" | "defect",
+    })),
+    stationsAhead,
+  ).map((e, i) => ({ ...rawSynced[i], description: e.description, looking: e.looking ?? null })) : [];
+
   if (synced.length > 0) {
     for (const e of synced) {
       const entryId = localId();
@@ -99,8 +111,9 @@ export function seedEntriesFromTemplate(logLocalId: string, templateId: string):
     return;
   }
 
-  const entries = TEMPLATE_ENTRIES[templateId];
-  if (!entries || entries.length === 0) return;
+  const rawEntries = TEMPLATE_ENTRIES[templateId];
+  if (!rawEntries || rawEntries.length === 0) return;
+  const entries = applyStationsAhead(rawEntries, stationsAhead);
   for (const e of entries) {
     const entryId = localId();
     db.runSync(
@@ -131,7 +144,7 @@ export function createLog(data: {
     [id, data.title ?? null, data.state ?? null, data.structure_id ?? null, data.team ?? null, data.date ?? null, data.stations_ahead ?? null, ts, ts]
   );
   enqueue("create_log", { localId: id, ...data });
-  if (data.state) seedEntriesFromTemplate(id, data.state);
+  if (data.state) seedEntriesFromTemplate(id, data.state, data.stations_ahead);
   return getLog(id);
 }
 

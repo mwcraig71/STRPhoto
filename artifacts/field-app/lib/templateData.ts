@@ -151,6 +151,57 @@ export const TEMPLATE_OPTIONS = [
   { id: "SC",      label: "SCDOT" },
 ] as const;
 
+// ── Stations-ahead direction substitution ─────────────────────────────────────
+type CardinalDir = "North" | "East" | "South" | "West";
+const VALID_DIRS = new Set<string>(["North", "East", "South", "West"]);
+const OPPOSITE: Record<CardinalDir, CardinalDir> = { North:"South", South:"North", East:"West", West:"East" };
+const CW90: Record<CardinalDir, CardinalDir>     = { North:"East",  East:"South",  South:"West",  West:"North" };
+const CCW90: Record<CardinalDir, CardinalDir>    = { North:"West",  West:"South",  South:"East",  East:"North" };
+
+/**
+ * Resolve XXXXX / XXXX placeholders in template entry descriptions and looking
+ * fields based on the chosen stations-ahead direction.
+ *
+ * Rules (any template with these placeholder patterns):
+ *   1st "XXXXX Approach"                     → same as SA
+ *   2nd "XXXXX Approach"                     → opposite of SA
+ *   "Upstation (XXXXX Approach Looking)"      → same as SA
+ *   1st "Feature Intersected (Looking XXXX)" → 90° CW from SA
+ *   2nd "Feature Intersected (Looking XXXX)" → 270° CW from SA
+ */
+export function applyStationsAhead(
+  entries: TemplateEntryDef[],
+  stationsAhead: string | null | undefined,
+): TemplateEntryDef[] {
+  if (!stationsAhead || !VALID_DIRS.has(stationsAhead)) return entries;
+  const sa = stationsAhead as CardinalDir;
+
+  let approachCount = 0;
+  let featureCount  = 0;
+
+  return entries.map((e) => {
+    const desc = e.description ?? "";
+
+    if (desc === "XXXXX Approach") {
+      approachCount++;
+      const dir = approachCount === 1 ? sa : OPPOSITE[sa];
+      return { ...e, description: `${dir} Approach`, looking: `Looking ${dir}` };
+    }
+
+    if (/Upstation.*XXXXX/i.test(desc)) {
+      return { ...e, description: desc.replace(/XXXXX/g, sa), looking: `Looking ${sa}` };
+    }
+
+    if (/Feature Intersected.*XXXX/i.test(desc)) {
+      featureCount++;
+      const dir = featureCount === 1 ? CW90[sa] : CCW90[sa];
+      return { ...e, description: desc.replace(/XXXX/g, dir), looking: `Looking ${dir}` };
+    }
+
+    return e;
+  });
+}
+
 /**
  * Return the unique, ordered category names for a given template + entry type.
  * Empty-string categories are excluded. Returns [] when the template is unknown.

@@ -6,6 +6,12 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Added — SCDOT/NCDOT direction auto-fill from Stations Ahead
+- `applyStationsAhead()` resolves `XXXXX`/`XXXX` placeholders in template entry descriptions and `looking` fields at log-creation time, for any template that uses these patterns (currently SCDOT)
+- Rules: 1st "XXXXX Approach" → same as SA; 2nd → opposite (N↔S, E↔W); "Upstation (XXXXX…)" → same as SA; 1st "Feature Intersected (Looking XXXX)" → 90° CW; 2nd → 270° CW
+- Applied in web (`dashboard.tsx`) for both online and offline paths; in field app (`logsDb.ts`) for both synced-from-server and hardcoded-fallback paths
+- Pattern-based (not sortOrder-based) so it is robust across both web and field-app fallback data that use different sort order numbering
+
 ### Added — Stations Ahead direction field on new inspection logs
 
 A "Stations Ahead" picker (North / East / South / West) is now shown in the new-log creation dialog on both the web and field app. The selected direction:
