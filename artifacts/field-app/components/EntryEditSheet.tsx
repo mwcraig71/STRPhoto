@@ -10,17 +10,9 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-  runOnJS,
-  Easing,
-} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortcuts";
@@ -68,26 +60,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   });
 
   const rewriter = useRewriteDescription((text) => setDescription(text));
-  const hasPending = rewriter.pendingText !== null;
-  const isBlocked = rewriter.isLoading || rewriter.isQueued || voice.isRecording || hasPending;
-
-  const [isEditingRewrite, setIsEditingRewrite] = useState(false);
-  const [editRewriteText, setEditRewriteText] = useState("");
-
-  const cardOpacity = useSharedValue(0);
-  const cardTranslateY = useSharedValue(10);
-
-  const animatedCardStyle = useAnimatedStyle(() => ({
-    opacity: cardOpacity.value,
-    transform: [{ translateY: cardTranslateY.value }],
-  }));
-
-  const dismissCard = (onDone: () => void) => {
-    cardOpacity.value = withTiming(0, { duration: 160, easing: Easing.out(Easing.ease) }, (finished) => {
-      if (finished) runOnJS(onDone)();
-    });
-    cardTranslateY.value = withTiming(6, { duration: 160, easing: Easing.out(Easing.ease) });
-  };
+  const isBlocked = rewriter.isLoading || rewriter.isQueued || voice.isRecording;
 
   const entryType = entry?.entry_type ?? "inventory";
   const templateCategories = useTemplateCategories(templateId, entryType);
@@ -108,21 +81,9 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
     if (visible) {
       refreshRecents();
     } else {
-      rewriter.discard();
+      rewriter.reset();
     }
   }, [visible]);
-
-  useEffect(() => {
-    if (hasPending) {
-      cardOpacity.value = 0;
-      cardTranslateY.value = 10;
-      cardOpacity.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.ease) });
-      cardTranslateY.value = withTiming(0, { duration: 240, easing: Easing.out(Easing.ease) });
-    } else {
-      setIsEditingRewrite(false);
-      setEditRewriteText("");
-    }
-  }, [hasPending]);
 
   const handleSave = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -297,71 +258,6 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             <Text style={[styles.voiceError, { color: colors.primary }]}>
               ✦ Rewrite queued — will apply when you sync
             </Text>
-          )}
-          {hasPending && (
-            <Animated.View style={[styles.previewCard, { backgroundColor: colors.card, borderColor: colors.primary }, animatedCardStyle]}>
-              <View style={styles.previewHeader}>
-                <Text style={[styles.previewLabel, { color: colors.primary }]}>✦ Suggested rewrite</Text>
-                {!isEditingRewrite && (
-                  <TouchableOpacity
-                    onPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      setEditRewriteText(rewriter.pendingText ?? "");
-                      setIsEditingRewrite(true);
-                    }}
-                    hitSlop={8}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.previewEditBtn, { color: colors.primary }]}>Edit</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-              {isEditingRewrite ? (
-                <TextInput
-                  value={editRewriteText}
-                  onChangeText={setEditRewriteText}
-                  style={[
-                    styles.previewEditInput,
-                    { borderColor: colors.primary, backgroundColor: colors.background, color: colors.foreground },
-                  ]}
-                  multiline
-                  autoFocus
-                  placeholderTextColor={colors.mutedForeground}
-                />
-              ) : (
-                <Text style={[styles.previewText, { color: colors.foreground }]}>{rewriter.pendingText}</Text>
-              )}
-              <View style={styles.previewActions}>
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    const text = isEditingRewrite ? editRewriteText.trim() : undefined;
-                    dismissCard(() => rewriter.accept(text));
-                  }}
-                  style={[styles.previewBtn, styles.previewBtnAccept, { backgroundColor: colors.primary }]}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[styles.previewBtnText, { color: colors.primaryForeground }]}>Use this</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    if (isEditingRewrite) {
-                      setIsEditingRewrite(false);
-                      setEditRewriteText("");
-                    } else {
-                      dismissCard(() => rewriter.discard());
-                    }
-                  }}
-                  style={[styles.previewBtn, styles.previewBtnDiscard, { borderColor: colors.border }]}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[styles.previewBtnText, { color: colors.mutedForeground }]}>
-                    {isEditingRewrite ? "Cancel" : "Discard"}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </Animated.View>
           )}
           <ShortcutInput
             value={description}
@@ -548,52 +444,4 @@ const styles = StyleSheet.create({
   },
   saveBtn: { borderRadius: 10, paddingVertical: 15, alignItems: "center" },
   saveBtnText: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  previewCard: {
-    borderWidth: 1.5,
-    borderRadius: 10,
-    padding: 14,
-    gap: 10,
-  },
-  previewHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  previewLabel: {
-    fontSize: 11,
-    fontFamily: "Inter_600SemiBold",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  previewEditBtn: {
-    fontSize: 13,
-    fontFamily: "Inter_600SemiBold",
-  },
-  previewText: {
-    fontSize: 15,
-    fontFamily: "Inter_400Regular",
-    lineHeight: 22,
-  },
-  previewEditInput: {
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    fontFamily: "Inter_400Regular",
-    lineHeight: 22,
-    minHeight: 72,
-    textAlignVertical: "top",
-  },
-  previewActions: { flexDirection: "row", gap: 8 },
-  previewBtn: {
-    flex: 1,
-    borderRadius: 8,
-    paddingVertical: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  previewBtnAccept: {},
-  previewBtnDiscard: { borderWidth: 1 },
-  previewBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
 });

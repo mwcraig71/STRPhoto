@@ -8,8 +8,9 @@ const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
 
 /**
  * Hook that sends the current description (+ optional location/direction) to the
- * server's /api/rewrite-description endpoint and surfaces the result as
- * `pendingText` for the caller to preview before committing.
+ * server's /api/rewrite-description endpoint. On success it replaces the
+ * description text immediately via `onResult` (one-tap behavior) — no preview or
+ * confirmation step.
  *
  * When offline, the rewrite request is queued in the sync queue so it is
  * processed the next time the inspector taps Sync. The entry row shows a
@@ -18,17 +19,15 @@ const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
  * Usage:
  *   const rewriter = useRewriteDescription((text) => setDescription(text));
  *   rewriter.rewrite(description, location, looking, entryLocalId)
- *   rewriter.pendingText    — non-null when a preview is ready (online path)
+ *   rewriter.isLoading      — true while waiting for the online rewrite
  *   rewriter.isQueued       — true when the rewrite was queued for offline sync
- *   rewriter.accept()       — replaces description with preview
- *   rewriter.discard()      — throws away the preview
+ *   rewriter.reset()        — clears queued/error state (e.g. on sheet close)
  */
 export function useRewriteDescription(onResult: (text: string) => void) {
   const { isOnline } = useSyncContext();
   const [isLoading, setIsLoading] = useState(false);
   const [isQueued, setIsQueued] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [pendingText, setPendingText] = useState<string | null>(null);
 
   const rewrite = useCallback(
     async (
@@ -39,7 +38,6 @@ export function useRewriteDescription(onResult: (text: string) => void) {
     ) => {
       if (!description.trim()) return;
       setErrorMsg(null);
-      setPendingText(null);
       setIsQueued(false);
 
       // ── Offline path ──────────────────────────────────────────────────────
@@ -84,28 +82,20 @@ export function useRewriteDescription(onResult: (text: string) => void) {
 
         const data = (await res.json()) as { rewritten?: string };
         const text = data.rewritten?.trim() ?? "";
-        if (text) setPendingText(text);
+        if (text) onResult(text);
       } catch {
         setErrorMsg("Rewrite failed — please try again.");
       } finally {
         setIsLoading(false);
       }
     },
-    [isOnline]
+    [isOnline, onResult]
   );
 
-  const accept = useCallback((overrideText?: string) => {
-    const text = overrideText ?? pendingText;
-    if (text) {
-      onResult(text);
-      setPendingText(null);
-    }
-  }, [pendingText, onResult]);
-
-  const discard = useCallback(() => {
-    setPendingText(null);
+  const reset = useCallback(() => {
     setIsQueued(false);
+    setErrorMsg(null);
   }, []);
 
-  return { isLoading, isQueued, errorMsg, pendingText, rewrite, accept, discard };
+  return { isLoading, isQueued, errorMsg, rewrite, reset };
 }

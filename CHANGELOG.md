@@ -30,7 +30,7 @@ Voice-to-text in the field app failed with *"Could not start recording … Audio
 
 Defect entries in EntryEditSheet now show a **✦ sparkle button** next to the mic button in the Description label row.
 
-- Tapping ✦ sends the current description (plus location and looking direction as context) to a new `POST /api/rewrite-description` server endpoint, which calls OpenAI `gpt-5-mini` and returns a technically precise rewrite.
+- Tapping ✦ sends the current description (plus location and looking direction as context) to a new `POST /api/rewrite-description` server endpoint, which calls OpenAI `gpt-5-mini` and returns a technically precise rewrite. The returned text **replaces the description field immediately** (one tap — no preview or confirmation step). Offline, the rewrite is queued and applied on the next sync.
 - The button is disabled while the description is empty, while a rewrite is in progress, or while voice recording is active. A spinner replaces the ✦ icon during the request.
 - Errors surface inline below the description field (same pattern as voice transcription errors).
 - The **AI Rewrite Prompt** section in Settings (above Custom Categories) lets inspectors customize the system prompt. The default instructs the model to produce concise, technically accurate bridge inspection notes using standard terminology. Changes are persisted in AsyncStorage and a green "Saved ✓" badge confirms the save.
