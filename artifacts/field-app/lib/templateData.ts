@@ -110,13 +110,31 @@ const TX_NSTM: TemplateEntryDef[] = [
 ];
 
 const SC: TemplateEntryDef[] = [
-  { category: "Deck",          description: "", sortOrder: 10, entryType: "defect" },
-  { category: "Beams",         description: "", sortOrder: 15, entryType: "defect" },
-  { category: "Piles/Columns", description: "", sortOrder: 20, entryType: "defect" },
-  { category: "Pier Caps",     description: "", sortOrder: 23, entryType: "defect" },
-  { category: "Bearings",      description: "", sortOrder: 30, entryType: "defect" },
-  { category: "Joints",        description: "", sortOrder: 31, entryType: "defect" },
-  { category: "Railings",      description: "", sortOrder: 33, entryType: "defect" },
+  { category: "Posting Signs",       description: "",                                      sortOrder: 1,  entryType: "inventory" },
+  { category: "Approaches",          description: "XXXXX Approach",                        sortOrder: 2,  entryType: "inventory" },
+  { category: "Approaches",          description: "XXXXX Approach",                        sortOrder: 3,  entryType: "inventory" },
+  { category: "Approaches",          description: "Backstation (XXXXX Approach Looking)",  sortOrder: 4,  entryType: "inventory" },
+  { category: "Approaches",          description: "Upstation (XXXXX Approach Looking)",    sortOrder: 5,  entryType: "inventory" },
+  { category: "Profiles",            description: "West Profile Looking East",             sortOrder: 6,  entryType: "inventory" },
+  { category: "Profiles",            description: "East Profile Looking West",             sortOrder: 7,  entryType: "inventory" },
+  { category: "Feature Intersected", description: "Feature Intersected (Looking XXXX)",   sortOrder: 8,  entryType: "inventory" },
+  { category: "Feature Intersected", description: "Feature Intersected (Looking XXXX)",   sortOrder: 9,  entryType: "inventory" },
+  { category: "Asset ID Plaque",     description: "Asset ID Plaque at Bent 1 (XX Corner)",sortOrder: 10, entryType: "inventory" },
+  { category: "Roadside Hardware",   description: "Typical Bridge Railing",               sortOrder: 11, entryType: "inventory" },
+  { category: "Roadside Hardware",   description: "Typical Railing Transition",           sortOrder: 12, entryType: "inventory" },
+  { category: "Top of Deck",         description: "Concrete Bridge Deck",                 sortOrder: 13, entryType: "inventory" },
+  { category: "Joints",              description: "Typical",                              sortOrder: 14, entryType: "inventory" },
+  { category: "Superstructure",      description: "Typical Superstructure (Span 1 Shown)",sortOrder: 15, entryType: "inventory" },
+  { category: "Bearings",            description: "",                                     sortOrder: 16, entryType: "inventory" },
+  { category: "Substructure",        description: "Typical End Bent",                     sortOrder: 17, entryType: "inventory" },
+  { category: "Substructure",        description: "Typical Interior Bent",                sortOrder: 18, entryType: "inventory" },
+  { category: "Deck",                description: "",                                     sortOrder: 19, entryType: "defect" },
+  { category: "Beams",               description: "",                                     sortOrder: 20, entryType: "defect" },
+  { category: "Piles/Columns",       description: "",                                     sortOrder: 21, entryType: "defect" },
+  { category: "Pier Caps",           description: "",                                     sortOrder: 22, entryType: "defect" },
+  { category: "Bearings",            description: "",                                     sortOrder: 23, entryType: "defect" },
+  { category: "Joints",              description: "",                                     sortOrder: 24, entryType: "defect" },
+  { category: "Railings",            description: "",                                     sortOrder: 25, entryType: "defect" },
 ];
 
 export const TEMPLATE_ENTRIES: Record<string, TemplateEntryDef[]> = {

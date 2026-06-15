@@ -6,6 +6,10 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Fixed — SCDOT template inventory entries missing from hardcoded fallback
+
+Both the field app (`artifacts/field-app/lib/templateData.ts`) and the web (`artifacts/photo-log/src/lib/nc-template.ts`) hardcoded SC fallback data contained only the 7 defect entries. The 18 inventory entries (Posting Signs, Approaches, Profiles, Feature Intersected, Asset ID Plaque, Roadside Hardware, Top of Deck, Joints, Superstructure, Bearings, Substructure ×2) were missing entirely. When a new log was created before the device/browser had synced template data, the Inventory tab came up empty while Defects showed correctly. Both fallbacks now include all 25 SC entries (18 inventory + 7 defect) matching the server data exactly.
+
 ### Added — Field app pre-seeds Inventory entries from the real template (parity with web)
 
 In the Expo field app, creating a log only pre-populated the **Defects** tab; the **Inventory** tab came up empty (a lone "Uncategorized" entry), and the inventory category picker showed a free-text box instead of the template's categories. The web pre-fills both tabs from the contract-state template (e.g. SC: Posting Signs, Approaches, Profiles, …).

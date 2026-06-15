@@ -132,13 +132,31 @@ export const TX_NSTM_TEMPLATE: NcTemplateEntry[] = [
 ];
 
 export const SC_SCDOT_TEMPLATE: NcTemplateEntry[] = [
-  { category: "Deck",          description: "", entryType: "defect", sortOrder: 10 },
-  { category: "Beams",         description: "", entryType: "defect", sortOrder: 15 },
-  { category: "Piles/Columns", description: "", entryType: "defect", sortOrder: 20 },
-  { category: "Pier Caps",     description: "", entryType: "defect", sortOrder: 23 },
-  { category: "Bearings",      description: "", entryType: "defect", sortOrder: 30 },
-  { category: "Joints",        description: "", entryType: "defect", sortOrder: 31 },
-  { category: "Railings",      description: "", entryType: "defect", sortOrder: 33 },
+  { category: "Posting Signs",       description: "",                                      entryType: "inventory", sortOrder: 10 },
+  { category: "Approaches",          description: "XXXXX Approach",                        entryType: "inventory", sortOrder: 1  },
+  { category: "Approaches",          description: "XXXXX Approach",                        entryType: "inventory", sortOrder: 2  },
+  { category: "Approaches",          description: "Backstation (XXXXX Approach Looking)",  entryType: "inventory", sortOrder: 3  },
+  { category: "Approaches",          description: "Upstation (XXXXX Approach Looking)",    entryType: "inventory", sortOrder: 4  },
+  { category: "Profiles",            description: "West Profile Looking East",             entryType: "inventory", sortOrder: 5  },
+  { category: "Profiles",            description: "East Profile Looking West",             entryType: "inventory", sortOrder: 6  },
+  { category: "Feature Intersected", description: "Feature Intersected (Looking XXXX)",   entryType: "inventory", sortOrder: 7  },
+  { category: "Feature Intersected", description: "Feature Intersected (Looking XXXX)",   entryType: "inventory", sortOrder: 8  },
+  { category: "Asset ID Plaque",     description: "Asset ID Plaque at Bent 1 (XX Corner)",entryType: "inventory", sortOrder: 9  },
+  { category: "Roadside Hardware",   description: "Typical Bridge Railing",               entryType: "inventory", sortOrder: 11 },
+  { category: "Roadside Hardware",   description: "Typical Railing Transition",           entryType: "inventory", sortOrder: 12 },
+  { category: "Top of Deck",         description: "Concrete Bridge Deck",                 entryType: "inventory", sortOrder: 13 },
+  { category: "Joints",              description: "Typical",                              entryType: "inventory", sortOrder: 15 },
+  { category: "Superstructure",      description: "Typical Superstructure (Span 1 Shown)",entryType: "inventory", sortOrder: 20 },
+  { category: "Bearings",            description: "",                                     entryType: "inventory", sortOrder: 25 },
+  { category: "Substructure",        description: "Typical End Bent",                     entryType: "inventory", sortOrder: 30 },
+  { category: "Substructure",        description: "Typical Interior Bent",                entryType: "inventory", sortOrder: 32 },
+  { category: "Deck",                description: "",                                     entryType: "defect",    sortOrder: 10 },
+  { category: "Beams",               description: "",                                     entryType: "defect",    sortOrder: 15 },
+  { category: "Piles/Columns",       description: "",                                     entryType: "defect",    sortOrder: 20 },
+  { category: "Pier Caps",           description: "",                                     entryType: "defect",    sortOrder: 23 },
+  { category: "Bearings",            description: "",                                     entryType: "defect",    sortOrder: 30 },
+  { category: "Joints",              description: "",                                     entryType: "defect",    sortOrder: 31 },
+  { category: "Railings",            description: "",                                     entryType: "defect",    sortOrder: 33 },
 ];
 
 export const DIRECTION_OPTIONS = [
