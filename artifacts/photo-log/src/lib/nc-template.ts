@@ -200,6 +200,11 @@ export function applyStationsAhead(
       return { ...e, description: desc.replace(/XXXXX/g, sa), looking: `Looking ${sa}` };
     }
 
+    if (/Backstation.*XXXXX/i.test(desc)) {
+      const dir = OPPOSITE[sa];
+      return { ...e, description: desc.replace(/XXXXX/g, dir), looking: `Looking ${dir}` };
+    }
+
     if (/Feature Intersected.*XXXX/i.test(desc)) {
       featureCount++;
       const dir = featureCount === 1 ? CW90[sa] : CCW90[sa];
