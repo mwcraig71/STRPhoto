@@ -121,7 +121,7 @@ function SortableTemplateRow({
   const deleteCell = (
     <TableCell className="pr-3 w-10">
       <button onClick={() => onDelete(row._id)}
-        className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1 rounded"
+        className="opacity-40 hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1 rounded"
         title="Delete row"
       >
         <Trash2 className="h-3.5 w-3.5" />
@@ -252,6 +252,7 @@ export default function Settings() {
   const [saving, setSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<"inventory" | "defect">("inventory");
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const prevSelectedIdRef = useRef<string | null>(null);
 
   // FUA label editing state
   const [fuaLabelEditing, setFuaLabelEditing] = useState(false);
@@ -292,15 +293,19 @@ export default function Settings() {
     }
   }, [templates, selectedId]);
 
-  // Reload rows when selection changes
+  // Reload rows when selection changes; preserve tab when only template data refreshes (e.g. after toggling a hidden column)
   useEffect(() => {
     if (!templates || !selectedId) return;
+    const idChanged = prevSelectedIdRef.current !== selectedId;
+    prevSelectedIdRef.current = selectedId;
     const tpl = templates.find((t) => t.id === selectedId);
     setRows(tagRows((tpl?.entries ?? []).map(entryToRow)));
-    setDirty(false);
-    setSaved(false);
-    setActiveTab("inventory");
-    setCollapsedGroups(new Set());
+    if (idChanged) {
+      setDirty(false);
+      setSaved(false);
+      setActiveTab("inventory");
+      setCollapsedGroups(new Set());
+    }
   }, [selectedId, templates]);
 
   useEffect(() => {
@@ -1043,7 +1048,7 @@ export default function Settings() {
 
             <div className="overflow-x-auto">
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-                <Table>
+                <Table className="min-w-max">
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-8" />
@@ -1075,9 +1080,9 @@ export default function Settings() {
                             )}
                           </TableHead>
                           <TableHead className="w-20 text-center">DSO</TableHead>
-                          <TableHead>Category</TableHead>
-                          <TableHead className="w-40">Location</TableHead>
-                          <TableHead>Description</TableHead>
+                          <TableHead className="w-36">Category</TableHead>
+                          <TableHead className="w-36">Location</TableHead>
+                          <TableHead className="w-52">Description</TableHead>
                           <TableHead className="w-28 text-center text-xs">Repair Cat.</TableHead>
                           <TableHead className="w-28 text-center text-xs">Comment Status</TableHead>
                           <TableHead className="w-12 text-center text-xs">Report Flag</TableHead>
