@@ -6,6 +6,12 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Added — In-app feedback (bug reports + suggestions)
+- **Database**: new `app_feedback` table (type, message, platform, status, createdAt) — migration applied automatically on API start
+- **API** (`POST /api/feedback`, `GET /api/feedback`, `PATCH /api/feedback/:id`) — OpenAPI-first; Zod-validated; generated React Query hooks for web
+- **Field app** (Settings tab): "Send Feedback" section at the bottom; tapping "Open Feedback Form" opens a slide-up sheet with Bug Report / Suggestion toggle, multi-line message input, and Send button. Submits directly to the API with `platform: "mobile"`.
+- **Web app**: "Feedback" nav link added to the header; clicking it goes to `/feedback` — an admin review page that lists all submissions with status filter pills (New / Reviewed / Resolved), a type dropdown (All / Bugs / Suggestions), platform badge, and per-item status dropdown to move items through the workflow. A "Submit Feedback" button in the page header opens the same submit dialog (usable from any page via the nav link).
+
 ### Added — Persistent template, title, and team on new inspection log dialog
 - **Field app** (`NewLogSheet`): when the "New Inspection Log" sheet opens, template, title, and team are pre-filled from the last successful log creation. Saved to the local SQLite `meta` table — persists across app restarts. Cancelling the sheet does not overwrite the saved values; only a successful create does.
 - **Web app** (dashboard): template selection and team are pre-filled from `localStorage` when the "Create New Photo Log" dialog opens. Structure ID and Stations Ahead are intentionally not persisted (bridge-specific per log).

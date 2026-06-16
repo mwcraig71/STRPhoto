@@ -16,7 +16,70 @@ tags:
     description: Photo entry operations
   - name: templates
     description: Template operations
+  - name: feedback
+    description: In-app feedback and bug reports
 paths:
+  /feedback:
+    get:
+      operationId: listFeedback
+      tags: [feedback]
+      summary: List all feedback submissions
+      responses:
+        "200":
+          description: List of feedback items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FeedbackItem"
+    post:
+      operationId: createFeedback
+      tags: [feedback]
+      summary: Submit a feedback item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedbackInput"
+      responses:
+        "201":
+          description: Created feedback item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackItem"
+        "400":
+          description: Invalid input
+
+  /feedback/{id}:
+    patch:
+      operationId: updateFeedback
+      tags: [feedback]
+      summary: Update feedback status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedbackUpdate"
+      responses:
+        "200":
+          description: Updated feedback item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackItem"
+        "404":
+          description: Not found
+
   /healthz:
     get:
       operationId: healthCheck
@@ -912,4 +975,44 @@ components:
         dateStampRequired:
           type: boolean
           description: Whether a date/time stamp must be applied to photos for this agency
+
+    FeedbackItem:
+      type: object
+      required: [id, type, message, platform, status, createdAt]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [bug, improvement]
+        message:
+          type: string
+        platform:
+          type: string
+          enum: [mobile, web]
+        status:
+          type: string
+          enum: [new, reviewed, resolved]
+        createdAt:
+          type: string
+
+    FeedbackInput:
+      type: object
+      required: [type, message, platform]
+      properties:
+        type:
+          type: string
+          enum: [bug, improvement]
+        message:
+          type: string
+        platform:
+          type: string
+          enum: [mobile, web]
+
+    FeedbackUpdate:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [new, reviewed, resolved]
 

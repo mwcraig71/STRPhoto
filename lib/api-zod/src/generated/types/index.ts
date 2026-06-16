@@ -7,6 +7,15 @@
  */
 
 export * from "./columnVisibility";
+export * from "./feedbackInput";
+export * from "./feedbackInputPlatform";
+export * from "./feedbackInputType";
+export * from "./feedbackItem";
+export * from "./feedbackItemPlatform";
+export * from "./feedbackItemStatus";
+export * from "./feedbackItemType";
+export * from "./feedbackUpdate";
+export * from "./feedbackUpdateStatus";
 export * from "./healthStatus";
 export * from "./photoEntry";
 export * from "./photoEntryEntryType";

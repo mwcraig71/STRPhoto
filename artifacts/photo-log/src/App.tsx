@@ -15,6 +15,7 @@ import FileRename from "./pages/file-rename";
 import PhotosLanding from "./pages/photos-landing";
 import PhotosWorking from "./pages/photos-working";
 import Settings from "./pages/settings";
+import Feedback from "./pages/feedback";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -46,6 +47,7 @@ function Router() {
       <Route path="/logs/:id" component={PhotoLogEditor} />
       <Route path="/logs/:id/rename" component={FileRename} />
       <Route path="/settings" component={Settings} />
+      <Route path="/feedback" component={Feedback} />
       <Route component={NotFound} />
     </Switch>
   );

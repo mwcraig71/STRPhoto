@@ -2,6 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React, { useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Modal,
@@ -62,6 +63,34 @@ export default function SettingsScreen() {
 
   const [editing, setEditing] = useState<EditState | null>(null);
   const [catEditing, setCatEditing] = useState<CatEditState | null>(null);
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [fbType, setFbType] = useState<"bug" | "improvement">("improvement");
+  const [fbMessage, setFbMessage] = useState("");
+  const [fbSubmitting, setFbSubmitting] = useState(false);
+
+  const handleFeedbackSubmit = async () => {
+    const msg = fbMessage.trim();
+    if (!msg) return;
+    setFbSubmitting(true);
+    try {
+      const base = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
+      const res = await fetch(`${base}/api/feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: fbType, message: msg, platform: "mobile" }),
+      });
+      if (!res.ok) throw new Error("Server error");
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setFbMessage("");
+      setFbType("improvement");
+      setShowFeedback(false);
+      Alert.alert("Feedback sent", "Thanks! Your feedback has been recorded.");
+    } catch {
+      Alert.alert("Failed to send", "Could not submit feedback right now. Please try again when you have a connection.");
+    } finally {
+      setFbSubmitting(false);
+    }
+  };
 
   const openAdd = (kind: "description" | "location") => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -356,6 +385,27 @@ export default function SettingsScreen() {
           onDelete={(id) => handleDelete("location", id)}
           colors={colors}
         />
+
+        {/* ── Feedback ─────────────────────────────────────── */}
+        <View style={[styles.section, { paddingBottom: 8 }]}>
+          <Text style={[styles.sectionLabel, { color: colors.foreground }]}>Send Feedback</Text>
+          <Text style={[styles.sectionHint, { color: colors.mutedForeground }]}>
+            Report a bug or suggest an improvement to the app.
+          </Text>
+          <TouchableOpacity
+            onPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              setShowFeedback(true);
+            }}
+            style={[styles.feedbackBtn, { backgroundColor: colors.primary }]}
+            activeOpacity={0.8}
+          >
+            <Feather name="message-square" size={16} color={colors.primaryForeground} />
+            <Text style={[styles.feedbackBtnText, { color: colors.primaryForeground }]}>
+              Open Feedback Form
+            </Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
 
       {/* ── Shortcut edit modal ───────────────────────────── */}
@@ -520,6 +570,99 @@ export default function SettingsScreen() {
             >
               <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>
                 Save Category
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* ── Feedback modal ────────────────────────────────── */}
+      <Modal
+        visible={showFeedback}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => { if (!fbSubmitting) setShowFeedback(false); }}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={[styles.sheet, { backgroundColor: colors.background }]}
+        >
+          <View style={[styles.handle, { backgroundColor: colors.border }]} />
+
+          <View style={styles.sheetHeader}>
+            <Text style={[styles.sheetTitle, { color: colors.foreground }]}>Send Feedback</Text>
+            <TouchableOpacity onPress={() => { if (!fbSubmitting) setShowFeedback(false); }} hitSlop={12}>
+              <Feather name="x" size={22} color={colors.mutedForeground} />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.sheetForm} keyboardShouldPersistTaps="handled">
+            <Text style={[styles.label, { color: colors.mutedForeground }]}>Type</Text>
+            <View style={styles.typeRow}>
+              {([
+                { value: "improvement", icon: "zap", label: "Suggestion" },
+                { value: "bug", icon: "alert-triangle", label: "Bug Report" },
+              ] as const).map(({ value, icon, label }) => {
+                const active = fbType === value;
+                return (
+                  <TouchableOpacity
+                    key={value}
+                    onPress={() => { Haptics.selectionAsync(); setFbType(value); }}
+                    activeOpacity={0.7}
+                    style={[
+                      styles.typeBtn,
+                      {
+                        borderColor: active ? colors.primary : colors.border,
+                        backgroundColor: active ? colors.primary + "18" : colors.card,
+                        flexDirection: "row",
+                        gap: 6,
+                        alignItems: "center",
+                      },
+                    ]}
+                  >
+                    <Feather name={icon} size={14} color={active ? colors.primary : colors.mutedForeground} />
+                    <Text style={[styles.typeBtnText, { color: active ? colors.primary : colors.mutedForeground }]}>
+                      {label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={[styles.label, { color: colors.mutedForeground }]}>
+              {fbType === "bug" ? "Describe what happened" : "Describe your idea"}
+            </Text>
+            <TextInput
+              style={[inputBase, { minHeight: 120, textAlignVertical: "top" }]}
+              value={fbMessage}
+              onChangeText={setFbMessage}
+              multiline
+              numberOfLines={5}
+              placeholder={
+                fbType === "bug"
+                  ? "What were you doing? What went wrong? What did you expect?"
+                  : "What would make the app better for you?"
+              }
+              placeholderTextColor={colors.mutedForeground}
+            />
+          </ScrollView>
+
+          <View style={[styles.sheetFooter, { paddingBottom: insets.bottom + 12, borderTopColor: colors.border }]}>
+            <TouchableOpacity
+              onPress={handleFeedbackSubmit}
+              disabled={!fbMessage.trim() || fbSubmitting}
+              style={[
+                styles.saveBtn,
+                { backgroundColor: colors.primary, opacity: !fbMessage.trim() || fbSubmitting ? 0.5 : 1, flexDirection: "row", gap: 8, justifyContent: "center" },
+              ]}
+            >
+              {fbSubmitting ? (
+                <ActivityIndicator size="small" color={colors.primaryForeground} />
+              ) : (
+                <Feather name="send" size={16} color={colors.primaryForeground} />
+              )}
+              <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>
+                {fbSubmitting ? "Sending…" : "Send Feedback"}
               </Text>
             </TouchableOpacity>
           </View>
@@ -723,6 +866,17 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   promptSaveBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  feedbackBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderRadius: 10,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    justifyContent: "center",
+    marginTop: 4,
+  },
+  feedbackBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
   sheet: { flex: 1, paddingTop: 8 },
   handle: { width: 36, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 12 },
   sheetHeader: {

@@ -8,6 +8,48 @@
 import * as zod from "zod";
 
 /**
+ * @summary List all feedback submissions
+ */
+export const ListFeedbackResponseItem = zod.object({
+  id: zod.number(),
+  type: zod.enum(["bug", "improvement"]),
+  message: zod.string(),
+  platform: zod.enum(["mobile", "web"]),
+  status: zod.enum(["new", "reviewed", "resolved"]),
+  createdAt: zod.string(),
+});
+export const ListFeedbackResponse = zod.array(ListFeedbackResponseItem);
+
+/**
+ * @summary Submit a feedback item
+ */
+export const CreateFeedbackBody = zod.object({
+  type: zod.enum(["bug", "improvement"]),
+  message: zod.string(),
+  platform: zod.enum(["mobile", "web"]),
+});
+
+/**
+ * @summary Update feedback status
+ */
+export const UpdateFeedbackParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const UpdateFeedbackBody = zod.object({
+  status: zod.enum(["new", "reviewed", "resolved"]).optional(),
+});
+
+export const UpdateFeedbackResponse = zod.object({
+  id: zod.number(),
+  type: zod.enum(["bug", "improvement"]),
+  message: zod.string(),
+  platform: zod.enum(["mobile", "web"]),
+  status: zod.enum(["new", "reviewed", "resolved"]),
+  createdAt: zod.string(),
+});
+
+/**
  * Returns server health status
  * @summary Health check
  */

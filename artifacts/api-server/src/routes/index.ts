@@ -6,6 +6,7 @@ import storageRouter from "./storage";
 import templatesRouter from "./templates";
 import transcribeRouter from "./transcribe";
 import rewriteRouter from "./rewrite";
+import feedbackRouter from "./feedback";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(photoEntriesRouter);
 router.use(templatesRouter);
 router.use(transcribeRouter);
 router.use(rewriteRouter);
+router.use(feedbackRouter);
 
 export default router;

@@ -388,3 +388,72 @@ export interface TemplateUpdate {
   /** Whether a date/time stamp must be applied to photos for this agency */
   dateStampRequired?: boolean;
 }
+
+export type FeedbackItemType =
+  (typeof FeedbackItemType)[keyof typeof FeedbackItemType];
+
+export const FeedbackItemType = {
+  bug: "bug",
+  improvement: "improvement",
+} as const;
+
+export type FeedbackItemPlatform =
+  (typeof FeedbackItemPlatform)[keyof typeof FeedbackItemPlatform];
+
+export const FeedbackItemPlatform = {
+  mobile: "mobile",
+  web: "web",
+} as const;
+
+export type FeedbackItemStatus =
+  (typeof FeedbackItemStatus)[keyof typeof FeedbackItemStatus];
+
+export const FeedbackItemStatus = {
+  new: "new",
+  reviewed: "reviewed",
+  resolved: "resolved",
+} as const;
+
+export interface FeedbackItem {
+  id: number;
+  type: FeedbackItemType;
+  message: string;
+  platform: FeedbackItemPlatform;
+  status: FeedbackItemStatus;
+  createdAt: string;
+}
+
+export type FeedbackInputType =
+  (typeof FeedbackInputType)[keyof typeof FeedbackInputType];
+
+export const FeedbackInputType = {
+  bug: "bug",
+  improvement: "improvement",
+} as const;
+
+export type FeedbackInputPlatform =
+  (typeof FeedbackInputPlatform)[keyof typeof FeedbackInputPlatform];
+
+export const FeedbackInputPlatform = {
+  mobile: "mobile",
+  web: "web",
+} as const;
+
+export interface FeedbackInput {
+  type: FeedbackInputType;
+  message: string;
+  platform: FeedbackInputPlatform;
+}
+
+export type FeedbackUpdateStatus =
+  (typeof FeedbackUpdateStatus)[keyof typeof FeedbackUpdateStatus];
+
+export const FeedbackUpdateStatus = {
+  new: "new",
+  reviewed: "reviewed",
+  resolved: "resolved",
+} as const;
+
+export interface FeedbackUpdate {
+  status?: FeedbackUpdateStatus;
+}
