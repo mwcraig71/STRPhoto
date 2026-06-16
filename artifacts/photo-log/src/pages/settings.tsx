@@ -156,7 +156,7 @@ function SortableTemplateRow({
           >
             <option value="">—</option>
             <option value="CX">CX</option>
-            <option value="PxX">PxX</option>
+            <option value="PX">PX</option>
             <option value="FX">FX</option>
           </select>
         </TableCell>
