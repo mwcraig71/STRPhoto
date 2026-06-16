@@ -159,15 +159,20 @@ const CW90: Record<CardinalDir, CardinalDir>     = { North:"East",  East:"South"
 const CCW90: Record<CardinalDir, CardinalDir>    = { North:"West",  West:"South",  South:"East",  East:"North" };
 
 /**
- * Resolve XXXXX / XXXX placeholders in template entry descriptions and looking
- * fields based on the chosen stations-ahead direction.
+ * Resolve XXXXX / XXXX / XXXXXX placeholders in template entry descriptions
+ * and looking fields based on the chosen stations-ahead direction.
  *
  * Rules (any template with these placeholder patterns):
- *   1st "XXXXX Approach"                     → same as SA
- *   2nd "XXXXX Approach"                     → opposite of SA
- *   "Upstation (XXXXX Approach Looking)"      → same as SA
- *   1st "Feature Intersected (Looking XXXX)" → 90° CW from SA
- *   2nd "Feature Intersected (Looking XXXX)" → 270° CW from SA
+ *   1st "XXXXX Approach"                        → same as SA
+ *   2nd "XXXXX Approach"                        → opposite of SA
+ *   "Upstation (XXXXX Approach Looking)"         → same as SA
+ *   "Backstation (XXXXX Approach Looking)"       → opposite of SA
+ *   1st "Feature Intersected (Looking XXXX)"    → 90° CW from SA
+ *   2nd "Feature Intersected (Looking XXXX)"    → 270° CW from SA
+ *   1st desc containing XXXXXX + "approach"     → same as SA
+ *   2nd desc containing XXXXXX + "approach"     → opposite of SA
+ *   1st desc containing XXXXXX + "elevation"    → 90° CW from SA (perpendicular)
+ *   2nd desc containing XXXXXX + "elevation"    → 270° CW from SA (perpendicular)
  */
 export function applyStationsAhead(
   entries: TemplateEntryDef[],
@@ -176,8 +181,10 @@ export function applyStationsAhead(
   if (!stationsAhead || !VALID_DIRS.has(stationsAhead)) return entries;
   const sa = stationsAhead as CardinalDir;
 
-  let approachCount = 0;
-  let featureCount  = 0;
+  let approachCount   = 0;
+  let featureCount    = 0;
+  let approachXXCount = 0; // XXXXXX...approach pattern
+  let elevationCount  = 0; // XXXXXX...elevation pattern
 
   return entries.map((e) => {
     const desc = e.description ?? "";
@@ -201,6 +208,23 @@ export function applyStationsAhead(
       featureCount++;
       const dir = featureCount === 1 ? CW90[sa] : CCW90[sa];
       return { ...e, description: desc.replace(/XXXX/g, dir), looking: `Looking ${dir}` };
+    }
+
+    // 6-X patterns used in templates like Oklahoma:
+    //   "the XXXXXX approach ..."  → along the station axis (SA / OPPOSITE)
+    if (/XXXXXX/.test(desc) && /approach/i.test(desc)) {
+      approachXXCount++;
+      const dir = approachXXCount === 1 ? sa : OPPOSITE[sa];
+      const newLooking = e.looking?.replace(/XXXXXX/g, dir) ?? e.looking;
+      return { ...e, description: desc.replace(/XXXXXX/g, dir), looking: newLooking };
+    }
+
+    //   "the XXXXXX bridge elevation" → perpendicular to station axis (CW90 / CCW90)
+    if (/XXXXXX/.test(desc) && /elevation/i.test(desc)) {
+      elevationCount++;
+      const dir = elevationCount === 1 ? CW90[sa] : CCW90[sa];
+      const newLooking = e.looking?.replace(/XXXXXX/g, dir) ?? e.looking;
+      return { ...e, description: desc.replace(/XXXXXX/g, dir), looking: newLooking };
     }
 
     return e;
