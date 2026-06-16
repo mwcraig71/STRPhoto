@@ -85,7 +85,7 @@ export function LogCard({ log, onPress, onDelete }: Props) {
         <View style={styles.body}>
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.foreground }]} numberOfLines={1}>
-              {log.title ?? "Untitled log"}
+              {log.structure_id ?? "No bridge number"}
             </Text>
             {(isDirty || isOffline) && (
               <View style={[styles.badge, { backgroundColor: colors.warning + "22" }]}>
@@ -95,11 +95,6 @@ export function LogCard({ log, onPress, onDelete }: Props) {
           </View>
 
           <View style={styles.meta}>
-            {log.structure_id && (
-              <Text style={[styles.metaText, { color: colors.mutedForeground }]}>
-                {log.structure_id}
-              </Text>
-            )}
             {log.state && (
               <Text style={[styles.metaText, { color: colors.mutedForeground }]}>
                 {log.state}
@@ -114,6 +109,12 @@ export function LogCard({ log, onPress, onDelete }: Props) {
 
           {log.team && (
             <Text style={[styles.team, { color: colors.mutedForeground }]}>{log.team}</Text>
+          )}
+
+          {log.title && (
+            <Text style={[styles.team, { color: colors.mutedForeground }]} numberOfLines={1}>
+              {log.title}
+            </Text>
           )}
         </View>
         <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
