@@ -55,8 +55,8 @@ function entryToInput(e: {
     description: e.description ?? "",
     fua: !!e.fua,
     isRequired: !!e.is_required,
-    repairCategory: e.repair_category ?? null,
-    commentStatus: e.comment_status ?? null,
+    repairCategory: e.repair_category ?? "",
+    commentStatus: e.comment_status ?? "",
     reportFlag: !!e.report_flag,
   };
   if (e.dso != null) body.dso = e.dso;

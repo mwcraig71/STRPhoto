@@ -385,8 +385,8 @@ export function updateEntry(
       looking: next.looking,
       isRequired: !!next.is_required,
       fua: !!next.fua,
-      repairCategory: next.repair_category ?? null,
-      commentStatus: next.comment_status ?? null,
+      repairCategory: next.repair_category ?? "",
+      commentStatus: next.comment_status ?? "",
       reportFlag: !!next.report_flag,
     };
     if (next.dso != null) body.dso = next.dso;
