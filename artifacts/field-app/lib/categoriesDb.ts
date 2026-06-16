@@ -59,18 +59,64 @@ export function upsertTemplateCategoriesForType(
 export interface AvailableTemplate {
   id: string;
   name: string;
+  hidden_columns: string | null;
+  fua_label: string | null;
 }
 
 /**
- * Persist a template's id and display name so the New Log picker can show
- * all server-side templates without relying on a hardcoded list.
+ * Persist a template's id, display name, hiddenColumns, and fuaLabel so the
+ * field app can honour the web-app column visibility settings per template.
  */
-export function upsertTemplate(id: string, name: string): void {
+export function upsertTemplate(
+  id: string,
+  name: string,
+  hiddenColumns?: object | null,
+  fuaLabel?: string | null
+): void {
   if (Platform.OS === "web") return;
   getDb().runSync(
-    `INSERT OR REPLACE INTO templates (id, name) VALUES (?, ?)`,
-    [id, name]
+    `INSERT OR REPLACE INTO templates (id, name, hidden_columns, fua_label) VALUES (?, ?, ?, ?)`,
+    [
+      id,
+      name,
+      hiddenColumns ? JSON.stringify(hiddenColumns) : null,
+      fuaLabel ?? null,
+    ]
   );
+}
+
+/**
+ * Return the parsed hiddenColumns object for a template, keyed by column name.
+ * Returns {} if the template is unknown or has no visibility settings.
+ */
+export function getTemplateHiddenColumns(
+  templateId: string | null | undefined
+): Record<string, boolean> {
+  if (Platform.OS === "web" || !templateId) return {};
+  const row = getDb().getFirstSync<{ hidden_columns: string | null }>(
+    `SELECT hidden_columns FROM templates WHERE id = ?`,
+    [templateId]
+  );
+  if (!row?.hidden_columns) return {};
+  try {
+    return JSON.parse(row.hidden_columns) as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Return the FUA column label for a template (e.g. "FUA?" or "Follow-Up Action").
+ */
+export function getTemplateFuaLabel(
+  templateId: string | null | undefined
+): string {
+  if (Platform.OS === "web" || !templateId) return "FUA?";
+  const row = getDb().getFirstSync<{ fua_label: string | null }>(
+    `SELECT fua_label FROM templates WHERE id = ?`,
+    [templateId]
+  );
+  return row?.fua_label ?? "FUA?";
 }
 
 /**
@@ -80,7 +126,7 @@ export function upsertTemplate(id: string, name: string): void {
 export function getAvailableTemplates(): AvailableTemplate[] {
   if (Platform.OS === "web") return [];
   return getDb().getAllSync<AvailableTemplate>(
-    `SELECT id, name FROM templates ORDER BY rowid ASC`
+    `SELECT id, name, hidden_columns, fua_label FROM templates ORDER BY rowid ASC`
   );
 }
 
@@ -96,6 +142,9 @@ export interface TemplateEntryRow {
   location: string | null;
   fua: number | null;
   is_required: number | null;
+  repair_category: string | null;
+  comment_status: string | null;
+  report_flag: number | null;
 }
 
 export interface IncomingTemplateEntry {
@@ -108,6 +157,9 @@ export interface IncomingTemplateEntry {
   location?: string | null;
   fua?: boolean | null;
   isRequired?: boolean | null;
+  repairCategory?: string | null;
+  commentStatus?: string | null;
+  reportFlag?: boolean | null;
 }
 
 /** Return the full synced template entries for a template, ordered by sort order. */
@@ -121,8 +173,7 @@ export function getTemplateEntriesFromDb(templateId: string): TemplateEntryRow[]
 
 /**
  * Replace the cached full template entries for one template with a fresh set
- * pulled from the server. Used so log creation can pre-seed inventory + defect
- * entries from the real template, not just a hardcoded fallback.
+ * pulled from the server.
  */
 export function upsertTemplateEntries(
   templateId: string,
@@ -134,8 +185,8 @@ export function upsertTemplateEntries(
   entries.forEach((e, idx) => {
     db.runSync(
       `INSERT INTO template_entries
-        (id, template_id, sort_order, dso, entry_type, category, description, looking, location, fua, is_required)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, template_id, sort_order, dso, entry_type, category, description, looking, location, fua, is_required, repair_category, comment_status, report_flag)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         `${templateId}-entry-${idx}`,
         templateId,
@@ -148,6 +199,9 @@ export function upsertTemplateEntries(
         e.location ?? null,
         e.fua ? 1 : 0,
         e.isRequired ? 1 : 0,
+        e.repairCategory ?? null,
+        e.commentStatus ?? null,
+        e.reportFlag ? 1 : 0,
       ]
     );
   });
@@ -202,7 +256,6 @@ const RECENT_LIMIT = 5;
 
 /**
  * Record a category selection in the recents list for the given template + entry type.
- * Keeps only the most recent RECENT_LIMIT entries per template+entryType.
  */
 export function recordRecentCategory(
   templateId: string,

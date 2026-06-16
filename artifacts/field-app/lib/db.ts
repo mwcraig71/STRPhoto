@@ -141,6 +141,17 @@ export function initDb(): void {
   // Schema migrations — each is a no-op if the column already exists.
   try { _db!.execSync(`ALTER TABLE photo_logs ADD COLUMN stations_ahead TEXT`); } catch {}
   try { _db!.execSync(`ALTER TABLE photo_logs ADD COLUMN field_complete INTEGER NOT NULL DEFAULT 0`); } catch {}
+  // Templates — store hiddenColumns and fuaLabel synced from server
+  try { _db!.execSync(`ALTER TABLE templates ADD COLUMN hidden_columns TEXT`); } catch {}
+  try { _db!.execSync(`ALTER TABLE templates ADD COLUMN fua_label TEXT`); } catch {}
+  // Template entries — store repair/comment/flag defaults from server
+  try { _db!.execSync(`ALTER TABLE template_entries ADD COLUMN repair_category TEXT`); } catch {}
+  try { _db!.execSync(`ALTER TABLE template_entries ADD COLUMN comment_status TEXT`); } catch {}
+  try { _db!.execSync(`ALTER TABLE template_entries ADD COLUMN report_flag INTEGER`); } catch {}
+  // Photo entries — per-entry editable values
+  try { _db!.execSync(`ALTER TABLE photo_entries ADD COLUMN repair_category TEXT`); } catch {}
+  try { _db!.execSync(`ALTER TABLE photo_entries ADD COLUMN comment_status TEXT`); } catch {}
+  try { _db!.execSync(`ALTER TABLE photo_entries ADD COLUMN report_flag INTEGER NOT NULL DEFAULT 0`); } catch {}
 
   // If the templates table is empty (newly created for existing users), clear the
   // stored fingerprint so pullTemplates() does a full re-write and populates it.

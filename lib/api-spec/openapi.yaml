@@ -736,6 +736,12 @@ components:
           type: ["boolean", "null"]
         isRequired:
           type: ["boolean", "null"]
+        repairCategory:
+          type: ["string", "null"]
+        commentStatus:
+          type: ["string", "null"]
+        reportFlag:
+          type: ["boolean", "null"]
         photoPrefix:
           type: ["string", "null"]
         photoUrl:
@@ -771,6 +777,12 @@ components:
           type: boolean
         isRequired:
           type: boolean
+        repairCategory:
+          type: string
+        commentStatus:
+          type: string
+        reportFlag:
+          type: boolean
         photoPrefix:
           type: string
         photoUrl:
@@ -801,6 +813,12 @@ components:
         fua:
           type: boolean
         isRequired:
+          type: boolean
+        repairCategory:
+          type: string
+        commentStatus:
+          type: string
+        reportFlag:
           type: boolean
         photoPrefix:
           type: string

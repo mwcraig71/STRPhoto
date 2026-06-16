@@ -4,6 +4,31 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-16 — Field app: column-visibility-aware defect entry fields (Repair Category, Comment Status, Report Flag, FUA)
+
+### Field App (Expo)
+- **EntryEditSheet**: Added four new fields controlled by the template's `hiddenColumns` settings:
+  - **FUA** toggle — shown when `!defFua`; uses template's `fuaLabel` (e.g. "FUA?" or "Follow-Up Action"). Paired side-by-side with Required Photo when both are visible.
+  - **Repair Category** chips — `CX / PX / FX`, shown when `!defRepairCategory`. Tap to select, tap again to clear.
+  - **Comment Status** chips — `New / Updated / No change`, shown when `!defCommentStatus`.
+  - **Report Flag** toggle — shown when `!defReportFlag`; renders with a red flag icon when active.
+  - Repair Category and Comment Status appear in a compact two-column row to minimise vertical space.
+  - FUA + Required Photo share one row when FUA is visible; falls back to a full-width Required Photo toggle otherwise.
+  - Condensed form layout (gap: 6, reduced label margins, smaller description min-height) so Save Entry stays in the pinned footer.
+- **SQLite migrations** (`db.ts`): Added `hidden_columns` / `fua_label` to `templates`; `repair_category` / `comment_status` / `report_flag` to `template_entries` and `photo_entries` — each migration is a no-op if the column already exists.
+- **`categoriesDb.ts`**: `AvailableTemplate` and `TemplateEntryRow` updated with new fields; `upsertTemplate` accepts `hiddenColumns` / `fuaLabel`; new helpers `getTemplateHiddenColumns()` and `getTemplateFuaLabel()`.
+- **`sync.ts`**: `upsertTemplate` call passes through `hiddenColumns` / `fuaLabel` from server; `entryToInput` includes `repairCategory`, `commentStatus`, `reportFlag` when syncing entries to the server.
+- **`logsDb.ts`**: `LocalEntry` interface, `seedEntriesFromTemplate` INSERT, and `updateEntry` SQL + enqueue body all include the three new columns.
+- **`app/log/[id].tsx`**: Computes `hiddenColumns` and `fuaLabel` from `log.state` via `useMemo`; passes both to `EntryEditSheet`; `handleSave` forwards all new field values to `updateEntry`.
+- **`NewLogSheet.tsx`**: Fallback template list updated to satisfy the extended `AvailableTemplate` type.
+
+### Server / API
+- **OpenAPI spec** (`openapi.yaml`): Added `repairCategory`, `commentStatus`, `reportFlag` to `PhotoEntry`, `PhotoEntryInput`, and `PhotoEntryUpdate` schemas.
+- **Codegen**: Re-ran Orval to regenerate React Query hooks and Zod schemas.
+- **Database**: `pnpm db push` applied three new columns to `photo_entries` in Postgres.
+
+---
+
 ## [Unreleased]
 
 ### Added — Repair Category, Comment Status, and Report Flag columns in Defect Photos (Settings)

@@ -35,6 +35,9 @@ export interface LocalEntry {
   description: string | null;
   fua: number | null;
   is_required: number | null;
+  repair_category: string | null;
+  comment_status: string | null;
+  report_flag: number;
   photo_url: string | null;
   local_photo: string | null;
   synced: number;
@@ -99,12 +102,14 @@ export function seedEntriesFromTemplate(logLocalId: string, templateId: string, 
       const entryId = localId();
       db.runSync(
         `INSERT INTO photo_entries
-          (id,server_id,log_id,sort_order,dso,entry_type,photo_number,category,location,looking,description,fua,is_required,photo_url,local_photo,synced,dirty,created_at,updated_at)
-         VALUES (?,NULL,?,?,?,?,NULL,?,?,?,?,?,?,NULL,NULL,0,1,?,?)`,
+          (id,server_id,log_id,sort_order,dso,entry_type,photo_number,category,location,looking,description,fua,is_required,repair_category,comment_status,report_flag,photo_url,local_photo,synced,dirty,created_at,updated_at)
+         VALUES (?,NULL,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?,NULL,NULL,0,1,?,?)`,
         [
           entryId, logLocalId, e.sort_order, e.dso ?? null, e.entry_type,
           e.category ?? "", e.location ?? null, e.looking ?? null,
-          e.description ?? "", e.fua ?? 0, e.is_required ?? 0, ts, ts,
+          e.description ?? "", e.fua ?? 0, e.is_required ?? 0,
+          e.repair_category ?? null, e.comment_status ?? null, e.report_flag ?? 0,
+          ts, ts,
         ]
       );
       enqueue("create_entry", { localEntryId: entryId, localLogId: logLocalId });
@@ -119,8 +124,8 @@ export function seedEntriesFromTemplate(logLocalId: string, templateId: string, 
     const entryId = localId();
     db.runSync(
       `INSERT INTO photo_entries
-        (id,server_id,log_id,sort_order,dso,entry_type,photo_number,category,location,looking,description,fua,is_required,photo_url,local_photo,synced,dirty,created_at,updated_at)
-       VALUES (?,NULL,?,?,NULL,?,NULL,?,?,?,?,0,1,NULL,NULL,0,1,?,?)`,
+        (id,server_id,log_id,sort_order,dso,entry_type,photo_number,category,location,looking,description,fua,is_required,repair_category,comment_status,report_flag,photo_url,local_photo,synced,dirty,created_at,updated_at)
+       VALUES (?,NULL,?,?,NULL,?,NULL,?,?,?,?,0,1,NULL,NULL,0,NULL,NULL,0,1,?,?)`,
       [entryId, logLocalId, e.sortOrder, e.entryType, e.category, e.location ?? null, e.looking ?? null, e.description, ts, ts]
     );
     enqueue("create_entry", { localEntryId: entryId, localLogId: logLocalId });
@@ -345,6 +350,10 @@ export function updateEntry(
     looking?: string | null;
     dso?: number | null;
     is_required?: boolean;
+    fua?: boolean | null;
+    repair_category?: string | null;
+    comment_status?: string | null;
+    report_flag?: boolean;
   },
 ): void {
   if (Platform.OS === "web") return;
@@ -358,10 +367,14 @@ export function updateEntry(
     looking: data.looking !== undefined ? (data.looking ?? "") : (e.looking ?? ""),
     dso: data.dso !== undefined ? data.dso : e.dso,
     is_required: data.is_required !== undefined ? (data.is_required ? 1 : 0) : (e.is_required ?? 0),
+    fua: data.fua !== undefined ? (data.fua ? 1 : 0) : (e.fua ?? 0),
+    repair_category: data.repair_category !== undefined ? (data.repair_category ?? null) : (e.repair_category ?? null),
+    comment_status: data.comment_status !== undefined ? (data.comment_status ?? null) : (e.comment_status ?? null),
+    report_flag: data.report_flag !== undefined ? (data.report_flag ? 1 : 0) : (e.report_flag ?? 0),
   };
   db.runSync(
-    `UPDATE photo_entries SET category=?,description=?,location=?,looking=?,dso=?,is_required=?,dirty=1,updated_at=? WHERE id=?`,
-    [next.category, next.description, next.location, next.looking, next.dso, next.is_required, now(), entryId]
+    `UPDATE photo_entries SET category=?,description=?,location=?,looking=?,dso=?,is_required=?,fua=?,repair_category=?,comment_status=?,report_flag=?,dirty=1,updated_at=? WHERE id=?`,
+    [next.category, next.description, next.location, next.looking, next.dso, next.is_required, next.fua, next.repair_category, next.comment_status, next.report_flag, now(), entryId]
   );
   if (e.server_id != null) {
     const body: Record<string, unknown> = {
@@ -371,6 +384,10 @@ export function updateEntry(
       location: next.location,
       looking: next.looking,
       isRequired: !!next.is_required,
+      fua: !!next.fua,
+      repairCategory: next.repair_category ?? null,
+      commentStatus: next.comment_status ?? null,
+      reportFlag: !!next.report_flag,
     };
     if (next.dso != null) body.dso = next.dso;
     enqueue("update_entry", body);

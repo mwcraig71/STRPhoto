@@ -44,6 +44,9 @@ function entryToInput(e: {
   description: string | null;
   fua: number | null;
   is_required: number | null;
+  repair_category?: string | null;
+  comment_status?: string | null;
+  report_flag?: number | null;
 }): Record<string, unknown> {
   const body: Record<string, unknown> = {
     sortOrder: e.sort_order,
@@ -52,6 +55,9 @@ function entryToInput(e: {
     description: e.description ?? "",
     fua: !!e.fua,
     isRequired: !!e.is_required,
+    repairCategory: e.repair_category ?? null,
+    commentStatus: e.comment_status ?? null,
+    reportFlag: !!e.report_flag,
   };
   if (e.dso != null) body.dso = e.dso;
   if (e.location != null) body.location = e.location;
@@ -121,7 +127,7 @@ export async function pullTemplates(): Promise<void> {
       const templateId: string = tpl.id;
       const entries: any[] = tpl.entries ?? [];
 
-      upsertTemplate(templateId, tpl.name ?? templateId);
+      upsertTemplate(templateId, tpl.name ?? templateId, tpl.hiddenColumns, tpl.fuaLabel);
       upsertTemplateEntries(templateId, entries);
 
       for (const entryType of ["inventory", "defect"] as const) {

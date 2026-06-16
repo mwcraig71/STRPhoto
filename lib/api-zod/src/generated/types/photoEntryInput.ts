@@ -19,6 +19,9 @@ export interface PhotoEntryInput {
   description?: string;
   fua?: boolean;
   isRequired?: boolean;
+  repairCategory?: string;
+  commentStatus?: string;
+  reportFlag?: boolean;
   photoPrefix?: string;
   photoUrl?: string;
 }

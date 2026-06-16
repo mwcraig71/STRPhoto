@@ -20,6 +20,9 @@ export interface PhotoEntryUpdate {
   description?: string;
   fua?: boolean;
   isRequired?: boolean;
+  repairCategory?: string;
+  commentStatus?: string;
+  reportFlag?: boolean;
   photoPrefix?: string;
   /** @nullable */
   photoUrl?: string | null;

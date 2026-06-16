@@ -31,25 +31,37 @@ import { getDb } from "@/lib/db";
 import { enqueue } from "@/lib/syncQueue";
 import { now } from "@/lib/localId";
 
+const REPAIR_CATEGORIES = ["CX", "PX", "FX"] as const;
+const COMMENT_STATUSES = ["New", "Updated", "No change"] as const;
+
 export interface EntryEditValues {
   category: string;
   description: string;
   location: string;
   looking: string;
   is_required: boolean;
+  fua: boolean;
+  repair_category: string;
+  comment_status: string;
+  report_flag: boolean;
 }
 
 interface Props {
   visible: boolean;
   entry: LocalEntry | null;
   templateId?: string | null;
+  hiddenColumns?: Record<string, boolean>;
+  fuaLabel?: string;
   onClose: () => void;
   onSave: (values: EntryEditValues) => void;
   onDuplicate: () => void;
   onDelete: () => void;
 }
 
-export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, onDuplicate, onDelete }: Props) {
+export function EntryEditSheet({
+  visible, entry, templateId, hiddenColumns, fuaLabel,
+  onClose, onSave, onDuplicate, onDelete,
+}: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const [category, setCategory] = useState("");
@@ -57,6 +69,10 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   const [location, setLocation] = useState("");
   const [looking, setLooking] = useState("");
   const [requiredPhoto, setRequiredPhoto] = useState(false);
+  const [fua, setFua] = useState(false);
+  const [repairCategory, setRepairCategory] = useState("");
+  const [commentStatus, setCommentStatus] = useState("");
+  const [reportFlag, setReportFlag] = useState(false);
   const [localPhotoUri, setLocalPhotoUri] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
 
@@ -75,6 +91,17 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   const customCats = useCustomCategories(entryType);
   const { recents, refresh: refreshRecents, clear: clearRecents } = useRecentCategories(templateId, entryType);
 
+  const isDefect = entry?.entry_type === "defect";
+  const hc = hiddenColumns ?? {};
+
+  // Visibility per entry type
+  const showLocation = isDefect ? !hc.defLocation : !hc.invLocation;
+  const showLooking = isDefect ? !hc.defLooking : !hc.invLooking;
+  const showFua = isDefect && !hc.defFua;
+  const showRepairCategory = isDefect && !hc.defRepairCategory;
+  const showCommentStatus = isDefect && !hc.defCommentStatus;
+  const showReportFlag = isDefect && !hc.defReportFlag;
+
   useEffect(() => {
     if (entry) {
       setCategory(entry.category ?? "");
@@ -82,6 +109,10 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
       setLocation(entry.location ?? "");
       setLooking(entry.looking ?? "");
       setRequiredPhoto(!!entry.is_required);
+      setFua(!!entry.fua);
+      setRepairCategory(entry.repair_category ?? "");
+      setCommentStatus(entry.comment_status ?? "");
+      setReportFlag(!!entry.report_flag);
       setLocalPhotoUri(entry.local_photo ?? null);
     }
   }, [entry]);
@@ -105,7 +136,6 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
     }
   };
 
-  /** Quick one-shot compass read; resolves to degrees or null on failure. */
   const readHeadingOnce = async (): Promise<number | null> => {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
@@ -143,11 +173,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
       }
       setPicking(true);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-
-      // Grab compass heading now — while user is positioned facing the subject.
-      // Only capture if looking isn't already set.
       const headingDeg = !looking.trim() ? await readHeadingOnce() : null;
-
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: false,
         quality: 0.85,
@@ -180,7 +206,6 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
     if (templateId && trimmedCategory) {
       recordRecentCategory(templateId, entryType, trimmedCategory);
     }
-    // Save photo to DB if it changed (new pick or replaced)
     if (entry && Platform.OS !== "web" && localPhotoUri !== (entry.local_photo ?? null)) {
       const db = getDb();
       db.runSync(
@@ -197,6 +222,10 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
       location: location.trim(),
       looking: looking.trim(),
       is_required: requiredPhoto,
+      fua,
+      repair_category: repairCategory,
+      comment_status: commentStatus,
+      report_flag: reportFlag,
     });
     onClose();
   };
@@ -222,8 +251,6 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
     onClose();
   };
 
-  // Tear down any in-flight recording/audio session before dismissing, so the
-  // mic and AVAudioSession aren't left active when the sheet closes.
   const handleClose = () => {
     voice.cancel().catch(() => {});
     onClose();
@@ -234,7 +261,6 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
     { borderColor: colors.border, backgroundColor: colors.card, color: colors.foreground },
   ];
   const labelStyle = [styles.label, { color: colors.mutedForeground }];
-  const isDefect = entry?.entry_type === "defect";
 
   const photoSrc = localPhotoUri
     ? { uri: localPhotoUri }
@@ -242,6 +268,39 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
     ? { uri: `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/storage${entry.photo_url}` }
     : null;
   const isPendingUpload = !!localPhotoUri && !entry?.photo_url;
+
+  const renderChipRow = (
+    options: readonly string[],
+    value: string,
+    onSelect: (v: string) => void
+  ) => (
+    <View style={styles.chipWrap}>
+      {options.map((v) => {
+        const selected = value === v;
+        return (
+          <TouchableOpacity
+            key={v}
+            style={[
+              styles.chip,
+              {
+                borderColor: selected ? colors.primary : colors.border,
+                backgroundColor: selected ? colors.primary : "transparent",
+              },
+            ]}
+            onPress={() => {
+              Haptics.selectionAsync();
+              onSelect(selected ? "" : v);
+            }}
+            activeOpacity={0.75}
+          >
+            <Text style={[styles.chipText, { color: selected ? colors.primaryForeground : colors.foreground }]}>
+              {v}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
@@ -263,10 +322,9 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
           </TouchableOpacity>
         </View>
 
-        <ScrollView
-          contentContainerStyle={styles.form}
-          keyboardShouldPersistTaps="handled"
-        >
+        <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+
+          {/* Category */}
           <Text style={labelStyle}>Category</Text>
           <CategoryPicker
             value={category}
@@ -278,10 +336,10 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             placeholder="Select category…"
           />
 
+          {/* Description */}
           <View style={styles.labelRow}>
             <Text style={labelStyle}>Description</Text>
             <View style={styles.descActions}>
-              {/* Sparkle / AI rewrite button — defect entries only */}
               {isDefect && (
                 <TouchableOpacity
                   onPress={() => {
@@ -307,27 +365,19 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
                   )}
                 </TouchableOpacity>
               )}
-
-              {/* Mic / voice dictation button */}
               <TouchableOpacity
                 onPress={() => {
                   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
                   if (voice.isRecording) {
                     voice.stop().catch(() => {});
-                  } else if (voice.isTranscribing) {
-                    // no-op while waiting
-                  } else {
+                  } else if (!voice.isTranscribing) {
                     voice.start().catch(() => {});
                   }
                 }}
                 style={[
                   styles.micBtn,
                   {
-                    backgroundColor: voice.isRecording
-                      ? "#ef4444"
-                      : voice.isTranscribing
-                      ? colors.muted
-                      : colors.card,
+                    backgroundColor: voice.isRecording ? "#ef4444" : voice.isTranscribing ? colors.muted : colors.card,
                     borderColor: voice.isRecording ? "#ef4444" : colors.border,
                   },
                 ]}
@@ -349,6 +399,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
               </TouchableOpacity>
             </View>
           </View>
+
           {voice.state === "recording" && (
             <View style={[styles.recordingBar, { backgroundColor: "#ef444418", borderColor: "#ef4444" }]}>
               <View style={[styles.recordingDot, { backgroundColor: "#ef4444" }]} />
@@ -366,6 +417,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
               ✦ Rewrite queued — will apply when you sync
             </Text>
           )}
+
           <ShortcutInput
             value={description}
             onChangeText={setDescription}
@@ -377,7 +429,8 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             inputStyle={[styles.multiline]}
           />
 
-          {isDefect && (
+          {/* Location */}
+          {showLocation && (
             <>
               <Text style={labelStyle}>Location</Text>
               <ShortcutInput
@@ -391,39 +444,106 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             </>
           )}
 
-          <Text style={labelStyle}>Looking / Direction</Text>
-          <CompassPicker
-            value={looking}
-            onChange={setLooking}
-            autoDetectOnMount={!entry?.looking}
-          />
+          {/* Looking / Direction */}
+          {showLooking && (
+            <>
+              <Text style={labelStyle}>Looking / Direction</Text>
+              <CompassPicker
+                value={looking}
+                onChange={setLooking}
+                autoDetectOnMount={!entry?.looking}
+              />
+            </>
+          )}
 
-          <TouchableOpacity
-            style={[styles.toggleRow, { borderColor: colors.border, backgroundColor: colors.card }]}
-            onPress={() => {
-              Haptics.selectionAsync();
-              setRequiredPhoto((v) => !v);
-            }}
-            activeOpacity={0.7}
-          >
-            <Text style={[styles.toggleLabel, { color: colors.foreground }]}>
-              {isDefect ? "Required photo" : "Photo not needed"}
-            </Text>
-            <View
-              style={[
-                styles.checkbox,
-                {
+          {/* FUA + Required Photo — side by side when FUA is shown */}
+          {showFua ? (
+            <View style={styles.togglePair}>
+              <TouchableOpacity
+                style={[styles.toggleHalf, { borderColor: colors.border, backgroundColor: colors.card }]}
+                onPress={() => { Haptics.selectionAsync(); setFua((v) => !v); }}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.toggleLabel, { color: colors.foreground }]} numberOfLines={1}>
+                  {fuaLabel ?? "FUA?"}
+                </Text>
+                <View style={[styles.checkbox, {
+                  borderColor: fua ? colors.primary : colors.border,
+                  backgroundColor: fua ? colors.primary : "transparent",
+                }]}>
+                  {fua && <Feather name="check" size={12} color={colors.primaryForeground} />}
+                </View>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.toggleHalf, { borderColor: colors.border, backgroundColor: colors.card }]}
+                onPress={() => { Haptics.selectionAsync(); setRequiredPhoto((v) => !v); }}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.toggleLabel, { color: colors.foreground }]} numberOfLines={1}>
+                  {isDefect ? "Required" : "Not needed"}
+                </Text>
+                <View style={[styles.checkbox, {
                   borderColor: (isDefect ? requiredPhoto : !requiredPhoto) ? colors.primary : colors.border,
                   backgroundColor: (isDefect ? requiredPhoto : !requiredPhoto) ? colors.primary : "transparent",
-                },
-              ]}
-            >
-              {(isDefect ? requiredPhoto : !requiredPhoto) && <Feather name="check" size={14} color={colors.primaryForeground} />}
+                }]}>
+                  {(isDefect ? requiredPhoto : !requiredPhoto) && <Feather name="check" size={12} color={colors.primaryForeground} />}
+                </View>
+              </TouchableOpacity>
             </View>
-          </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={[styles.toggleRow, { borderColor: colors.border, backgroundColor: colors.card }]}
+              onPress={() => { Haptics.selectionAsync(); setRequiredPhoto((v) => !v); }}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.toggleLabel, { color: colors.foreground }]}>
+                {isDefect ? "Required photo" : "Photo not needed"}
+              </Text>
+              <View style={[styles.checkbox, {
+                borderColor: (isDefect ? requiredPhoto : !requiredPhoto) ? colors.primary : colors.border,
+                backgroundColor: (isDefect ? requiredPhoto : !requiredPhoto) ? colors.primary : "transparent",
+              }]}>
+                {(isDefect ? requiredPhoto : !requiredPhoto) && <Feather name="check" size={14} color={colors.primaryForeground} />}
+              </View>
+            </TouchableOpacity>
+          )}
 
-          {/* ── Photo ── */}
-          <Text style={[labelStyle, { marginTop: 16 }]}>Photo</Text>
+          {/* Repair Category + Comment Status — 2-column row */}
+          {(showRepairCategory || showCommentStatus) && (
+            <View style={styles.twoColRow}>
+              {showRepairCategory && (
+                <View style={styles.twoColCell}>
+                  <Text style={labelStyle}>Repair Cat.</Text>
+                  {renderChipRow(REPAIR_CATEGORIES, repairCategory, setRepairCategory)}
+                </View>
+              )}
+              {showCommentStatus && (
+                <View style={styles.twoColCell}>
+                  <Text style={labelStyle}>Comment</Text>
+                  {renderChipRow(COMMENT_STATUSES, commentStatus, setCommentStatus)}
+                </View>
+              )}
+            </View>
+          )}
+
+          {/* Report Flag */}
+          {showReportFlag && (
+            <TouchableOpacity
+              style={[styles.toggleRow, { borderColor: colors.border, backgroundColor: colors.card }]}
+              onPress={() => { Haptics.selectionAsync(); setReportFlag((v) => !v); }}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.toggleLabel, { color: colors.foreground }]}>Report Flag</Text>
+              <View style={[styles.checkbox, {
+                borderColor: reportFlag ? "#ef4444" : colors.border,
+                backgroundColor: reportFlag ? "#ef4444" : "transparent",
+              }]}>
+                {reportFlag && <Feather name="flag" size={12} color="#fff" />}
+              </View>
+            </TouchableOpacity>
+          )}
+
+          {/* Photo */}
           {photoSrc ? (
             <View style={styles.photoPreviewWrap}>
               <Image source={photoSrc} style={[styles.photoPreview, { borderColor: colors.border }]} resizeMode="cover" />
@@ -477,6 +597,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             </View>
           )}
 
+          {/* Delete / Duplicate */}
           <View style={styles.secondaryActions}>
             <TouchableOpacity
               style={[styles.secondaryBtn, { borderColor: colors.destructive }]}
@@ -493,14 +614,10 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
               <Text style={[styles.secondaryBtnText, { color: colors.foreground }]}>Duplicate</Text>
             </TouchableOpacity>
           </View>
+
         </ScrollView>
 
-        <View
-          style={[
-            styles.footer,
-            { paddingBottom: insets.bottom + 12, borderTopColor: colors.border },
-          ]}
-        >
+        <View style={[styles.footer, { paddingBottom: insets.bottom + 12, borderTopColor: colors.border }]}>
           <TouchableOpacity
             onPress={handleSave}
             style={[styles.saveBtn, { backgroundColor: colors.primary }]}
@@ -521,12 +638,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 20,
-    paddingBottom: 16,
+    paddingBottom: 12,
   },
   titleWrap: { flexDirection: "row", alignItems: "center", gap: 8 },
   typeDot: { width: 10, height: 10, borderRadius: 5 },
   sheetTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
-  form: { paddingHorizontal: 20, gap: 8, paddingBottom: 24 },
+  form: { paddingHorizontal: 20, gap: 6, paddingBottom: 20 },
   labelRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   descActions: { flexDirection: "row", alignItems: "center", gap: 6 },
   iconCircleBtn: {
@@ -557,23 +674,24 @@ const styles = StyleSheet.create({
   },
   recordingDot: { width: 8, height: 8, borderRadius: 4 },
   recordingText: { fontSize: 13, fontFamily: "Inter_500Medium" },
-  voiceError: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: -4 },
+  voiceError: { fontSize: 12, fontFamily: "Inter_400Regular" },
   label: {
-    fontSize: 12,
+    fontSize: 11,
     fontFamily: "Inter_600SemiBold",
     textTransform: "uppercase",
     letterSpacing: 0.5,
-    marginTop: 8,
+    marginTop: 4,
   },
   input: {
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 10,
     fontSize: 15,
     fontFamily: "Inter_400Regular",
   },
-  multiline: { minHeight: 72, textAlignVertical: "top" },
+  multiline: { minHeight: 60, textAlignVertical: "top" },
+  // Toggles
   toggleRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -581,22 +699,65 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 14,
-    paddingVertical: 14,
-    marginTop: 16,
+    paddingVertical: 10,
+    marginTop: 4,
   },
-  toggleLabel: { fontSize: 15, fontFamily: "Inter_500Medium" },
+  togglePair: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 4,
+  },
+  toggleHalf: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
+  toggleLabel: { fontSize: 14, fontFamily: "Inter_500Medium", flexShrink: 1 },
   checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 5,
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
+    marginLeft: 6,
   },
-  photoPreviewWrap: { gap: 8 },
+  // Chip rows
+  twoColRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 4,
+  },
+  twoColCell: {
+    flex: 1,
+    gap: 5,
+  },
+  chipWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 5,
+  },
+  chip: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
+  chipText: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+  },
+  // Photo
+  photoPreviewWrap: { gap: 6, marginTop: 4 },
   photoPreview: {
     width: "100%",
-    height: 200,
+    height: 160,
     borderRadius: 10,
     borderWidth: 1,
   },
@@ -612,8 +773,8 @@ const styles = StyleSheet.create({
     marginTop: -4,
   },
   photoPendingText: {
-    color: "#fff",
     fontSize: 11,
+    color: "#fff",
     fontFamily: "Inter_500Medium",
   },
   photoReplaceBtn: {
@@ -622,44 +783,55 @@ const styles = StyleSheet.create({
     gap: 6,
     alignSelf: "flex-start",
     borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    borderRadius: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
-  photoReplaceBtnText: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  photoReplaceBtnText: { fontSize: 13, fontFamily: "Inter_400Regular" },
   photoPickerRow: {
     flexDirection: "row",
     borderWidth: 1,
     borderRadius: 10,
     overflow: "hidden",
+    marginTop: 4,
   },
   photoPickerBtn: {
     flex: 1,
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
+    paddingVertical: 14,
     gap: 6,
-    paddingVertical: 18,
-    borderRightWidth: StyleSheet.hairlineWidth,
+    borderRightWidth: 1,
   },
   photoPickerBtnText: { fontSize: 13, fontFamily: "Inter_500Medium" },
-  secondaryActions: { flexDirection: "row", gap: 10, marginTop: 20 },
+  // Delete/Duplicate
+  secondaryActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 4,
+  },
   secondaryBtn: {
     flex: 1,
     flexDirection: "row",
-    gap: 8,
     alignItems: "center",
     justifyContent: "center",
+    gap: 6,
     borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: 12,
+    borderRadius: 10,
+    paddingVertical: 11,
   },
-  secondaryBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  secondaryBtnText: { fontSize: 14, fontFamily: "Inter_500Medium" },
+  // Footer
   footer: {
     paddingHorizontal: 20,
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
-  saveBtn: { borderRadius: 10, paddingVertical: 15, alignItems: "center" },
-  saveBtnText: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  saveBtn: {
+    borderRadius: 12,
+    paddingVertical: 15,
+    alignItems: "center",
+  },
+  saveBtnText: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
 });

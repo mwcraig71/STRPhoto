@@ -149,6 +149,12 @@ export interface PhotoEntry {
   /** @nullable */
   isRequired?: boolean | null;
   /** @nullable */
+  repairCategory?: string | null;
+  /** @nullable */
+  commentStatus?: string | null;
+  /** @nullable */
+  reportFlag?: boolean | null;
+  /** @nullable */
   photoPrefix?: string | null;
   /** @nullable */
   photoUrl?: string | null;
@@ -231,6 +237,9 @@ export interface PhotoEntryInput {
   description?: string;
   fua?: boolean;
   isRequired?: boolean;
+  repairCategory?: string;
+  commentStatus?: string;
+  reportFlag?: boolean;
   photoPrefix?: string;
   photoUrl?: string;
 }
@@ -256,6 +265,9 @@ export interface PhotoEntryUpdate {
   description?: string;
   fua?: boolean;
   isRequired?: boolean;
+  repairCategory?: string;
+  commentStatus?: string;
+  reportFlag?: boolean;
   photoPrefix?: string;
   /** @nullable */
   photoUrl?: string | null;

@@ -19,7 +19,12 @@ import { getMetaValue, setMetaValue } from "@/lib/db";
 import { getAvailableTemplates, type AvailableTemplate } from "@/lib/categoriesDb";
 import { TEMPLATE_OPTIONS } from "@/lib/templateData";
 
-const FALLBACK_TEMPLATES: AvailableTemplate[] = TEMPLATE_OPTIONS.map((t) => ({ id: t.id, name: t.label }));
+const FALLBACK_TEMPLATES: AvailableTemplate[] = TEMPLATE_OPTIONS.map((t) => ({
+  id: t.id,
+  name: t.label,
+  hidden_columns: null,
+  fua_label: null,
+}));
 
 const DIRECTIONS = ["North", "East", "South", "West"] as const;
 type Direction = typeof DIRECTIONS[number];

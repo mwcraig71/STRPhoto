@@ -21,6 +21,7 @@ import { useSyncContext } from "@/context/SyncContext";
 import { useColors } from "@/hooks/useColors";
 import { useLog } from "@/hooks/useLogs";
 import { LocalEntry, createEntry, updateEntry, duplicateEntry, deleteEntry, setLogComplete } from "@/lib/logsDb";
+import { getTemplateHiddenColumns, getTemplateFuaLabel } from "@/lib/categoriesDb";
 
 type Tab = "inventory" | "defect";
 
@@ -81,6 +82,17 @@ export default function LogDetailScreen() {
     }
   }, [id, tab, refresh]);
 
+  const hiddenColumns = useMemo(
+    () => getTemplateHiddenColumns(log?.state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [log?.state]
+  );
+  const fuaLabel = useMemo(
+    () => getTemplateFuaLabel(log?.state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [log?.state]
+  );
+
   const handleSave = useCallback((values: EntryEditValues) => {
     if (!editing) return;
     if (values.category) {
@@ -92,6 +104,10 @@ export default function LogDetailScreen() {
       location: values.location,
       looking: values.looking,
       is_required: values.is_required,
+      fua: values.fua,
+      repair_category: values.repair_category || null,
+      comment_status: values.comment_status || null,
+      report_flag: values.report_flag,
     });
     refresh();
   }, [editing, refresh]);
@@ -327,6 +343,8 @@ export default function LogDetailScreen() {
         visible={sheetOpen}
         entry={editing}
         templateId={log.state}
+        hiddenColumns={hiddenColumns}
+        fuaLabel={fuaLabel}
         onClose={() => setSheetOpen(false)}
         onSave={handleSave}
         onDuplicate={handleDuplicate}

@@ -31,6 +31,12 @@ export interface PhotoEntry {
   /** @nullable */
   isRequired?: boolean | null;
   /** @nullable */
+  repairCategory?: string | null;
+  /** @nullable */
+  commentStatus?: string | null;
+  /** @nullable */
+  reportFlag?: boolean | null;
+  /** @nullable */
   photoPrefix?: string | null;
   /** @nullable */
   photoUrl?: string | null;
