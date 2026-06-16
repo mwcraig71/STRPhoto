@@ -280,9 +280,9 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
 
           <View style={styles.labelRow}>
             <Text style={labelStyle}>Description</Text>
-            {isDefect && (
-              <View style={styles.descActions}>
-                {/* Sparkle / AI rewrite button */}
+            <View style={styles.descActions}>
+              {/* Sparkle / AI rewrite button — defect entries only */}
+              {isDefect && (
                 <TouchableOpacity
                   onPress={() => {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -306,48 +306,48 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
                     <Text style={[styles.sparkleText, { color: rewriter.isQueued ? colors.primary : colors.mutedForeground }]}>✦</Text>
                   )}
                 </TouchableOpacity>
+              )}
 
-                {/* Mic / voice dictation button */}
-                <TouchableOpacity
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                    if (voice.isRecording) {
-                      voice.stop().catch(() => {});
-                    } else if (voice.isTranscribing) {
-                      // no-op while waiting
-                    } else {
-                      voice.start().catch(() => {});
-                    }
-                  }}
-                  style={[
-                    styles.micBtn,
-                    {
-                      backgroundColor: voice.isRecording
-                        ? "#ef4444"
-                        : voice.isTranscribing
-                        ? colors.muted
-                        : colors.card,
-                      borderColor: voice.isRecording ? "#ef4444" : colors.border,
-                    },
-                  ]}
-                  hitSlop={8}
-                  activeOpacity={0.7}
-                  disabled={voice.isTranscribing || rewriter.isLoading}
-                >
-                  {voice.isTranscribing ? (
-                    <ActivityIndicator size="small" color={colors.mutedForeground} />
-                  ) : voice.isRecording ? (
-                    <Feather name="square" size={18} color="#fff" />
-                  ) : (
-                    <Feather
-                      name="mic"
-                      size={20}
-                      color={voice.state === "error" ? colors.destructive : colors.mutedForeground}
-                    />
-                  )}
-                </TouchableOpacity>
-              </View>
-            )}
+              {/* Mic / voice dictation button */}
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  if (voice.isRecording) {
+                    voice.stop().catch(() => {});
+                  } else if (voice.isTranscribing) {
+                    // no-op while waiting
+                  } else {
+                    voice.start().catch(() => {});
+                  }
+                }}
+                style={[
+                  styles.micBtn,
+                  {
+                    backgroundColor: voice.isRecording
+                      ? "#ef4444"
+                      : voice.isTranscribing
+                      ? colors.muted
+                      : colors.card,
+                    borderColor: voice.isRecording ? "#ef4444" : colors.border,
+                  },
+                ]}
+                hitSlop={8}
+                activeOpacity={0.7}
+                disabled={voice.isTranscribing || rewriter.isLoading}
+              >
+                {voice.isTranscribing ? (
+                  <ActivityIndicator size="small" color={colors.mutedForeground} />
+                ) : voice.isRecording ? (
+                  <Feather name="square" size={18} color="#fff" />
+                ) : (
+                  <Feather
+                    name="mic"
+                    size={20}
+                    color={voice.state === "error" ? colors.destructive : colors.mutedForeground}
+                  />
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
           {voice.state === "recording" && (
             <View style={[styles.recordingBar, { backgroundColor: "#ef444418", borderColor: "#ef4444" }]}>
