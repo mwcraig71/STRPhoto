@@ -5,6 +5,7 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -42,6 +43,7 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
   const [structureId, setStructureId] = useState("");
   const [team, setTeam] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [showTemplatePicker, setShowTemplatePicker] = useState(false);
 
   // Pre-fill template, title, and team from the last successful create.
   useEffect(() => {
@@ -82,6 +84,8 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
 
   const handleClose = () => { reset(); onClose(); };
 
+  const selectedTemplateLabel = TEMPLATE_OPTIONS.find(t => t.id === selectedTemplate)?.label;
+
   const inputStyle = [styles.input, { borderColor: colors.border, backgroundColor: colors.card, color: colors.foreground }];
   const labelStyle = [styles.label, { color: colors.mutedForeground }];
 
@@ -102,30 +106,18 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
 
         <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
 
-          {/* Template selector */}
+          {/* Template dropdown */}
           <Text style={labelStyle}>Template</Text>
-          <View style={styles.templateRow}>
-            {TEMPLATE_OPTIONS.map((tpl) => {
-              const active = selectedTemplate === tpl.id;
-              return (
-                <TouchableOpacity
-                  key={tpl.id}
-                  onPress={() => { Haptics.selectionAsync(); setSelectedTemplate(active ? null : tpl.id); }}
-                  style={[
-                    styles.templateChip,
-                    {
-                      borderColor: active ? colors.primary : colors.border,
-                      backgroundColor: active ? colors.primary : colors.card,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.templateChipText, { color: active ? colors.primaryForeground : colors.foreground }]}>
-                    {tpl.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          <TouchableOpacity
+            onPress={() => { Haptics.selectionAsync(); setShowTemplatePicker(true); }}
+            style={[styles.select, { borderColor: selectedTemplate ? colors.primary : colors.border, backgroundColor: colors.card }]}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.selectText, { color: selectedTemplate ? colors.foreground : colors.mutedForeground }]}>
+              {selectedTemplateLabel ?? "Select a template…"}
+            </Text>
+            <Feather name="chevron-down" size={16} color={colors.mutedForeground} />
+          </TouchableOpacity>
 
           {/* Stations Ahead selector */}
           <Text style={labelStyle}>Stations Ahead</Text>
@@ -206,6 +198,47 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
+
+      {/* Template picker modal */}
+      <Modal
+        visible={showTemplatePicker}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowTemplatePicker(false)}
+      >
+        <Pressable style={styles.pickerBackdrop} onPress={() => setShowTemplatePicker(false)}>
+          <Pressable
+            style={[styles.pickerSheet, { backgroundColor: colors.card, borderColor: colors.border }]}
+            onPress={() => {}}
+          >
+            <Text style={[styles.pickerTitle, { color: colors.mutedForeground }]}>SELECT TEMPLATE</Text>
+            {TEMPLATE_OPTIONS.map((tpl, i) => {
+              const active = selectedTemplate === tpl.id;
+              const isLast = i === TEMPLATE_OPTIONS.length - 1;
+              return (
+                <TouchableOpacity
+                  key={tpl.id}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setSelectedTemplate(tpl.id);
+                    setShowTemplatePicker(false);
+                  }}
+                  style={[
+                    styles.pickerRow,
+                    !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+                  ]}
+                  activeOpacity={0.6}
+                >
+                  <Text style={[styles.pickerRowText, { color: active ? colors.primary : colors.foreground }]}>
+                    {tpl.label}
+                  </Text>
+                  {active && <Feather name="check" size={16} color={colors.primary} />}
+                </TouchableOpacity>
+              );
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
     </Modal>
   );
 }
@@ -231,6 +264,16 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: "Inter_400Regular",
   },
+  select: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  selectText: { fontSize: 15, fontFamily: "Inter_400Regular", flex: 1 },
   templateRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -251,4 +294,32 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   createBtnText: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  pickerBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 32,
+  },
+  pickerSheet: {
+    width: "100%",
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  pickerTitle: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 0.8,
+    textAlign: "center",
+    paddingVertical: 12,
+  },
+  pickerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+  },
+  pickerRowText: { fontSize: 16, fontFamily: "Inter_400Regular" },
 });
