@@ -406,7 +406,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             }}
             activeOpacity={0.7}
           >
-            <Text style={[styles.toggleLabel, { color: colors.foreground }]}>Photo not needed / relevant</Text>
+            <Text style={[styles.toggleLabel, { color: colors.foreground }]}>Photo not needed</Text>
             <View
               style={[
                 styles.checkbox,

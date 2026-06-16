@@ -120,7 +120,7 @@ export function seedEntriesFromTemplate(logLocalId: string, templateId: string, 
     db.runSync(
       `INSERT INTO photo_entries
         (id,server_id,log_id,sort_order,dso,entry_type,photo_number,category,location,looking,description,fua,is_required,photo_url,local_photo,synced,dirty,created_at,updated_at)
-       VALUES (?,NULL,?,?,NULL,?,NULL,?,?,?,?,0,0,NULL,NULL,0,1,?,?)`,
+       VALUES (?,NULL,?,?,NULL,?,NULL,?,?,?,?,0,1,NULL,NULL,0,1,?,?)`,
       [entryId, logLocalId, e.sortOrder, e.entryType, e.category, e.location ?? null, e.looking ?? null, e.description, ts, ts]
     );
     enqueue("create_entry", { localEntryId: entryId, localLogId: logLocalId });
@@ -318,7 +318,7 @@ export function createEntry(
   db.runSync(
     `INSERT INTO photo_entries
       (id,server_id,log_id,sort_order,dso,entry_type,photo_number,category,location,looking,description,fua,is_required,photo_url,local_photo,synced,dirty,created_at,updated_at)
-     VALUES (?,NULL,?,?,NULL,?,NULL,?,?,?,?,0,0,NULL,NULL,0,1,?,?)`,
+     VALUES (?,NULL,?,?,NULL,?,NULL,?,?,?,?,0,1,NULL,NULL,0,1,?,?)`,
     [entryId, logId, sortOrder, entryType, data?.category ?? "", data?.location ?? null, data?.looking ?? null, data?.description ?? "", ts, ts]
   );
   enqueue("create_entry", { localEntryId: entryId, localLogId: logId });
