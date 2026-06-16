@@ -227,6 +227,12 @@ export default function Settings() {
   const [renameValue, setRenameValue] = useState("");
   const renameInputRef = useRef<HTMLInputElement>(null);
 
+  // Copy entries state
+  const [copyDialogOpen, setCopyDialogOpen] = useState(false);
+  const [copySourceId, setCopySourceId] = useState<string>("");
+  const [copyEntryType, setCopyEntryType] = useState<"inventory" | "defect" | "both">("defect");
+  const [copyMode, setCopyMode] = useState<"append" | "replace">("append");
+
   // Import state
   const [importing, setImporting] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -578,6 +584,53 @@ export default function Settings() {
     }
   };
 
+  // ── Copy entries from another template ────────────────────────────────────────
+  const openCopyDialog = () => {
+    const otherTpl = (templates ?? []).find((t) => t.id !== selectedId);
+    setCopySourceId(otherTpl?.id ?? "");
+    setCopyEntryType(activeTab);
+    setCopyMode("append");
+    setCopyDialogOpen(true);
+  };
+
+  const handleCopyEntries = () => {
+    if (!copySourceId || !templates) return;
+    const srcTpl = templates.find((t) => t.id === copySourceId);
+    if (!srcTpl) return;
+
+    const typesToCopy: ("inventory" | "defect")[] =
+      copyEntryType === "both" ? ["inventory", "defect"] : [copyEntryType];
+
+    const srcRows = tagRows(
+      (srcTpl.entries ?? [])
+        .filter((e) => typesToCopy.includes((e.entryType as "inventory" | "defect") ?? "inventory"))
+        .map(entryToRow)
+    );
+
+    setRows((prev) => {
+      if (copyMode === "replace") {
+        const kept = prev.filter(
+          (r) => !typesToCopy.includes((r.entryType ?? "inventory") as "inventory" | "defect")
+        );
+        return [...kept, ...srcRows];
+      }
+      return [...prev, ...srcRows];
+    });
+
+    setDirty(true);
+    setSaved(false);
+    setCopyDialogOpen(false);
+  };
+
+  const copySourceTemplate = templates?.find((t) => t.id === copySourceId);
+  const copyPreviewCount =
+    copySourceTemplate
+      ? (copySourceTemplate.entries ?? []).filter((e) => {
+          const et = (e.entryType as "inventory" | "defect") ?? "inventory";
+          return copyEntryType === "both" ? true : et === copyEntryType;
+        }).length
+      : 0;
+
   // ── Delete template ───────────────────────────────────────────────────────────
   const handleDelete = (id: string) => {
     const tplName = templates?.find((t) => t.id === id)?.name ?? id;
@@ -819,7 +872,18 @@ export default function Settings() {
                   </button>
                 );
               })}
-              <div className="ml-auto pr-3">
+              <div className="ml-auto pr-3 flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="gap-1.5 h-8 text-muted-foreground"
+                  onClick={openCopyDialog}
+                  disabled={!templates || templates.filter((t) => t.id !== selectedId).length === 0}
+                  title="Copy entries from another template"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy from…
+                </Button>
                 <Button variant="ghost" size="sm" className="gap-1.5 h-8" onClick={addRow}>
                   <Plus className="h-3.5 w-3.5" />
                   Add {activeTab === "inventory" ? "Inventory" : "Defect"} Row
@@ -1082,6 +1146,103 @@ export default function Settings() {
           </CardContent>
         </Card>
       </main>
+
+      {/* Copy Entries Dialog */}
+      <Dialog open={copyDialogOpen} onOpenChange={setCopyDialogOpen}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Copy entries from another template</DialogTitle>
+            <DialogDescription>
+              Choose a source template and which entry types to copy into <strong>{selectedTemplate?.name}</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-4 py-1">
+            {/* Source template */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium">Copy from</label>
+              <Select value={copySourceId} onValueChange={setCopySourceId}>
+                <SelectTrigger className="h-9 text-sm">
+                  <SelectValue placeholder="Select a template…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(templates ?? []).filter((t) => t.id !== selectedId).map((t) => (
+                    <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Entry type */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium">What to copy</label>
+              <div className="grid grid-cols-3 gap-2">
+                {(["inventory", "defect", "both"] as const).map((type) => (
+                  <button
+                    key={type}
+                    onClick={() => setCopyEntryType(type)}
+                    className={`px-3 py-2 rounded-md border text-sm font-medium transition-colors ${
+                      copyEntryType === type
+                        ? "border-primary bg-primary/5 text-primary"
+                        : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                    }`}
+                  >
+                    {type === "inventory" ? "Inventory" : type === "defect" ? "Defect" : "Both"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Merge mode */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium">How to apply</label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => setCopyMode("append")}
+                  className={`flex flex-col items-start gap-0.5 px-3 py-2.5 rounded-md border text-sm transition-colors ${
+                    copyMode === "append"
+                      ? "border-primary bg-primary/5 text-primary"
+                      : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                  }`}
+                >
+                  <span className="font-medium">Append</span>
+                  <span className="text-xs opacity-70">Add to existing rows</span>
+                </button>
+                <button
+                  onClick={() => setCopyMode("replace")}
+                  className={`flex flex-col items-start gap-0.5 px-3 py-2.5 rounded-md border text-sm transition-colors ${
+                    copyMode === "replace"
+                      ? "border-primary bg-primary/5 text-primary"
+                      : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                  }`}
+                >
+                  <span className="font-medium">Replace</span>
+                  <span className="text-xs opacity-70">Overwrite copied types</span>
+                </button>
+              </div>
+            </div>
+
+            {copySourceId && (
+              <p className="text-xs text-muted-foreground bg-muted/40 rounded-md px-3 py-2">
+                {copyPreviewCount > 0
+                  ? <>Will copy <strong>{copyPreviewCount}</strong> {copyEntryType === "both" ? "total" : copyEntryType} {copyPreviewCount === 1 ? "row" : "rows"} from <strong>{copySourceTemplate?.name}</strong>{copyMode === "replace" ? ", replacing existing rows of those types" : ""}.</>
+                  : <>No {copyEntryType === "both" ? "" : `${copyEntryType} `}rows found in <strong>{copySourceTemplate?.name}</strong>.</>
+                }
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCopyDialogOpen(false)}>Cancel</Button>
+            <Button
+              onClick={handleCopyEntries}
+              disabled={!copySourceId || copyPreviewCount === 0}
+              className="gap-2"
+            >
+              <Copy className="h-4 w-4" />
+              Copy {copyPreviewCount > 0 ? `${copyPreviewCount} rows` : "entries"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Import Dialog */}
       <Dialog open={importDialogOpen} onOpenChange={(v) => { if (!v) { setImportDialogOpen(false); setImportParsed(null); } }}>
