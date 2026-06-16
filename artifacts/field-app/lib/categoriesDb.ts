@@ -56,6 +56,34 @@ export function upsertTemplateCategoriesForType(
   });
 }
 
+export interface AvailableTemplate {
+  id: string;
+  name: string;
+}
+
+/**
+ * Persist a template's id and display name so the New Log picker can show
+ * all server-side templates without relying on a hardcoded list.
+ */
+export function upsertTemplate(id: string, name: string): void {
+  if (Platform.OS === "web") return;
+  getDb().runSync(
+    `INSERT OR REPLACE INTO templates (id, name) VALUES (?, ?)`,
+    [id, name]
+  );
+}
+
+/**
+ * Return all templates cached from the server, in insertion order.
+ * Returns an empty array before the first successful sync.
+ */
+export function getAvailableTemplates(): AvailableTemplate[] {
+  if (Platform.OS === "web") return [];
+  return getDb().getAllSync<AvailableTemplate>(
+    `SELECT id, name FROM templates ORDER BY rowid ASC`
+  );
+}
+
 export interface TemplateEntryRow {
   id: string;
   template_id: string;

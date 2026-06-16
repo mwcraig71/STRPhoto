@@ -16,7 +16,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { getMetaValue, setMetaValue } from "@/lib/db";
+import { getAvailableTemplates, type AvailableTemplate } from "@/lib/categoriesDb";
 import { TEMPLATE_OPTIONS } from "@/lib/templateData";
+
+const FALLBACK_TEMPLATES: AvailableTemplate[] = TEMPLATE_OPTIONS.map((t) => ({ id: t.id, name: t.label }));
 
 const DIRECTIONS = ["North", "East", "South", "West"] as const;
 type Direction = typeof DIRECTIONS[number];
@@ -44,8 +47,10 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
   const [team, setTeam] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
+  const [templateOptions, setTemplateOptions] = useState<AvailableTemplate[]>(FALLBACK_TEMPLATES);
 
   // Pre-fill template, title, and team from the last successful create.
+  // Also reload the template list from the DB so newly synced templates appear.
   useEffect(() => {
     if (!visible) return;
     const savedTemplate = getMetaValue("newlog:template");
@@ -55,6 +60,8 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
     if (savedTitle) setTitle(savedTitle);
     if (savedTeam) setTeam(savedTeam);
     setDate(new Date().toISOString().slice(0, 10));
+    const dbTemplates = getAvailableTemplates();
+    setTemplateOptions(dbTemplates.length > 0 ? dbTemplates : FALLBACK_TEMPLATES);
   }, [visible]);
 
   const reset = () => {
@@ -84,7 +91,7 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
 
   const handleClose = () => { reset(); onClose(); };
 
-  const selectedTemplateLabel = TEMPLATE_OPTIONS.find(t => t.id === selectedTemplate)?.label;
+  const selectedTemplateLabel = templateOptions.find(t => t.id === selectedTemplate)?.name;
 
   const inputStyle = [styles.input, { borderColor: colors.border, backgroundColor: colors.card, color: colors.foreground }];
   const labelStyle = [styles.label, { color: colors.mutedForeground }];
@@ -212,9 +219,9 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
             onPress={() => {}}
           >
             <Text style={[styles.pickerTitle, { color: colors.mutedForeground }]}>SELECT TEMPLATE</Text>
-            {TEMPLATE_OPTIONS.map((tpl, i) => {
+            {templateOptions.map((tpl, i) => {
               const active = selectedTemplate === tpl.id;
-              const isLast = i === TEMPLATE_OPTIONS.length - 1;
+              const isLast = i === templateOptions.length - 1;
               return (
                 <TouchableOpacity
                   key={tpl.id}
@@ -230,7 +237,7 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
                   activeOpacity={0.6}
                 >
                   <Text style={[styles.pickerRowText, { color: active ? colors.primary : colors.foreground }]}>
-                    {tpl.label}
+                    {tpl.name}
                   </Text>
                   {active && <Feather name="check" size={16} color={colors.primary} />}
                 </TouchableOpacity>

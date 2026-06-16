@@ -2,7 +2,7 @@ import { Platform } from "react-native";
 import { getDb, getMetaValue, setMetaValue } from "./db";
 import { getPendingOps, dequeue, markAttempt } from "./syncQueue";
 import { upsertLogFromServer, upsertEntryFromServer, getLog, getEntry } from "./logsDb";
-import { upsertTemplateCategoriesForType, upsertTemplateEntries } from "./categoriesDb";
+import { upsertTemplateCategoriesForType, upsertTemplateEntries, upsertTemplate } from "./categoriesDb";
 import { localId, now } from "./localId";
 
 const TEMPLATES_FINGERPRINT_KEY = "templates_fingerprint";
@@ -121,6 +121,7 @@ export async function pullTemplates(): Promise<void> {
       const templateId: string = tpl.id;
       const entries: any[] = tpl.entries ?? [];
 
+      upsertTemplate(templateId, tpl.name ?? templateId);
       upsertTemplateEntries(templateId, entries);
 
       for (const entryType of ["inventory", "defect"] as const) {
