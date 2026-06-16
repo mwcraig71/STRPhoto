@@ -56,7 +56,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
   const [looking, setLooking] = useState("");
-  const [required, setRequired] = useState(false);
+  const [photoNotNeeded, setPhotoNotNeeded] = useState(false);
   const [localPhotoUri, setLocalPhotoUri] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
 
@@ -81,7 +81,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
       setDescription(entry.description ?? "");
       setLocation(entry.location ?? "");
       setLooking(entry.looking ?? "");
-      setRequired(!!entry.is_required);
+      setPhotoNotNeeded(!entry.is_required);
       setLocalPhotoUri(entry.local_photo ?? null);
     }
   }, [entry]);
@@ -196,7 +196,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
       description: description.trim(),
       location: location.trim(),
       looking: looking.trim(),
-      is_required: required,
+      is_required: !photoNotNeeded,
     });
     onClose();
   };
@@ -377,15 +377,19 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             inputStyle={[styles.multiline]}
           />
 
-          <Text style={labelStyle}>Location</Text>
-          <ShortcutInput
-            value={location}
-            onChangeText={setLocation}
-            shortcuts={locShortcuts.shortcuts}
-            activeCategory={category}
-            placeholder="e.g. South Approach"
-            placeholderTextColor={colors.mutedForeground}
-          />
+          {isDefect && (
+            <>
+              <Text style={labelStyle}>Location</Text>
+              <ShortcutInput
+                value={location}
+                onChangeText={setLocation}
+                shortcuts={locShortcuts.shortcuts}
+                activeCategory={category}
+                placeholder="e.g. South Approach"
+                placeholderTextColor={colors.mutedForeground}
+              />
+            </>
+          )}
 
           <Text style={labelStyle}>Looking / Direction</Text>
           <CompassPicker
@@ -398,21 +402,21 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             style={[styles.toggleRow, { borderColor: colors.border, backgroundColor: colors.card }]}
             onPress={() => {
               Haptics.selectionAsync();
-              setRequired((r) => !r);
+              setPhotoNotNeeded((v) => !v);
             }}
             activeOpacity={0.7}
           >
-            <Text style={[styles.toggleLabel, { color: colors.foreground }]}>Required photo</Text>
+            <Text style={[styles.toggleLabel, { color: colors.foreground }]}>Photo not needed / relevant</Text>
             <View
               style={[
                 styles.checkbox,
                 {
-                  borderColor: required ? colors.primary : colors.border,
-                  backgroundColor: required ? colors.primary : "transparent",
+                  borderColor: photoNotNeeded ? colors.primary : colors.border,
+                  backgroundColor: photoNotNeeded ? colors.primary : "transparent",
                 },
               ]}
             >
-              {required && <Feather name="check" size={14} color={colors.primaryForeground} />}
+              {photoNotNeeded && <Feather name="check" size={14} color={colors.primaryForeground} />}
             </View>
           </TouchableOpacity>
 
