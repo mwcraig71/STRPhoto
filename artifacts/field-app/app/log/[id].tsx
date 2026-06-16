@@ -192,14 +192,16 @@ export default function LogDetailScreen() {
         </TouchableOpacity>
         <View style={styles.headerText}>
           <Text style={[styles.logTitle, { color: colors.foreground }]} numberOfLines={1}>
-            {log.title ?? "Untitled"}
+            {log.structure_id ?? "No bridge number"}
+            {log.state && (
+              <Text style={[styles.logTitle, { color: colors.mutedForeground }]}>
+                {"  "}{log.state}
+              </Text>
+            )}
           </Text>
           <View style={styles.headerMeta}>
-            {log.structure_id && (
-              <Text style={[styles.metaChip, { color: colors.mutedForeground }]}>{log.structure_id}</Text>
-            )}
-            {log.state && (
-              <Text style={[styles.metaChip, { color: colors.mutedForeground }]}>{log.state}</Text>
+            {log.title && (
+              <Text style={[styles.metaChip, { color: colors.mutedForeground }]} numberOfLines={1}>{log.title}</Text>
             )}
             {isComplete && (
               <View style={[styles.completeBadge, { backgroundColor: "#16a34a22" }]}>
@@ -261,7 +263,7 @@ export default function LogDetailScreen() {
         </View>
       </View>
 
-      <View style={[styles.tabBar, { borderColor: colors.border, backgroundColor: colors.background }]}>
+      <View style={[styles.tabBar, { backgroundColor: colors.background }]}>
         {(["inventory", "defect"] as Tab[]).map((t) => {
           const active = tab === t;
           return (
@@ -270,10 +272,13 @@ export default function LogDetailScreen() {
               onPress={() => { Haptics.selectionAsync(); setTab(t); }}
               style={[
                 styles.tabBtn,
-                active && { borderBottomColor: colors.primary, borderBottomWidth: 2 },
+                {
+                  backgroundColor: active ? colors.primary : colors.card,
+                  borderColor: active ? colors.primary : colors.border,
+                },
               ]}
             >
-              <Text style={[styles.tabBtnText, { color: active ? colors.primary : colors.mutedForeground }]}>
+              <Text style={[styles.tabBtnText, { color: active ? colors.primaryForeground : colors.foreground }]}>
                 {t === "inventory" ? `Inventory (${invCount})` : `Defects (${defCount})`}
               </Text>
             </TouchableOpacity>
@@ -362,14 +367,17 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 11, fontFamily: "Inter_400Regular" },
   tabBar: {
     flexDirection: "row",
-    borderBottomWidth: 1,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   tabBtn: {
     flex: 1,
     alignItems: "center",
-    paddingVertical: 12,
-    borderBottomWidth: 2,
-    borderBottomColor: "transparent",
+    justifyContent: "center",
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
   },
   tabBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   sectionHeader: {
