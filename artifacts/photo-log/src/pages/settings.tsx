@@ -47,6 +47,7 @@ export interface NcTemplateEntry {
   entryType?: "inventory" | "defect";
   fua?: boolean;
   isRequired?: boolean;
+  repairCategory?: string;
 }
 
 type TaggedRow = NcTemplateEntry & { _id: string };
@@ -64,6 +65,7 @@ function entryToRow(e: TemplateEntry): NcTemplateEntry {
     entryType: (e.entryType as "inventory" | "defect") ?? "inventory",
     fua: e.fua ?? undefined,
     isRequired: e.isRequired ?? undefined,
+    repairCategory: e.repairCategory ?? undefined,
   };
 }
 
@@ -145,6 +147,18 @@ function SortableTemplateRow({
         </TableCell>
         <TableCell className="p-1">
           <Input value={row.description} onChange={(e) => onUpdate(row._id, "description", e.target.value)} className="h-7 text-sm" placeholder="Description" />
+        </TableCell>
+        <TableCell className="p-1 w-28">
+          <select
+            value={row.repairCategory ?? ""}
+            onChange={(e) => onUpdate(row._id, "repairCategory", e.target.value || undefined)}
+            className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
+            <option value="">—</option>
+            <option value="CX">CX</option>
+            <option value="PxX">PxX</option>
+            <option value="FX">FX</option>
+          </select>
         </TableCell>
         {deleteCell}
       </TableRow>
@@ -415,6 +429,7 @@ export default function Settings() {
       location: rest.location || undefined,
       fua: rest.fua,
       isRequired: rest.isRequired,
+      repairCategory: rest.repairCategory || undefined,
     }));
     replaceEntriesMut.mutate(
       { id: selectedId, data: { entries } },
@@ -909,6 +924,10 @@ export default function Settings() {
                     <span className="text-sm text-foreground">Looking</span>
                   </label>
                   <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.defRepairCategory} onChange={() => toggleHiddenColumn("defRepairCategory")} />
+                    <span className="text-sm text-foreground">Repair Cat.</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
                     <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.photoEnd} onChange={() => toggleHiddenColumn("photoEnd")} />
                     <span className="text-sm text-foreground">Photo # (End)</span>
                   </label>
@@ -1025,6 +1044,7 @@ export default function Settings() {
                           <TableHead>Category</TableHead>
                           <TableHead className="w-40">Location</TableHead>
                           <TableHead>Description</TableHead>
+                          <TableHead className="w-28 text-center text-xs">Repair Cat.</TableHead>
                         </>
                       ) : (
                         <>

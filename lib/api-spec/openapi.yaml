@@ -853,6 +853,8 @@ components:
           type: boolean
         defFua:
           type: boolean
+        defRepairCategory:
+          type: boolean
         photoEnd:
           type: boolean
 
@@ -883,6 +885,8 @@ components:
           type: ["boolean", "null"]
         isRequired:
           type: ["boolean", "null"]
+        repairCategory:
+          type: ["string", "null"]
 
     TemplateEntryInput:
       type: object
@@ -904,6 +908,8 @@ components:
           type: boolean
         isRequired:
           type: boolean
+        repairCategory:
+          type: string
 
     TemplateEntriesInput:
       type: object

@@ -16,4 +16,5 @@ export interface TemplateEntryInput {
   location?: string;
   fua?: boolean;
   isRequired?: boolean;
+  repairCategory?: string;
 }

@@ -8,6 +8,7 @@ export interface ColumnVisibilityJson {
   defLooking?: boolean;
   defLocation?: boolean;
   defFua?: boolean;
+  defRepairCategory?: boolean;
   photoEnd?: boolean;
 }
 
@@ -40,6 +41,7 @@ export const templateEntriesTable = pgTable("template_entries", {
   location: text("location"),
   fua: boolean("fua"),
   isRequired: boolean("is_required"),
+  repairCategory: text("repair_category"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

@@ -26,4 +26,6 @@ export interface TemplateEntry {
   fua?: boolean | null;
   /** @nullable */
   isRequired?: boolean | null;
+  /** @nullable */
+  repairCategory?: string | null;
 }

@@ -6,6 +6,12 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Added — Repair Category column in Defect Photos (Settings)
+- **DB**: new `repair_category` text column on `template_entries` table — migration applied
+- **API spec + codegen**: `repairCategory` added to `TemplateEntry` (nullable string) and `TemplateEntryInput`; `defRepairCategory` added to `ColumnVisibility`; codegen re-run
+- **API routes**: `repairCategory` threaded through all three entry insert paths (seed, copy-from-source, replace-entries) and the Zod validation schema; `defRepairCategory` added to `templateUpdateSchema`
+- **Settings page**: Defect Photos table now shows a "Repair Cat." column with a dropdown (—, CX, PxX, FX); value is saved with template entries on Save Changes; "Hide columns" bar on the Defect tab includes a "Repair Cat." toggle that controls column visibility in the photo log editor
+
 ### Added — Bridge Monkey logo and branding
 - Generated new app logo: monkey hanging from bridge truss while holding a camera up to its face, red/orange silhouette on black background — matches the visual style of the original Bridge Monkey .ai file
 - **Field app**: `assets/images/icon.png` replaced with new logo; app display name changed from "Bridge Field" to "Bridge Monkey"; splash screen background updated to `#000000` to match the logo

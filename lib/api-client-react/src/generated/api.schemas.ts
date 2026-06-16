@@ -285,6 +285,7 @@ export interface ColumnVisibility {
   defLooking?: boolean;
   defLocation?: boolean;
   defFua?: boolean;
+  defRepairCategory?: boolean;
   photoEnd?: boolean;
 }
 
@@ -315,6 +316,8 @@ export interface TemplateEntry {
   fua?: boolean | null;
   /** @nullable */
   isRequired?: boolean | null;
+  /** @nullable */
+  repairCategory?: string | null;
 }
 
 export type TemplateEntryInputEntryType =
@@ -334,6 +337,7 @@ export interface TemplateEntryInput {
   location?: string;
   fua?: boolean;
   isRequired?: boolean;
+  repairCategory?: string;
 }
 
 export interface TemplateEntriesInput {

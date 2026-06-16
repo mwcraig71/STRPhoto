@@ -7,12 +7,13 @@ export type { ColumnVisibility };
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 export interface ColumnVisibility {
-  invLooking?: boolean;   // true = hidden on inventory tab
-  invLocation?: boolean;  // true = hidden on inventory tab
-  defLooking?: boolean;   // true = hidden on defect tab
-  defLocation?: boolean;  // true = hidden on defect tab
-  defFua?: boolean;       // true = hidden on defect tab
-  photoEnd?: boolean;     // true = hidden on both tabs (hides Photo # End column)
+  invLooking?: boolean;          // true = hidden on inventory tab
+  invLocation?: boolean;         // true = hidden on inventory tab
+  defLooking?: boolean;          // true = hidden on defect tab
+  defLocation?: boolean;         // true = hidden on defect tab
+  defFua?: boolean;              // true = hidden on defect tab
+  defRepairCategory?: boolean;   // true = hidden on defect tab
+  photoEnd?: boolean;            // true = hidden on both tabs (hides Photo # End column)
 }
 
 export interface TemplateConfig {

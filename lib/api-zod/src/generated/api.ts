@@ -467,6 +467,7 @@ export const ListTemplatesResponseItem = zod.object({
       defLooking: zod.boolean().optional(),
       defLocation: zod.boolean().optional(),
       defFua: zod.boolean().optional(),
+      defRepairCategory: zod.boolean().optional(),
       photoEnd: zod.boolean().optional(),
     })
     .optional(),
@@ -506,6 +507,7 @@ export const ListTemplatesResponseItem = zod.object({
       location: zod.string().nullish(),
       fua: zod.boolean().nullish(),
       isRequired: zod.boolean().nullish(),
+      repairCategory: zod.string().nullish(),
     }),
   ),
 });
@@ -539,6 +541,7 @@ export const UpdateTemplateBody = zod.object({
       defLooking: zod.boolean().optional(),
       defLocation: zod.boolean().optional(),
       defFua: zod.boolean().optional(),
+      defRepairCategory: zod.boolean().optional(),
       photoEnd: zod.boolean().optional(),
     })
     .optional(),
@@ -573,6 +576,7 @@ export const UpdateTemplateResponse = zod.object({
       defLooking: zod.boolean().optional(),
       defLocation: zod.boolean().optional(),
       defFua: zod.boolean().optional(),
+      defRepairCategory: zod.boolean().optional(),
       photoEnd: zod.boolean().optional(),
     })
     .optional(),
@@ -612,6 +616,7 @@ export const UpdateTemplateResponse = zod.object({
       location: zod.string().nullish(),
       fua: zod.boolean().nullish(),
       isRequired: zod.boolean().nullish(),
+      repairCategory: zod.string().nullish(),
     }),
   ),
 });
@@ -641,6 +646,7 @@ export const ReplaceTemplateEntriesBody = zod.object({
       location: zod.string().optional(),
       fua: zod.boolean().optional(),
       isRequired: zod.boolean().optional(),
+      repairCategory: zod.string().optional(),
     }),
   ),
 });
@@ -656,6 +662,7 @@ export const ReplaceTemplateEntriesResponse = zod.object({
       defLooking: zod.boolean().optional(),
       defLocation: zod.boolean().optional(),
       defFua: zod.boolean().optional(),
+      defRepairCategory: zod.boolean().optional(),
       photoEnd: zod.boolean().optional(),
     })
     .optional(),
@@ -695,6 +702,7 @@ export const ReplaceTemplateEntriesResponse = zod.object({
       location: zod.string().nullish(),
       fua: zod.boolean().nullish(),
       isRequired: zod.boolean().nullish(),
+      repairCategory: zod.string().nullish(),
     }),
   ),
 });

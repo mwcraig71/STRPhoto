@@ -12,5 +12,6 @@ export interface ColumnVisibility {
   defLooking?: boolean;
   defLocation?: boolean;
   defFua?: boolean;
+  defRepairCategory?: boolean;
   photoEnd?: boolean;
 }
