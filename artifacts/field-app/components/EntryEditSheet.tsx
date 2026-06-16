@@ -56,7 +56,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
   const [looking, setLooking] = useState("");
-  const [photoNotNeeded, setPhotoNotNeeded] = useState(false);
+  const [requiredPhoto, setRequiredPhoto] = useState(false);
   const [localPhotoUri, setLocalPhotoUri] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
 
@@ -81,7 +81,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
       setDescription(entry.description ?? "");
       setLocation(entry.location ?? "");
       setLooking(entry.looking ?? "");
-      setPhotoNotNeeded(!entry.is_required);
+      setRequiredPhoto(!!entry.is_required);
       setLocalPhotoUri(entry.local_photo ?? null);
     }
   }, [entry]);
@@ -196,7 +196,7 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
       description: description.trim(),
       location: location.trim(),
       looking: looking.trim(),
-      is_required: !photoNotNeeded,
+      is_required: requiredPhoto,
     });
     onClose();
   };
@@ -402,21 +402,23 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             style={[styles.toggleRow, { borderColor: colors.border, backgroundColor: colors.card }]}
             onPress={() => {
               Haptics.selectionAsync();
-              setPhotoNotNeeded((v) => !v);
+              setRequiredPhoto((v) => !v);
             }}
             activeOpacity={0.7}
           >
-            <Text style={[styles.toggleLabel, { color: colors.foreground }]}>Photo not needed</Text>
+            <Text style={[styles.toggleLabel, { color: colors.foreground }]}>
+              {isDefect ? "Required photo" : "Photo not needed"}
+            </Text>
             <View
               style={[
                 styles.checkbox,
                 {
-                  borderColor: photoNotNeeded ? colors.primary : colors.border,
-                  backgroundColor: photoNotNeeded ? colors.primary : "transparent",
+                  borderColor: (isDefect ? requiredPhoto : !requiredPhoto) ? colors.primary : colors.border,
+                  backgroundColor: (isDefect ? requiredPhoto : !requiredPhoto) ? colors.primary : "transparent",
                 },
               ]}
             >
-              {photoNotNeeded && <Feather name="check" size={14} color={colors.primaryForeground} />}
+              {(isDefect ? requiredPhoto : !requiredPhoto) && <Feather name="check" size={14} color={colors.primaryForeground} />}
             </View>
           </TouchableOpacity>
 
@@ -444,6 +446,19 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
             </View>
           ) : (
             <View style={[styles.photoPickerRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              <TouchableOpacity
+                style={[styles.photoPickerBtn, { borderColor: colors.border }]}
+                onPress={pickPhoto}
+                disabled={picking}
+                activeOpacity={0.7}
+              >
+                {picking ? (
+                  <ActivityIndicator size="small" color={colors.mutedForeground} />
+                ) : (
+                  <Feather name="image" size={20} color={colors.mutedForeground} />
+                )}
+                <Text style={[styles.photoPickerBtnText, { color: colors.foreground }]}>Choose Photo</Text>
+              </TouchableOpacity>
               {Platform.OS !== "web" && (
                 <TouchableOpacity
                   style={[styles.photoPickerBtn, { borderColor: colors.border }]}
@@ -459,36 +474,23 @@ export function EntryEditSheet({ visible, entry, templateId, onClose, onSave, on
                   <Text style={[styles.photoPickerBtnText, { color: colors.foreground }]}>Camera</Text>
                 </TouchableOpacity>
               )}
-              <TouchableOpacity
-                style={[styles.photoPickerBtn, { borderColor: colors.border }]}
-                onPress={pickPhoto}
-                disabled={picking}
-                activeOpacity={0.7}
-              >
-                {picking ? (
-                  <ActivityIndicator size="small" color={colors.mutedForeground} />
-                ) : (
-                  <Feather name="image" size={20} color={colors.mutedForeground} />
-                )}
-                <Text style={[styles.photoPickerBtnText, { color: colors.foreground }]}>Choose Photo</Text>
-              </TouchableOpacity>
             </View>
           )}
 
           <View style={styles.secondaryActions}>
-            <TouchableOpacity
-              style={[styles.secondaryBtn, { borderColor: colors.border }]}
-              onPress={handleDuplicate}
-            >
-              <Feather name="copy" size={16} color={colors.foreground} />
-              <Text style={[styles.secondaryBtnText, { color: colors.foreground }]}>Duplicate</Text>
-            </TouchableOpacity>
             <TouchableOpacity
               style={[styles.secondaryBtn, { borderColor: colors.destructive }]}
               onPress={handleDelete}
             >
               <Feather name="trash-2" size={16} color={colors.destructive} />
               <Text style={[styles.secondaryBtnText, { color: colors.destructive }]}>Delete</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.secondaryBtn, { borderColor: colors.border }]}
+              onPress={handleDuplicate}
+            >
+              <Feather name="copy" size={16} color={colors.foreground} />
+              <Text style={[styles.secondaryBtnText, { color: colors.foreground }]}>Duplicate</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>

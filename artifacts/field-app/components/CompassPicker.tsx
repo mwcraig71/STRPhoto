@@ -182,15 +182,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 1,
   },
   btn: {
-    width: 38,
-    height: 36,
-    borderRadius: 8,
+    width: 32,
+    height: 32,
+    borderRadius: 6,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
   detectBtn: {
-    width: 38,
+    width: 32,
     marginLeft: 4,
   },
   btnText: {
