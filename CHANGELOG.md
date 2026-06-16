@@ -6,6 +6,11 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Added — Bridge Monkey logo and branding
+- Generated new app logo: monkey hanging from bridge truss while holding a camera up to its face, red/orange silhouette on black background — matches the visual style of the original Bridge Monkey .ai file
+- **Field app**: `assets/images/icon.png` replaced with new logo; app display name changed from "Bridge Field" to "Bridge Monkey"; splash screen background updated to `#000000` to match the logo
+- **Web app**: favicon updated to PNG logo; nav now shows the logo image alongside "Bridge Monkey" wordmark; page title, OG tags, and Twitter card metadata updated to "Bridge Monkey — Photo Log"
+
 ### Added — In-app feedback (bug reports + suggestions)
 - **Database**: new `app_feedback` table (type, message, platform, status, createdAt) — migration applied automatically on API start
 - **API** (`POST /api/feedback`, `GET /api/feedback`, `PATCH /api/feedback/:id`) — OpenAPI-first; Zod-validated; generated React Query hooks for web

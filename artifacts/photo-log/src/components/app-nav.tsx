@@ -25,7 +25,8 @@ export default function AppNav({ actions }: AppNavProps) {
     <header className="sticky top-0 z-20 bg-card border-b shadow-sm">
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 sm:gap-6 min-w-0">
-          <span className="font-bold text-sm tracking-tight whitespace-nowrap">Bridge Photo Log</span>
+          <img src="/logo.png" alt="Bridge Monkey" className="h-7 w-7 rounded" />
+          <span className="font-bold text-sm tracking-tight whitespace-nowrap hidden sm:inline">Bridge Monkey</span>
           <nav className="flex items-center gap-1">
             {TABS.map(({ href, label, icon: Icon, desktopOnly }) => (
               <Link key={href} href={href}>

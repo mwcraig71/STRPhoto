@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Bridge Field",
+    "name": "Bridge Monkey",
     "slug": "field-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -11,7 +11,7 @@
     "splash": {
       "image": "./assets/images/icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#f6f8fa"
+      "backgroundColor": "#000000"
     },
     "ios": {
       "supportsTablet": false,
