@@ -152,16 +152,6 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
             })}
           </View>
 
-          <Text style={labelStyle}>Title</Text>
-          <TextInput
-            style={inputStyle}
-            value={title}
-            onChangeText={setTitle}
-            placeholder="e.g. Inspection 05/28/2026"
-            placeholderTextColor={colors.mutedForeground}
-            returnKeyType="next"
-          />
-
           <Text style={labelStyle}>Structure ID</Text>
           <TextInput
             style={inputStyle}
@@ -189,6 +179,16 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
             value={date}
             onChangeText={setDate}
             placeholder="YYYY-MM-DD"
+            placeholderTextColor={colors.mutedForeground}
+            returnKeyType="next"
+          />
+
+          <Text style={labelStyle}>Title <Text style={{ textTransform: "none", letterSpacing: 0 }}>(optional)</Text></Text>
+          <TextInput
+            style={inputStyle}
+            value={title}
+            onChangeText={setTitle}
+            placeholder="e.g. Inspection 05/28/2026"
             placeholderTextColor={colors.mutedForeground}
             returnKeyType="done"
           />
