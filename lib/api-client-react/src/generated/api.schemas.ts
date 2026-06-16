@@ -286,6 +286,8 @@ export interface ColumnVisibility {
   defLocation?: boolean;
   defFua?: boolean;
   defRepairCategory?: boolean;
+  defCommentStatus?: boolean;
+  defReportFlag?: boolean;
   photoEnd?: boolean;
 }
 
@@ -318,6 +320,10 @@ export interface TemplateEntry {
   isRequired?: boolean | null;
   /** @nullable */
   repairCategory?: string | null;
+  /** @nullable */
+  commentStatus?: string | null;
+  /** @nullable */
+  reportFlag?: boolean | null;
 }
 
 export type TemplateEntryInputEntryType =
@@ -338,6 +344,8 @@ export interface TemplateEntryInput {
   fua?: boolean;
   isRequired?: boolean;
   repairCategory?: string;
+  commentStatus?: string;
+  reportFlag?: boolean;
 }
 
 export interface TemplateEntriesInput {

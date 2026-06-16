@@ -13,6 +13,8 @@ export interface ColumnVisibility {
   defLocation?: boolean;         // true = hidden on defect tab
   defFua?: boolean;              // true = hidden on defect tab
   defRepairCategory?: boolean;   // true = hidden on defect tab
+  defCommentStatus?: boolean;    // true = hidden on defect tab
+  defReportFlag?: boolean;       // true = hidden on defect tab
   photoEnd?: boolean;            // true = hidden on both tabs (hides Photo # End column)
 }
 
@@ -76,6 +78,9 @@ export function syncTemplatesCache(templates: Template[]): void {
       entryType: (e.entryType as "inventory" | "defect") ?? "inventory",
       fua: e.fua ?? undefined,
       isRequired: e.isRequired ?? undefined,
+      repairCategory: e.repairCategory ?? undefined,
+      commentStatus: e.commentStatus ?? undefined,
+      reportFlag: e.reportFlag ?? undefined,
     }));
     localStorage.setItem(entriesKey(t.id), JSON.stringify(entries));
   }

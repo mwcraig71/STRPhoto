@@ -28,4 +28,8 @@ export interface TemplateEntry {
   isRequired?: boolean | null;
   /** @nullable */
   repairCategory?: string | null;
+  /** @nullable */
+  commentStatus?: string | null;
+  /** @nullable */
+  reportFlag?: boolean | null;
 }

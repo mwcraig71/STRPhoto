@@ -17,4 +17,6 @@ export interface TemplateEntryInput {
   fua?: boolean;
   isRequired?: boolean;
   repairCategory?: string;
+  commentStatus?: string;
+  reportFlag?: boolean;
 }

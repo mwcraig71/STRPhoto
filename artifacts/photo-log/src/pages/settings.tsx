@@ -48,6 +48,8 @@ export interface NcTemplateEntry {
   fua?: boolean;
   isRequired?: boolean;
   repairCategory?: string;
+  commentStatus?: string;
+  reportFlag?: boolean;
 }
 
 type TaggedRow = NcTemplateEntry & { _id: string };
@@ -66,6 +68,8 @@ function entryToRow(e: TemplateEntry): NcTemplateEntry {
     fua: e.fua ?? undefined,
     isRequired: e.isRequired ?? undefined,
     repairCategory: e.repairCategory ?? undefined,
+    commentStatus: e.commentStatus ?? undefined,
+    reportFlag: e.reportFlag ?? undefined,
   };
 }
 
@@ -159,6 +163,26 @@ function SortableTemplateRow({
             <option value="PX">PX</option>
             <option value="FX">FX</option>
           </select>
+        </TableCell>
+        <TableCell className="p-1 w-28">
+          <select
+            value={row.commentStatus ?? ""}
+            onChange={(e) => onUpdate(row._id, "commentStatus", e.target.value || undefined)}
+            className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
+            <option value="">—</option>
+            <option value="New">New</option>
+            <option value="Updated">Updated</option>
+            <option value="No change">No change</option>
+          </select>
+        </TableCell>
+        <TableCell className="p-1 w-12 text-center">
+          <input
+            type="checkbox"
+            checked={!!row.reportFlag}
+            onChange={(e) => onUpdate(row._id, "reportFlag", e.target.checked)}
+            className="h-4 w-4 rounded accent-primary cursor-pointer"
+          />
         </TableCell>
         {deleteCell}
       </TableRow>
@@ -430,6 +454,8 @@ export default function Settings() {
       fua: rest.fua,
       isRequired: rest.isRequired,
       repairCategory: rest.repairCategory || undefined,
+      commentStatus: rest.commentStatus || undefined,
+      reportFlag: rest.reportFlag,
     }));
     replaceEntriesMut.mutate(
       { id: selectedId, data: { entries } },
@@ -928,6 +954,14 @@ export default function Settings() {
                     <span className="text-sm text-foreground">Repair Cat.</span>
                   </label>
                   <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.defCommentStatus} onChange={() => toggleHiddenColumn("defCommentStatus")} />
+                    <span className="text-sm text-foreground">Comment Status</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.defReportFlag} onChange={() => toggleHiddenColumn("defReportFlag")} />
+                    <span className="text-sm text-foreground">Report Flag</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
                     <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.photoEnd} onChange={() => toggleHiddenColumn("photoEnd")} />
                     <span className="text-sm text-foreground">Photo # (End)</span>
                   </label>
@@ -1045,6 +1079,8 @@ export default function Settings() {
                           <TableHead className="w-40">Location</TableHead>
                           <TableHead>Description</TableHead>
                           <TableHead className="w-28 text-center text-xs">Repair Cat.</TableHead>
+                          <TableHead className="w-28 text-center text-xs">Comment Status</TableHead>
+                          <TableHead className="w-12 text-center text-xs">Report Flag</TableHead>
                         </>
                       ) : (
                         <>
@@ -1062,7 +1098,7 @@ export default function Settings() {
                   <TableBody>
                     {filteredRows.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={8} className="text-center py-10 text-muted-foreground italic text-sm">
+                        <TableCell colSpan={activeTab === "defect" ? 11 : 9} className="text-center py-10 text-muted-foreground italic text-sm">
                           {activeTab === "inventory"
                             ? "No inventory rows — click \"Add Inventory Row\" to get started."
                             : "No defect rows — click \"Add Defect Row\" to document defect photo slots."}
@@ -1090,7 +1126,7 @@ export default function Settings() {
                             return (
                               <React.Fragment key={`grp-${category}`}>
                                 <TableRow className="bg-muted/50 hover:bg-muted/70 select-none border-t-2 border-border/40 group/hdr">
-                                  <TableCell colSpan={8} className="py-1.5 px-2">
+                                  <TableCell colSpan={activeTab === "defect" ? 11 : 9} className="py-1.5 px-2">
                                     <div className="flex items-center gap-2">
                                       <button
                                         onClick={() => toggleGroup(category)}

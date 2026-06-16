@@ -855,6 +855,10 @@ components:
           type: boolean
         defRepairCategory:
           type: boolean
+        defCommentStatus:
+          type: boolean
+        defReportFlag:
+          type: boolean
         photoEnd:
           type: boolean
 
@@ -887,6 +891,10 @@ components:
           type: ["boolean", "null"]
         repairCategory:
           type: ["string", "null"]
+        commentStatus:
+          type: ["string", "null"]
+        reportFlag:
+          type: ["boolean", "null"]
 
     TemplateEntryInput:
       type: object
@@ -910,6 +918,10 @@ components:
           type: boolean
         repairCategory:
           type: string
+        commentStatus:
+          type: string
+        reportFlag:
+          type: boolean
 
     TemplateEntriesInput:
       type: object

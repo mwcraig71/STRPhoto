@@ -6,6 +6,17 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ## [Unreleased]
 
+### Added — Repair Category, Comment Status, and Report Flag columns in Defect Photos (Settings)
+- **DB**: `repair_category`, `comment_status`, `report_flag` columns added to `template_entries` — migration applied
+- **API spec + codegen**: `repairCategory`, `commentStatus`, `reportFlag` added to `TemplateEntry` and `TemplateEntryInput`; `defRepairCategory`, `defCommentStatus`, `defReportFlag` added to `ColumnVisibility`; codegen re-run
+- **API routes**: all three new fields threaded through seed, copy, and replace entry paths; Zod schema updated; `templateUpdateSchema` includes the new visibility flags
+- **Settings page**: Defect Photos table now shows three new columns:
+  - **Repair Cat.** — dropdown (—, CX, PX, FX)
+  - **Comment Status** — dropdown (—, New, Updated, No change)
+  - **Report Flag** — checkbox
+  - All three have hide toggles in the "Hide columns" bar on the Defect tab
+- **Template store**: `syncTemplatesCache` now includes `repairCategory`, `commentStatus`, and `reportFlag` in localStorage entry serialization
+
 ### Added — Repair Category column in Defect Photos (Settings)
 - **DB**: new `repair_category` text column on `template_entries` table — migration applied
 - **API spec + codegen**: `repairCategory` added to `TemplateEntry` (nullable string) and `TemplateEntryInput`; `defRepairCategory` added to `ColumnVisibility`; codegen re-run

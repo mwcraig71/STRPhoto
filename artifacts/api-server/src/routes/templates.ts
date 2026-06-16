@@ -188,6 +188,8 @@ async function seedBuiltins(): Promise<void> {
           fua: e.fua ?? null,
           isRequired: e.isRequired ?? null,
           repairCategory: null,
+          commentStatus: null,
+          reportFlag: null,
         }))
       );
     }
@@ -225,6 +227,8 @@ const templateUpdateSchema = z.object({
     defLocation: z.boolean().optional(),
     defFua: z.boolean().optional(),
     defRepairCategory: z.boolean().optional(),
+    defCommentStatus: z.boolean().optional(),
+    defReportFlag: z.boolean().optional(),
     photoEnd: z.boolean().optional(),
   }).optional(),
   maxPhotoSizeKb: z.number().int().positive().nullable().optional(),
@@ -242,6 +246,8 @@ const templateEntryInputSchema = z.object({
   fua: z.boolean().optional(),
   isRequired: z.boolean().optional(),
   repairCategory: z.string().nullable().optional(),
+  commentStatus: z.string().nullable().optional(),
+  reportFlag: z.boolean().nullable().optional(),
 });
 
 const templateEntriesInputSchema = z.object({
@@ -330,6 +336,8 @@ router.post("/templates", async (req, res) => {
           fua: e.fua,
           isRequired: e.isRequired,
           repairCategory: e.repairCategory,
+          commentStatus: e.commentStatus,
+          reportFlag: e.reportFlag,
         }))
       );
     }
@@ -436,6 +444,8 @@ router.put("/templates/:id/entries", async (req, res) => {
         fua: e.fua ?? null,
         isRequired: e.isRequired ?? null,
         repairCategory: e.repairCategory ?? null,
+        commentStatus: e.commentStatus ?? null,
+        reportFlag: e.reportFlag ?? null,
       }))
     );
   }

@@ -468,6 +468,8 @@ export const ListTemplatesResponseItem = zod.object({
       defLocation: zod.boolean().optional(),
       defFua: zod.boolean().optional(),
       defRepairCategory: zod.boolean().optional(),
+      defCommentStatus: zod.boolean().optional(),
+      defReportFlag: zod.boolean().optional(),
       photoEnd: zod.boolean().optional(),
     })
     .optional(),
@@ -508,6 +510,8 @@ export const ListTemplatesResponseItem = zod.object({
       fua: zod.boolean().nullish(),
       isRequired: zod.boolean().nullish(),
       repairCategory: zod.string().nullish(),
+      commentStatus: zod.string().nullish(),
+      reportFlag: zod.boolean().nullish(),
     }),
   ),
 });
@@ -542,6 +546,8 @@ export const UpdateTemplateBody = zod.object({
       defLocation: zod.boolean().optional(),
       defFua: zod.boolean().optional(),
       defRepairCategory: zod.boolean().optional(),
+      defCommentStatus: zod.boolean().optional(),
+      defReportFlag: zod.boolean().optional(),
       photoEnd: zod.boolean().optional(),
     })
     .optional(),
@@ -577,6 +583,8 @@ export const UpdateTemplateResponse = zod.object({
       defLocation: zod.boolean().optional(),
       defFua: zod.boolean().optional(),
       defRepairCategory: zod.boolean().optional(),
+      defCommentStatus: zod.boolean().optional(),
+      defReportFlag: zod.boolean().optional(),
       photoEnd: zod.boolean().optional(),
     })
     .optional(),
@@ -617,6 +625,8 @@ export const UpdateTemplateResponse = zod.object({
       fua: zod.boolean().nullish(),
       isRequired: zod.boolean().nullish(),
       repairCategory: zod.string().nullish(),
+      commentStatus: zod.string().nullish(),
+      reportFlag: zod.boolean().nullish(),
     }),
   ),
 });
@@ -647,6 +657,8 @@ export const ReplaceTemplateEntriesBody = zod.object({
       fua: zod.boolean().optional(),
       isRequired: zod.boolean().optional(),
       repairCategory: zod.string().optional(),
+      commentStatus: zod.string().optional(),
+      reportFlag: zod.boolean().optional(),
     }),
   ),
 });
@@ -663,6 +675,8 @@ export const ReplaceTemplateEntriesResponse = zod.object({
       defLocation: zod.boolean().optional(),
       defFua: zod.boolean().optional(),
       defRepairCategory: zod.boolean().optional(),
+      defCommentStatus: zod.boolean().optional(),
+      defReportFlag: zod.boolean().optional(),
       photoEnd: zod.boolean().optional(),
     })
     .optional(),
@@ -703,6 +717,8 @@ export const ReplaceTemplateEntriesResponse = zod.object({
       fua: zod.boolean().nullish(),
       isRequired: zod.boolean().nullish(),
       repairCategory: zod.string().nullish(),
+      commentStatus: zod.string().nullish(),
+      reportFlag: zod.boolean().nullish(),
     }),
   ),
 });
