@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -36,6 +36,8 @@ export default function LogDetailScreen() {
   const [sheetOpen, setSheetOpen] = useState(false);
   // Remembers the last saved category per entry type so new entries pre-populate.
   const lastCategoryRef = useRef<Record<Tab, string>>({ inventory: "", defect: "" });
+  // Ensures the defect auto-open only fires once per screen session.
+  const hasAutoOpenedDefectRef = useRef(false);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const filtered = useMemo(
@@ -81,6 +83,19 @@ export default function LogDetailScreen() {
       setSheetOpen(true);
     }
   }, [id, tab, refresh]);
+
+  // Auto-open the Add Entry sheet the first time the defect tab is selected
+  // with zero defect entries. Never fires again after the first defect is created.
+  useEffect(() => {
+    if (tab !== "defect") return;
+    if (hasAutoOpenedDefectRef.current) return;
+    if (sheetOpen) return;
+    const defectCount = entries.filter((e) => e.entry_type === "defect").length;
+    if (defectCount === 0) {
+      hasAutoOpenedDefectRef.current = true;
+      handleAdd();
+    }
+  }, [tab, entries, sheetOpen, handleAdd]);
 
   const hiddenColumns = useMemo(
     () => getTemplateHiddenColumns(log?.state),
