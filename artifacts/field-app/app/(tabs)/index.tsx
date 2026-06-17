@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -28,6 +28,17 @@ export default function LogsScreen() {
   const { logs, addLog, refresh, removeLog } = useLogs();
   const { isSyncing } = useSyncContext();
   const [showNew, setShowNew] = useState(false);
+  // Holds the ID of a just-created log so we can navigate after the modal
+  // finishes its dismiss animation (avoids a simultaneous push+dismiss conflict).
+  const pendingLogIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!showNew && pendingLogIdRef.current) {
+      const id = pendingLogIdRef.current;
+      pendingLogIdRef.current = null;
+      router.push({ pathname: "/log/[id]", params: { id } });
+    }
+  }, [showNew]);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
@@ -88,7 +99,7 @@ export default function LogsScreen() {
         onClose={() => setShowNew(false)}
         onCreate={(data) => {
           const log = addLog(data);
-          if (log) router.push({ pathname: "/log/[id]", params: { id: log.id } });
+          if (log) pendingLogIdRef.current = log.id;
         }}
       />
     </View>
