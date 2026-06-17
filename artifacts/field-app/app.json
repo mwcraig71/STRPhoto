@@ -61,6 +61,14 @@
         }
       ],
       [
+        "expo-media-library",
+        {
+          "photosPermission": "Used to save inspection photos to your photo library.",
+          "savePhotosPermission": "Used to save inspection photos to your photo library.",
+          "isAccessMediaLocationEnabled": true
+        }
+      ],
+      [
         "expo-sensors",
         {
           "motionPermission": "Used to show compass heading while taking inspection photos."

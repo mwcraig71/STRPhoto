@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
+import * as MediaLibrary from "expo-media-library";
 import { router } from "expo-router";
 import { Magnetometer } from "expo-sensors";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -25,6 +26,7 @@ function getCardinal(deg: number): string {
 export default function CameraScreen() {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
+  const [mediaPermission, requestMediaPermission] = MediaLibrary.usePermissions();
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
   const [capturing, setCapturing] = useState(false);
@@ -47,6 +49,19 @@ export default function CameraScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
+
+      // Save to device photo library — request permission if not yet granted.
+      if (Platform.OS !== "web") {
+        let granted = mediaPermission?.granted;
+        if (!granted) {
+          const result = await requestMediaPermission();
+          granted = result.granted;
+        }
+        if (granted) {
+          await MediaLibrary.saveToLibraryAsync(photo.uri);
+        }
+      }
+
       setCameraResult({
         uri: photo.uri,
         location: selectedLocation,
@@ -56,7 +71,7 @@ export default function CameraScreen() {
     } catch {
       setCapturing(false);
     }
-  }, [capturing, heading, selectedLocation]);
+  }, [capturing, heading, mediaPermission, requestMediaPermission, selectedLocation]);
 
   const handleCancel = useCallback(() => {
     setCameraResult(null);
