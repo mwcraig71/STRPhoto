@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import NetInfo from "@react-native-community/netinfo";
 import { pullLogs, pullTemplates, flushQueue, type SyncOptions } from "@/lib/sync";
 import { getPendingCount } from "@/lib/syncQueue";
+import { getLogCount } from "@/lib/logsDb";
 import { useDb } from "@/context/DbContext";
 
 interface SyncContextValue {
@@ -98,6 +99,23 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     startupTemplatePullDone.current = true;
     pullTemplates().catch(() => {});
   }, [ready, isOnline]);
+
+  // Silently pull logs from the server on startup when the local table is
+  // empty (e.g. fresh install or reinstall). This restores the user's logs
+  // without requiring a manual sync tap.
+  const startupLogPullDone = useRef(false);
+  useEffect(() => {
+    if (!ready || !isOnline || startupLogPullDone.current) return;
+    if (getLogCount() > 0) return;
+    startupLogPullDone.current = true;
+    setIsSyncing(true);
+    pullLogs()
+      .catch(() => {})
+      .finally(() => {
+        setIsSyncing(false);
+        refreshPending();
+      });
+  }, [ready, isOnline, refreshPending]);
 
   // Keep the pending badge fresh, but never sync on a timer.
   useEffect(() => {

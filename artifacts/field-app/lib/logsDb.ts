@@ -52,6 +52,13 @@ export function getLogs(): LocalLog[] {
   return db.getAllSync<LocalLog>(`SELECT * FROM photo_logs ORDER BY created_at DESC`);
 }
 
+export function getLogCount(): number {
+  if (Platform.OS === "web") return 0;
+  const db = getDb();
+  const row = db.getFirstSync<{ c: number }>(`SELECT COUNT(*) as c FROM photo_logs`);
+  return row?.c ?? 0;
+}
+
 export function getLog(id: string): LocalLog | null {
   if (Platform.OS === "web") return null;
   const db = getDb();
