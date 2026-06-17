@@ -86,10 +86,7 @@ export default function LogsScreen() {
       <NewLogSheet
         visible={showNew}
         onClose={() => setShowNew(false)}
-        onCreate={(data) => {
-          const log = addLog(data);
-          if (log) router.push({ pathname: "/log/[id]", params: { id: log.id } });
-        }}
+        onCreate={(data) => { addLog(data); }}
       />
     </View>
   );
