@@ -6,6 +6,7 @@ import ReanimatedSwipeable, { SwipeableMethods } from "react-native-gesture-hand
 import Animated, { SharedValue, useAnimatedStyle, interpolate } from "react-native-reanimated";
 import { useColors } from "@/hooks/useColors";
 import { LocalLog } from "@/lib/logsDb";
+import { getTemplateName } from "@/lib/categoriesDb";
 
 interface Props {
   log: LocalLog;
@@ -97,7 +98,7 @@ export function LogCard({ log, onPress, onDelete }: Props) {
           <View style={styles.meta}>
             {log.state && (
               <Text style={[styles.metaText, { color: colors.mutedForeground }]}>
-                {log.state}
+                {getTemplateName(log.state)}
               </Text>
             )}
             {log.date && (

@@ -106,6 +106,20 @@ export function getTemplateHiddenColumns(
 }
 
 /**
+ * Return the display name for a template ID, falling back to the ID itself
+ * if the template hasn't been synced yet.
+ */
+export function getTemplateName(templateId: string | null | undefined): string {
+  if (!templateId) return "";
+  if (Platform.OS === "web") return templateId;
+  const row = getDb().getFirstSync<{ name: string }>(
+    `SELECT name FROM templates WHERE id = ?`,
+    [templateId]
+  );
+  return row?.name ?? templateId;
+}
+
+/**
  * Return the FUA column label for a template (e.g. "FUA?" or "Follow-Up Action").
  */
 export function getTemplateFuaLabel(
