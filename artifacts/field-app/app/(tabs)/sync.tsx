@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSyncContext } from "@/context/SyncContext";
 import { useColors } from "@/hooks/useColors";
-import { getPendingOps } from "@/lib/syncQueue";
+import { getPendingOps, resetQueueAttempts, discardQueue } from "@/lib/syncQueue";
 import { getPendingPhotoStats, type PendingPhotoStats } from "@/lib/sync";
 
 function formatBytes(bytes: number): string {
@@ -35,6 +35,7 @@ export default function SyncScreen() {
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [stats, setStats] = useState<PendingPhotoStats | null>(null);
   const [checking, setChecking] = useState(false);
+  const [queueAction, setQueueAction] = useState<"reset" | "discard" | null>(null);
 
   const statusColor = !isOnline ? colors.mutedForeground : pendingCount > 0 ? colors.warning : colors.success;
   const statusLabel = !isOnline ? "Offline" : pendingCount > 0 ? `${pendingCount} pending` : "Up to date";
@@ -63,6 +64,16 @@ export default function SyncScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setConfirmVisible(false);
     triggerSync({ reduceSize });
+  };
+
+  const confirmQueueAction = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    if (queueAction === "reset") {
+      resetQueueAttempts();
+    } else if (queueAction === "discard") {
+      discardQueue();
+    }
+    setQueueAction(null);
   };
 
   const busy = isSyncing || checking;
@@ -140,6 +151,22 @@ export default function SyncScreen() {
                 </View>
               </View>
             ))}
+            <View style={[styles.queueActions, { borderColor: colors.border }]}>
+              <TouchableOpacity
+                onPress={() => setQueueAction("reset")}
+                style={[styles.queueBtn, { borderColor: colors.border }]}
+              >
+                <Feather name="refresh-cw" size={14} color={colors.foreground} />
+                <Text style={[styles.queueBtnText, { color: colors.foreground }]}>Reset & retry</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setQueueAction("discard")}
+                style={[styles.queueBtn, styles.queueBtnDestructive, { borderColor: colors.destructive }]}
+              >
+                <Feather name="trash-2" size={14} color={colors.destructive} />
+                <Text style={[styles.queueBtnText, { color: colors.destructive }]}>Discard all</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
 
@@ -154,6 +181,49 @@ export default function SyncScreen() {
         </View>
       </ScrollView>
 
+      {/* Queue action confirmation (reset / discard) */}
+      <Modal
+        visible={queueAction !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setQueueAction(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.modalHeader}>
+              <Feather
+                name={queueAction === "discard" ? "trash-2" : "refresh-cw"}
+                size={22}
+                color={queueAction === "discard" ? colors.destructive : colors.primary}
+              />
+              <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+                {queueAction === "discard" ? "Discard pending?" : "Reset & retry?"}
+              </Text>
+            </View>
+            <Text style={[styles.modalBody, { color: colors.foreground }]}>
+              {queueAction === "discard"
+                ? "All pending operations will be removed and the queue will be cleared. Data already on the server is safe. Local-only records will no longer be queued for upload."
+                : "All error counts will be reset to zero so the next sync retries every operation from scratch."}
+            </Text>
+            <TouchableOpacity
+              onPress={confirmQueueAction}
+              style={[
+                styles.modalBtn,
+                { backgroundColor: queueAction === "discard" ? colors.destructive : colors.primary },
+              ]}
+            >
+              <Text style={[styles.modalBtnText, { color: "#fff" }]}>
+                {queueAction === "discard" ? "Discard all pending" : "Reset attempts"}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setQueueAction(null)} style={styles.modalCancel}>
+              <Text style={[styles.modalCancelText, { color: colors.mutedForeground }]}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Photo upload size confirmation */}
       <Modal
         visible={confirmVisible}
         transparent
@@ -246,6 +316,25 @@ const styles = StyleSheet.create({
   opRow: { flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: 6, borderTopWidth: 1 },
   opType: { fontSize: 14, fontFamily: "Inter_500Medium", textTransform: "capitalize" },
   opAttempts: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  queueActions: {
+    flexDirection: "row",
+    gap: 8,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    marginTop: 4,
+  },
+  queueBtn: {
+    flex: 1,
+    flexDirection: "row",
+    gap: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 9,
+  },
+  queueBtnDestructive: {},
+  queueBtnText: { fontSize: 13, fontFamily: "Inter_500Medium" },
   howto: { fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 22 },
   modalBackdrop: {
     flex: 1,

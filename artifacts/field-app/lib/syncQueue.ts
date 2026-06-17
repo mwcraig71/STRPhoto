@@ -72,6 +72,31 @@ export function getPendingCount(): number {
   return row?.n ?? 0;
 }
 
+/**
+ * Reset all queued ops to 0 attempts / no error so the next sync retries them
+ * from scratch without the accumulated failure count.
+ */
+export function resetQueueAttempts(): void {
+  if (Platform.OS === "web") return;
+  const db = getDb();
+  db.runSync(`UPDATE sync_queue SET attempts = 0, last_error = NULL`);
+}
+
+/**
+ * Discard all pending operations and mark every local record as dirty=0 so
+ * the pending count drops to zero. Use this only as a last resort when
+ * operations are permanently stuck and the user wants a clean slate.
+ * Records that already have a server_id are safe — they exist on the server.
+ * Records that were never pushed (no server_id) will remain local-only.
+ */
+export function discardQueue(): void {
+  if (Platform.OS === "web") return;
+  const db = getDb();
+  db.runSync(`DELETE FROM sync_queue`);
+  db.runSync(`UPDATE photo_logs SET dirty = 0 WHERE dirty = 1`);
+  db.runSync(`UPDATE photo_entries SET dirty = 0 WHERE dirty = 1`);
+}
+
 /** Returns true if there is a queued rewrite_description op for the given local entry id. */
 export function hasPendingRewrite(entryLocalId: string): boolean {
   if (Platform.OS === "web") return false;
