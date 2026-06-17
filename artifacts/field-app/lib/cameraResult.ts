@@ -21,3 +21,8 @@ export function consumeCameraResult(): CameraResult | null {
   _pending = null;
   return r;
 }
+
+/** Returns true if a result is waiting without consuming it. */
+export function hasCameraResult(): boolean {
+  return _pending !== null;
+}

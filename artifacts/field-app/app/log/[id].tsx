@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -22,6 +22,7 @@ import { useColors } from "@/hooks/useColors";
 import { useLog } from "@/hooks/useLogs";
 import { LocalEntry, createEntry, updateEntry, duplicateEntry, deleteEntry, setLogComplete } from "@/lib/logsDb";
 import { getTemplateHiddenColumns, getTemplateFuaLabel } from "@/lib/categoriesDb";
+import { hasCameraResult } from "@/lib/cameraResult";
 
 type Tab = "inventory" | "defect";
 
@@ -96,6 +97,23 @@ export default function LogDetailScreen() {
       handleAdd();
     }
   }, [tab, entries, sheetOpen, handleAdd]);
+
+  // When focus returns after the camera screen, re-open the sheet if a photo
+  // result is waiting — the sheet's own useEffect([visible]) will consume it.
+  useFocusEffect(
+    useCallback(() => {
+      if (hasCameraResult() && editing !== null) {
+        setSheetOpen(true);
+      }
+    }, [editing])
+  );
+
+  // Close the sheet and navigate to the camera screen. useFocusEffect above
+  // will re-open the sheet when we come back with a result.
+  const handleOpenCamera = useCallback(() => {
+    setSheetOpen(false);
+    router.push("/camera");
+  }, []);
 
   const hiddenColumns = useMemo(
     () => getTemplateHiddenColumns(log?.state),
@@ -364,6 +382,7 @@ export default function LogDetailScreen() {
         onSave={handleSave}
         onDuplicate={handleDuplicate}
         onDelete={handleDelete}
+        onOpenCamera={handleOpenCamera}
       />
     </View>
   );

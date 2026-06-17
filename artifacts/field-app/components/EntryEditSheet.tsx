@@ -58,11 +58,12 @@ interface Props {
   onSave: (values: EntryEditValues) => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  onOpenCamera?: () => void;
 }
 
 export function EntryEditSheet({
   visible, entry, templateId, hiddenColumns, fuaLabel,
-  onClose, onSave, onDuplicate, onDelete,
+  onClose, onSave, onDuplicate, onDelete, onOpenCamera,
 }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -168,7 +169,13 @@ export function EntryEditSheet({
   const takePhoto = () => {
     if (Platform.OS === "web") return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.push("/camera");
+    // Close the sheet first so the Modal doesn't cover the camera screen,
+    // then navigate. The parent re-opens the sheet when focus returns.
+    if (onOpenCamera) {
+      onOpenCamera();
+    } else {
+      router.push("/camera");
+    }
   };
 
   useEffect(() => {
