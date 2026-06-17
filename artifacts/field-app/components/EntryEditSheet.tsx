@@ -2,7 +2,9 @@ import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
+import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
+import { consumeCameraResult } from "@/lib/cameraResult";
 import {
   ActivityIndicator,
   Alert,
@@ -163,38 +165,27 @@ export function EntryEditSheet({
     return LABELS[DIRS[idx]];
   };
 
-  const takePhoto = async () => {
-    if (picking || Platform.OS === "web") return;
-    try {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert("Camera access needed", "Grant camera permission in Settings to take photos.");
-        return;
-      }
-      setPicking(true);
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      const headingDeg = !looking.trim() ? await readHeadingOnce() : null;
-      const result = await ImagePicker.launchCameraAsync({
-        allowsEditing: false,
-        quality: 0.85,
-      });
-      if (!result.canceled && result.assets[0]) {
-        setLocalPhotoUri(result.assets[0].uri);
-        if (!looking.trim() && headingDeg !== null) {
-          setLooking(headingToLabel(headingDeg));
-        }
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      }
-    } catch {
-      Alert.alert("Camera unavailable", "Camera is not available on this device.");
-    } finally {
-      setPicking(false);
-    }
+  const takePhoto = () => {
+    if (Platform.OS === "web") return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push("/camera");
   };
 
   useEffect(() => {
     if (visible) {
       refreshRecents();
+      // Pick up any photo captured by the camera screen
+      const result = consumeCameraResult();
+      if (result) {
+        setLocalPhotoUri(result.uri);
+        if (result.location && !location.trim()) {
+          setLocation(result.location);
+        }
+        if (result.headingLabel && !looking.trim()) {
+          setLooking(result.headingLabel);
+        }
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
     } else {
       rewriter.reset();
     }

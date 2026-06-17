@@ -53,7 +53,19 @@
           "enableFTS": false
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Used to photograph bridge inspection elements in the field."
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Used to show compass heading while taking inspection photos."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
