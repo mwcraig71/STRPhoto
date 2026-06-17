@@ -180,7 +180,7 @@ export default function LogDetailScreen() {
       (e) => e.entry_type === "inventory" && !e.photo_url && !e.local_photo
     );
 
-    const doComplete = () => { setLogComplete(id, true); refresh(); router.back(); };
+    const doComplete = () => { setLogComplete(id, true); refresh(); };
 
     if (missing.length === 0) {
       Alert.alert(
