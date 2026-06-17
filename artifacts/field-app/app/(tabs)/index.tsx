@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -28,17 +28,9 @@ export default function LogsScreen() {
   const { logs, addLog, refresh, removeLog } = useLogs();
   const { isSyncing } = useSyncContext();
   const [showNew, setShowNew] = useState(false);
-  // Holds the ID of a just-created log so we can navigate after the modal
-  // finishes its dismiss animation (avoids a simultaneous push+dismiss conflict).
+  // Holds the ID of a just-created log. Navigation happens in onAfterClose,
+  // which fires via Modal's onDismiss — after the iOS animation fully completes.
   const pendingLogIdRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!showNew && pendingLogIdRef.current) {
-      const id = pendingLogIdRef.current;
-      pendingLogIdRef.current = null;
-      router.push({ pathname: "/log/[id]", params: { id } });
-    }
-  }, [showNew]);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
@@ -97,6 +89,13 @@ export default function LogsScreen() {
       <NewLogSheet
         visible={showNew}
         onClose={() => setShowNew(false)}
+        onAfterClose={() => {
+          if (pendingLogIdRef.current) {
+            const id = pendingLogIdRef.current;
+            pendingLogIdRef.current = null;
+            router.push({ pathname: "/log/[id]", params: { id } });
+          }
+        }}
         onCreate={(data) => {
           const log = addLog(data);
           if (log) pendingLogIdRef.current = log.id;

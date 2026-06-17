@@ -32,6 +32,8 @@ type Direction = typeof DIRECTIONS[number];
 interface Props {
   visible: boolean;
   onClose: () => void;
+  /** Called after the modal slide-down animation fully completes (iOS onDismiss). */
+  onAfterClose?: () => void;
   onCreate: (data: {
     title?: string;
     state?: string;
@@ -42,7 +44,7 @@ interface Props {
   }) => void;
 }
 
-export function NewLogSheet({ visible, onClose, onCreate }: Props) {
+export function NewLogSheet({ visible, onClose, onAfterClose, onCreate }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const [title, setTitle] = useState("");
@@ -102,7 +104,7 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
   const labelStyle = [styles.label, { color: colors.mutedForeground }];
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose} onDismiss={onAfterClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={[styles.sheet, { backgroundColor: colors.background }]}
