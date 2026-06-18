@@ -14,9 +14,11 @@ interface Props {
   entry: LocalEntry;
   onRefresh: () => void;
   onEdit?: (entry: LocalEntry) => void;
+  /** Opens the full camera screen (with compass + location chips) for this entry. */
+  onOpenCamera?: (entry: LocalEntry) => void;
 }
 
-export function EntryRow({ entry, onRefresh, onEdit }: Props) {
+export function EntryRow({ entry, onRefresh, onEdit, onOpenCamera }: Props) {
   const colors = useColors();
   const [picking, setPicking] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -184,7 +186,7 @@ export function EntryRow({ entry, onRefresh, onEdit }: Props) {
           <View style={styles.actions}>
             {Platform.OS !== "web" && (
               <TouchableOpacity
-                onPress={takePhoto}
+                onPress={onOpenCamera ? () => onOpenCamera(entry) : takePhoto}
                 style={[styles.iconBtn, { borderColor: colors.border }]}
                 disabled={picking}
               >

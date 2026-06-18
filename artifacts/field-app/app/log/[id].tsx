@@ -22,7 +22,10 @@ import { useColors } from "@/hooks/useColors";
 import { useLog } from "@/hooks/useLogs";
 import { LocalEntry, createEntry, updateEntry, duplicateEntry, deleteEntry, setLogComplete } from "@/lib/logsDb";
 import { getTemplateHiddenColumns, getTemplateFuaLabel } from "@/lib/categoriesDb";
-import { hasCameraResult } from "@/lib/cameraResult";
+import { hasCameraResult, consumeCameraResult } from "@/lib/cameraResult";
+import { getDb } from "@/lib/db";
+import { enqueue } from "@/lib/syncQueue";
+import { now } from "@/lib/localId";
 
 type Tab = "inventory" | "defect";
 
@@ -39,6 +42,8 @@ export default function LogDetailScreen() {
   const lastCategoryRef = useRef<Record<Tab, string>>({ inventory: "", defect: "" });
   // Ensures the defect auto-open only fires once per screen session.
   const hasAutoOpenedDefectRef = useRef(false);
+  // Tracks which entry ID opened the camera directly from the row (not from the sheet).
+  const pendingCameraEntryIdRef = useRef<string | null>(null);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const filtered = useMemo(
@@ -98,20 +103,59 @@ export default function LogDetailScreen() {
     }
   }, [tab, entries, sheetOpen, handleAdd]);
 
-  // When focus returns after the camera screen, re-open the sheet if a photo
-  // result is waiting — the sheet's own useEffect([visible]) will consume it.
+  // When focus returns after the camera screen, handle the photo result:
+  //   • Row path — save directly to the entry without opening the edit sheet.
+  //   • Sheet path — re-open the sheet so it can consume the result itself.
   useFocusEffect(
     useCallback(() => {
-      if (hasCameraResult() && editing !== null) {
+      if (!hasCameraResult()) return;
+
+      if (pendingCameraEntryIdRef.current !== null) {
+        // Camera was opened from a row — save photo (and heading) directly.
+        const result = consumeCameraResult();
+        const entryId = pendingCameraEntryIdRef.current;
+        pendingCameraEntryIdRef.current = null;
+        if (result && Platform.OS !== "web") {
+          const db = getDb();
+          // Mirror the edit-sheet logic: apply the compass heading to `looking`
+          // only when the entry doesn't already have one set.
+          const existingEntry = db.getFirstSync<{ looking: string | null }>(
+            `SELECT looking FROM photo_entries WHERE id = ?`,
+            [entryId]
+          );
+          const updateLooking = result.headingLabel && !existingEntry?.looking?.trim();
+          db.runSync(
+            `UPDATE photo_entries SET local_photo=?, dirty=1, updated_at=?${updateLooking ? ", looking=?" : ""} WHERE id=?`,
+            updateLooking
+              ? [result.uri, now(), result.headingLabel, entryId]
+              : [result.uri, now(), entryId]
+          );
+          enqueue("upload_photo", { entryLocalId: entryId, localUri: result.uri });
+          refresh();
+        }
+        return;
+      }
+
+      // Camera was opened from the edit sheet — re-open it to consume the result.
+      if (editing !== null) {
         setSheetOpen(true);
       }
-    }, [editing])
+    }, [editing, refresh])
   );
 
   // Close the sheet and navigate to the camera screen. useFocusEffect above
   // will re-open the sheet when we come back with a result.
   const handleOpenCamera = useCallback(() => {
     setSheetOpen(false);
+    router.push("/camera");
+  }, []);
+
+  // Opens the full camera screen directly from an entry row (without opening
+  // the edit sheet). useFocusEffect will save the result to the entry on return.
+  const handleOpenCameraForRow = useCallback((entry: LocalEntry) => {
+    pendingCameraEntryIdRef.current = entry.id;
+    setSheetOpen(false);
+    setEditing(null);
     router.push("/camera");
   }, []);
 
@@ -338,7 +382,14 @@ export default function LogDetailScreen() {
       <SectionList
         sections={sections}
         keyExtractor={(e) => e.id}
-        renderItem={({ item }) => <EntryRow entry={item} onRefresh={onRefresh} onEdit={openEditor} />}
+        renderItem={({ item }) => (
+          <EntryRow
+            entry={item}
+            onRefresh={onRefresh}
+            onEdit={openEditor}
+            onOpenCamera={Platform.OS !== "web" ? handleOpenCameraForRow : undefined}
+          />
+        )}
         renderSectionHeader={({ section }) => (
           <View style={[styles.sectionHeader, { backgroundColor: colors.background, borderColor: colors.border }]}>
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>{section.title}</Text>

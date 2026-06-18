@@ -4,6 +4,18 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-18 — Field app: entry-row camera button now opens the full custom camera screen
+
+### Field App (Expo)
+- **EntryRow camera button**: tapping the camera icon directly from the entry list now navigates to the full `/camera` screen (with compass badge and location chips) instead of launching the bare system `ImagePicker.launchCameraAsync`.
+- **`EntryRow`**: added optional `onOpenCamera?: (entry: LocalEntry) => void` prop; when provided, the camera button calls it instead of the system picker.
+- **`log/[id].tsx`**: added `handleOpenCameraForRow` callback and `pendingCameraEntryIdRef` to track which entry triggered a row-direct camera open. Updated `useFocusEffect` to branch on two cases:
+  - *Row path* — if `pendingCameraEntryIdRef` is set on focus return, consume the camera result and save the photo URI (and compass heading to `looking` if not already set) directly to the entry in SQLite, then enqueue an upload. No edit sheet opens.
+  - *Sheet path* — existing behaviour: re-open the edit sheet so it can consume the result.
+- Gallery-picker (image icon) remains unchanged.
+
+---
+
 ## 2026-06-16 — Field app: column-visibility-aware defect entry fields (Repair Category, Comment Status, Report Flag, FUA)
 
 ### Field App (Expo)
