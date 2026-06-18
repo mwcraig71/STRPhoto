@@ -3,3 +3,4 @@
 - [template-store hydration](template-store-hydration.md) — getTemplateList() returns an offline fallback w/o DB fields; gate preset-seeding on useTemplates() data.
 - [Deployment system deps](deployment-system-deps.md) — ffmpeg & other base binaries exist in dev but NOT in autoscale deploy; prefer removing the dep (OpenAI STT accepts m4a natively) over declaring it.
 - [expo-audio iOS session order](expo-audio-ios-session.md) — setAudioModeAsync({allowsRecording:true}) must come before prepareToRecordAsync; record() returns void not Promise.
+- [Offline-first create & false-offline iframe](offline-create-false-offline.md) — never pre-gate create on navigator.onLine; networkMode "always" + queue only on TypeError, toast on ApiError; refetch dialogs to beat persisted cache.

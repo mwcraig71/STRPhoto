@@ -13,11 +13,12 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { format } from "date-fns";
 import { useTemplates } from "@/lib/use-templates";
-import { getTemplateEntries } from "@/lib/template-store";
+import { getTemplateEntries, getTemplateList } from "@/lib/template-store";
 import type { NcTemplateEntry } from "@/lib/template-store";
 import { applyStationsAhead } from "@/lib/nc-template";
 import { Trash2, Plus, WifiOff } from "lucide-react";
 import AppNav from "@/components/app-nav";
+import { useToast } from "@/hooks/use-toast";
 
 function deriveStateFromTemplateName(name: string): string {
   const match = name.match(/^([A-Z][A-Z0-9]*(?:\s*-\s*NSTM)?)\s*(?:[—\-]|$)/);
@@ -26,16 +27,21 @@ function deriveStateFromTemplateName(name: string): string {
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
-  const { data: logs, isLoading } = useListPhotoLogs();
-  const createLog = useCreatePhotoLog();
+  const { data: logs, isLoading, refetch: refetchLogs } = useListPhotoLogs();
+  // networkMode "always" so the mutation never pauses on a false-offline
+  // signal (navigator.onLine is unreliable inside the preview iframe) — it
+  // always fires and resolves/rejects so we can decide how to handle failures.
+  const createLog = useCreatePhotoLog({ mutation: { networkMode: "always" } });
   const createEntry = useCreatePhotoEntry();
   const queryClient = useQueryClient();
+  const { toast } = useToast();
 
   const deleteLog = useDeletePhotoLog();
 
   // Templates are fetched globally — use the server list if available,
   // otherwise fall back to the localStorage cache.
-  const { data: serverTemplates } = useTemplates();
+  const templatesQuery = useTemplates();
+  const serverTemplates = templatesQuery.data;
 
   const [open, setOpen] = useState(false);
   const [structureId, setStructureId] = useState("");
@@ -47,8 +53,10 @@ export default function Dashboard() {
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; title: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Prefer server list; fall back to localStorage for offline scenarios
-  const templateList = serverTemplates ?? [];
+  // Prefer the server list; fall back to the localStorage cache (with built-in
+  // defaults) so the dropdown is never empty before server data arrives.
+  const templateList: { id: string; name: string }[] =
+    serverTemplates && serverTemplates.length > 0 ? serverTemplates : getTemplateList();
 
   const handleDelete = () => {
     if (!deleteTarget) return;
@@ -67,6 +75,10 @@ export default function Dashboard() {
   };
 
   const handleOpenModal = () => {
+    // Pull the latest templates and logs so a newly added template (or a log
+    // created elsewhere) is reflected — the persisted cache can be stale.
+    templatesQuery.refetch();
+    refetchLogs();
     setStructureId("");
     setState("");
     setStationsAhead("");
@@ -156,9 +168,16 @@ export default function Dashboard() {
       return getTemplateEntries(templateId);
     };
 
-    if (!navigator.onLine) {
+    const templateEntries = applyStationsAhead(
+      resolveEntries().filter((e) => (e.entryType ?? "inventory") === "inventory"),
+      stationsAhead,
+    );
+
+    // Offline fallback: queue the create locally and show it immediately with an
+    // "offline" badge. Used when there is no network, OR when an online create
+    // actually fails (navigator.onLine is unreliable inside the preview iframe).
+    const enqueueOffline = async () => {
       const tempId = makeTempId();
-      const templateEntries = applyStationsAhead(resolveEntries().filter(e => (e.entryType ?? "inventory") === "inventory"), stationsAhead);
 
       const fakeLog = {
         id: tempId,
@@ -209,29 +228,38 @@ export default function Dashboard() {
       setOpen(false);
       setIsCreating(false);
       setLocation(`/logs/${tempId}`);
-      return;
-    }
+    };
 
-    createLog.mutate(
-      { data: logData },
-      {
-        onSuccess: async (log) => {
-          const entries = applyStationsAhead(resolveEntries().filter(e => (e.entryType ?? "inventory") === "inventory"), stationsAhead);
-          try {
-            if (entries.length > 0) await seedEntries(log.id, entries);
-          } catch {
-            // Entry seeding is best-effort — the log itself was created successfully.
-          }
-          queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
-          setOpen(false);
-          setIsCreating(false);
-          setLocation(`/logs/${log.id}`);
-        },
-        onError: () => {
-          setIsCreating(false);
-        },
+    // Always attempt the server create first — never pre-gate on
+    // navigator.onLine (unreliable in the preview iframe). The mutation uses
+    // networkMode "always" so it resolves or rejects cleanly.
+    try {
+      const log = await createLog.mutateAsync({ data: logData });
+      try {
+        if (templateEntries.length > 0) await seedEntries(log.id, templateEntries);
+      } catch {
+        // Entry seeding is best-effort — the log itself was created successfully.
       }
-    );
+      queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
+      setOpen(false);
+      setIsCreating(false);
+      setLocation(`/logs/${log.id}`);
+    } catch (err) {
+      // A server response (4xx/5xx) throws an ApiError — we ARE online but the
+      // request was rejected, so surface it instead of silently queueing a temp
+      // log. A network/transport failure throws a TypeError — queue offline.
+      if (err && typeof err === "object" && (err as { name?: string }).name === "ApiError") {
+        setIsCreating(false);
+        toast({
+          title: "Couldn't create log",
+          description:
+            (err as { message?: string }).message ?? "The server rejected the request.",
+          variant: "destructive",
+        });
+        return;
+      }
+      await enqueueOffline();
+    }
   };
 
   return (

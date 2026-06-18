@@ -82,8 +82,15 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
     setMetaValue("newlog:template", selectedTemplate);
     setMetaValue("newlog:title", title.trim());
     setMetaValue("newlog:team", team.trim());
+    // Always send a title so logs are never untitled. Fall back to a composed
+    // title from state + structure ID, matching the web app's behavior.
+    const composedTitle =
+      title.trim() ||
+      (structureId.trim()
+        ? `${selectedTemplate} - ${structureId.trim()} Inspection`
+        : "New Photo Log");
     onCreate({
-      title: title.trim() || undefined,
+      title: composedTitle,
       state: selectedTemplate,
       structure_id: structureId.trim() || undefined,
       team: team.trim() || undefined,
