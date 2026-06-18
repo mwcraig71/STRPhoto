@@ -6,6 +6,8 @@ import * as MediaLibrary from "expo-media-library";
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Dimensions,
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -13,9 +15,14 @@ import {
   Text,
   View,
 } from "react-native";
+import { captureRef } from "react-native-view-shot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { setCameraResult } from "@/lib/cameraResult";
+import { getCameraParams, clearCameraParams, isTxDotFua } from "@/lib/cameraParams";
+import { TelemetryOverlay } from "@/components/TelemetryOverlay";
 import { useCameraLocations } from "@/hooks/useCameraLocations";
+
+const SCREEN_W = Dimensions.get("screen").width;
 
 const CARDINAL_ABBREVS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
 type CardinalAbbrev = (typeof CARDINAL_ABBREVS)[number];
@@ -29,6 +36,20 @@ function getCardinal(deg: number): CardinalAbbrev {
   return CARDINAL_ABBREVS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
 }
 
+// ─── Composite data shape ─────────────────────────────────────────────────────
+type CompositeData = {
+  rawUri: string;
+  photoWidth: number;
+  photoHeight: number;
+  heading: number | null;
+  headingLabel: string | null;
+  lat: number | null;
+  lon: number | null;
+  accuracyFt: number | null;
+  altitudeFt: number | null;
+  selectedLocation: string | null;
+};
+
 export default function CameraScreen() {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
@@ -39,6 +60,16 @@ export default function CameraScreen() {
   const [capturing, setCapturing] = useState(false);
   const cameraRef = useRef<CameraView>(null);
   const headingSub = useRef<Location.LocationSubscription | null>(null);
+
+  // Compositor state — set after taking a FUA photo, cleared after compositing
+  const [compositeData, setCompositeData] = useState<CompositeData | null>(null);
+  const compositorRef = useRef<View>(null);
+  // Triggered by the off-screen Image's onLoad after compositeData is set
+  const doCapture = useRef<(() => void) | null>(null);
+
+  // Read camera params once on mount — caller sets them before navigating here
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fuaTxDot = useRef(isTxDotFua()).current;
 
   // Use Location.watchHeadingAsync() — tilt-compensated, declination-corrected —
   // instead of the raw Magnetometer which requires manual tilt compensation.
@@ -64,42 +95,128 @@ export default function CameraScreen() {
     };
   }, []);
 
+  // When compositeData is set, wire up the async capture callback for Image.onLoad
+  useEffect(() => {
+    if (!compositeData) {
+      doCapture.current = null;
+      return;
+    }
+
+    doCapture.current = async () => {
+      // Brief settle — let layout + image decode finish
+      await new Promise<void>((r) => setTimeout(r, 80));
+      try {
+        const uri = await captureRef(compositorRef, {
+          format: "jpg",
+          quality: 0.88,
+          result: "tmpfile",
+        });
+
+        // Save composited (stamped) photo to device library
+        let granted = mediaPermission?.granted;
+        if (!granted) {
+          const res = await requestMediaPermission();
+          granted = res.granted;
+        }
+        if (granted) {
+          await MediaLibrary.saveToLibraryAsync(uri);
+        }
+
+        setCameraResult({
+          uri,
+          location: compositeData.selectedLocation,
+          headingLabel: compositeData.headingLabel,
+        });
+      } catch {
+        // Fallback: use raw photo without overlay
+        setCameraResult({
+          uri: compositeData.rawUri,
+          location: compositeData.selectedLocation,
+          headingLabel: compositeData.headingLabel,
+        });
+      } finally {
+        clearCameraParams();
+        setCompositeData(null);
+        setCapturing(false);
+        router.back();
+      }
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [compositeData]);
+
   const handleCapture = useCallback(async () => {
     if (!cameraRef.current || capturing) return;
     setCapturing(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
 
-      // Save to device photo library — request permission if not yet granted.
-      if (Platform.OS !== "web") {
-        let granted = mediaPermission?.granted;
-        if (!granted) {
-          const result = await requestMediaPermission();
-          granted = result.granted;
+      if (fuaTxDot) {
+        // ── TxDOT FUA path: capture GPS then composite overlay ───────────────
+        let pos: Location.LocationObject | null = null;
+        try {
+          pos = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.High,
+          });
+        } catch {
+          // GPS unavailable — overlay still shows heading; GPS fields show "--"
         }
-        if (granted) {
-          await MediaLibrary.saveToLibraryAsync(photo.uri);
-        }
-      }
 
-      setCameraResult({
-        uri: photo.uri,
-        location: selectedLocation,
-        // Full direction name (e.g. "North West") so CompassPicker.valueToDir()
-        // highlights the correct button without any string-parsing gymnastics.
-        headingLabel: heading !== null ? CARDINAL_FULL[getCardinal(heading)] : null,
-      });
-      router.back();
+        const headingLabel = heading !== null ? CARDINAL_FULL[getCardinal(heading)] : null;
+
+        setCompositeData({
+          rawUri: photo.uri,
+          photoWidth: photo.width ?? 4032,
+          photoHeight: photo.height ?? 3024,
+          heading,
+          headingLabel,
+          lat: pos?.coords.latitude ?? null,
+          lon: pos?.coords.longitude ?? null,
+          accuracyFt: pos?.coords.accuracy != null ? pos.coords.accuracy * 3.28084 : null,
+          altitudeFt: pos?.coords.altitude != null ? pos.coords.altitude * 3.28084 : null,
+          selectedLocation,
+        });
+        // doCapture will fire when the off-screen Image finishes loading.
+        // setCapturing stays true until then.
+
+      } else {
+        // ── Normal path ──────────────────────────────────────────────────────
+        if (Platform.OS !== "web") {
+          let granted = mediaPermission?.granted;
+          if (!granted) {
+            const result = await requestMediaPermission();
+            granted = result.granted;
+          }
+          if (granted) {
+            await MediaLibrary.saveToLibraryAsync(photo.uri);
+          }
+        }
+
+        clearCameraParams();
+        setCameraResult({
+          uri: photo.uri,
+          location: selectedLocation,
+          headingLabel: heading !== null ? CARDINAL_FULL[getCardinal(heading)] : null,
+        });
+        router.back();
+      }
     } catch {
       setCapturing(false);
     }
-  }, [capturing, heading, mediaPermission, requestMediaPermission, selectedLocation]);
+  }, [capturing, fuaTxDot, heading, mediaPermission, requestMediaPermission, selectedLocation]);
 
   const handleCancel = useCallback(() => {
+    clearCameraParams();
     setCameraResult(null);
     router.back();
   }, []);
+
+  // ── Compositor dimensions ──────────────────────────────────────────────────
+  const compositeW = SCREEN_W;
+  const compositeH = compositeData
+    ? Math.round(compositeW * (compositeData.photoHeight / compositeData.photoWidth))
+    : 0;
 
   if (Platform.OS === "web") {
     return (
@@ -133,6 +250,13 @@ export default function CameraScreen() {
   return (
     <View style={styles.container}>
       <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" />
+
+      {/* TxDOT FUA mode indicator — subtle top banner while overlay is active */}
+      {fuaTxDot && heading !== null && (
+        <View style={[styles.fuaBanner, { top: insets.top + 4 }]} pointerEvents="none">
+          <Text style={styles.fuaBannerText}>TxDOT FUA · telemetry overlay active</Text>
+        </View>
+      )}
 
       {/* Cancel / back — top left */}
       <Pressable
@@ -187,6 +311,39 @@ export default function CameraScreen() {
           <View style={styles.shutterInner} />
         </Pressable>
       </View>
+
+      {/* ── Off-screen compositor ─────────────────────────────────────────────
+          Mounted only while a FUA photo is being processed. The Image's onLoad
+          triggers captureRef(), which composites photo + overlay into a single
+          JPEG and routes the result back through the normal camera result path.
+      ─────────────────────────────────────────────────────────────────────── */}
+      {compositeData !== null && (
+        <View
+          ref={compositorRef}
+          collapsable={false}
+          style={[
+            styles.compositor,
+            { left: -(compositeW + 200), width: compositeW, height: compositeH },
+          ]}
+        >
+          <Image
+            source={{ uri: compositeData.rawUri }}
+            style={{ width: compositeW, height: compositeH }}
+            resizeMode="cover"
+            onLoad={() => doCapture.current?.()}
+          />
+          <View style={StyleSheet.absoluteFill} pointerEvents="none">
+            <TelemetryOverlay
+              width={compositeW}
+              heading={compositeData.heading}
+              lat={compositeData.lat}
+              lon={compositeData.lon}
+              accuracyFt={compositeData.accuracyFt}
+              altitudeFt={compositeData.altitudeFt}
+            />
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -195,6 +352,23 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#000",
+  },
+  fuaBanner: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    zIndex: 10,
+  },
+  fuaBannerText: {
+    color: "#22c55e",
+    fontSize: 11,
+    fontWeight: "600",
+    backgroundColor: "rgba(0,0,0,0.6)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    overflow: "hidden",
   },
   iconBtn: {
     position: "absolute",
@@ -292,5 +466,10 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 15,
     fontWeight: "600",
+  },
+  compositor: {
+    position: "absolute",
+    top: 0,
+    overflow: "hidden",
   },
 });

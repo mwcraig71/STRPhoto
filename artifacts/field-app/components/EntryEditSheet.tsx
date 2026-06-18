@@ -5,6 +5,7 @@ import * as Location from "expo-location";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { consumeCameraResult } from "@/lib/cameraResult";
+import { setCameraParams } from "@/lib/cameraParams";
 import {
   ActivityIndicator,
   Alert,
@@ -169,6 +170,9 @@ export function EntryEditSheet({
   const takePhoto = () => {
     if (Platform.OS === "web") return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // Pass FUA + template context so the camera can apply the TxDOT telemetry
+    // overlay when appropriate.
+    setCameraParams({ isFua: fua, templateId: templateId ?? null });
     // Close the sheet first so the Modal doesn't cover the camera screen,
     // then navigate. The parent re-opens the sheet when focus returns.
     if (onOpenCamera) {

@@ -23,6 +23,7 @@ import { useLog } from "@/hooks/useLogs";
 import { LocalEntry, createEntry, updateEntry, duplicateEntry, deleteEntry, setLogComplete } from "@/lib/logsDb";
 import { getTemplateHiddenColumns, getTemplateFuaLabel } from "@/lib/categoriesDb";
 import { hasCameraResult, consumeCameraResult } from "@/lib/cameraResult";
+import { setCameraParams } from "@/lib/cameraParams";
 import { getDb } from "@/lib/db";
 import { enqueue } from "@/lib/syncQueue";
 import { now } from "@/lib/localId";
@@ -159,10 +160,13 @@ export default function LogDetailScreen() {
   // the edit sheet). useFocusEffect will save the result to the entry on return.
   const handleOpenCameraForRow = useCallback((entry: LocalEntry) => {
     pendingCameraEntryIdRef.current = entry.id;
+    // Pass FUA + template context so the camera can apply the TxDOT overlay.
+    setCameraParams({ isFua: !!entry.fua, templateId: log?.state ?? null });
     setSheetOpen(false);
     setEditing(null);
     router.push("/camera");
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [log?.state]);
 
   const hiddenColumns = useMemo(
     () => getTemplateHiddenColumns(log?.state),

@@ -4,6 +4,18 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-18 — Field app: TxDOT FUA telemetry overlay on photos
+
+### Field App (Expo)
+- **`TelemetryOverlay` component** (`components/TelemetryOverlay.tsx`): new component that renders a two-band header — a dark compass strip (scrolled degree scale centred on current true heading, cardinal labels N/NE/E/SE/S/SW/W/NW, white tick marks at every 5°, green centre-line indicator) and a white data bar (heading in `102° E (T)` format, GPS lat/lon as DMS with ±accuracy in feet, altitude in feet).
+- **`cameraParams.ts`** (`lib/cameraParams.ts`): new module-level store (mirrors `cameraResult.ts`) that passes `{ isFua, templateId }` from the calling screen to the camera screen without requiring router params.
+- **`camera.tsx`**: reads camera params on mount via `isTxDotFua()`; when true, after `takePictureAsync()` it captures a one-shot GPS fix (`Location.getCurrentPositionAsync()`), mounts an off-screen compositor `View` containing the raw photo as an `Image` + `TelemetryOverlay`, then uses `captureRef()` from `react-native-view-shot` to composite them into a single JPEG. The composited URI replaces the raw URI in `setCameraResult()` so the rest of the upload/sync pipeline is unchanged. Non-FUA and non-TxDOT camera paths are unaffected.
+- **`EntryEditSheet.tsx`**: `takePhoto()` now calls `setCameraParams({ isFua, templateId })` before navigating to the camera screen, giving the camera the context it needs.
+- **`log/[id].tsx`**: `handleOpenCameraForRow()` (direct-from-row camera shortcut) also calls `setCameraParams` with the entry's `fua` field and the log's `state` (template ID).
+- Installed `react-native-view-shot` (peer warning for `@tanstack/react-query` version gap is a known pre-existing condition, not introduced here).
+
+---
+
 ## 2026-06-18 — Field app: Retake / Choose from Photos on existing photo entries
 
 ### Field App (Expo)

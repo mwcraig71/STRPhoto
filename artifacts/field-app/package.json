@@ -63,6 +63,7 @@
     "expo-image-manipulator": "14.0.8",
     "expo-media-library": "~18.2.1",
     "expo-sensors": "~15.0.8",
-    "expo-sqlite": "^16.0.10"
+    "expo-sqlite": "^16.0.10",
+    "react-native-view-shot": "^5.1.0"
   }
 }
