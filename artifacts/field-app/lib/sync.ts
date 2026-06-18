@@ -2,7 +2,7 @@ import { Platform } from "react-native";
 import { getDb, getMetaValue, setMetaValue } from "./db";
 import { getPendingOps, dequeue, markAttempt } from "./syncQueue";
 import { upsertLogFromServer, upsertEntryFromServer, getLog, getEntry } from "./logsDb";
-import { upsertTemplateCategoriesForType, upsertTemplateEntries, upsertTemplate } from "./categoriesDb";
+import { upsertTemplateCategoriesForType, upsertTemplateEntries, upsertTemplate, getAvailableTemplates } from "./categoriesDb";
 import { localId, now } from "./localId";
 
 const TEMPLATES_FINGERPRINT_KEY = "templates_fingerprint";
@@ -121,31 +121,60 @@ export async function pullTemplates(): Promise<void> {
 
     const incoming = templatesFingerprint(templates);
     const stored = getMetaValue(TEMPLATES_FINGERPRINT_KEY);
-    if (incoming === stored) return; // nothing changed — skip all DB writes
 
+    // Fingerprint match normally means nothing changed, but also verify every
+    // template the server returned is actually present in the local DB.
+    // A previous sync may have silently failed mid-loop, stored a stale
+    // fingerprint, and left some templates (e.g. Oklahoma) missing.
+    if (incoming === stored) {
+      const serverIds = new Set((templates as any[]).map((t: any) => t.id as string));
+      const localIds = new Set(getAvailableTemplates().map((t) => t.id));
+      const allPresent = [...serverIds].every((id) => localIds.has(id));
+      if (allPresent) return; // truly nothing to do
+      // Fall through — at least one template is missing locally.
+    }
+
+    // Process each template independently. A failure writing one template's
+    // entries (e.g. a constraint violation or DB lock) must not prevent the
+    // rest from being written — wrap each in its own transaction + try/catch.
+    let anySucceeded = false;
     for (const tpl of templates as any[]) {
       const templateId: string = tpl.id;
       const entries: any[] = tpl.entries ?? [];
+      try {
+        getDb().withTransactionSync(() => {
+          upsertTemplate(templateId, tpl.name ?? templateId, tpl.hiddenColumns, tpl.fuaLabel);
+          upsertTemplateEntries(templateId, entries);
 
-      upsertTemplate(templateId, tpl.name ?? templateId, tpl.hiddenColumns, tpl.fuaLabel);
-      upsertTemplateEntries(templateId, entries);
-
-      for (const entryType of ["inventory", "defect"] as const) {
-        const seen = new Set<string>();
-        const ordered: string[] = [];
-        for (const e of entries) {
-          if (e.entryType !== entryType) continue;
-          const cat = (e.category ?? "").trim();
-          if (cat && !seen.has(cat)) {
-            seen.add(cat);
-            ordered.push(cat);
+          for (const entryType of ["inventory", "defect"] as const) {
+            const seen = new Set<string>();
+            const ordered: string[] = [];
+            for (const e of entries) {
+              if (e.entryType !== entryType) continue;
+              const cat = (e.category ?? "").trim();
+              if (cat && !seen.has(cat)) {
+                seen.add(cat);
+                ordered.push(cat);
+              }
+            }
+            upsertTemplateCategoriesForType(templateId, entryType, ordered);
           }
-        }
-        upsertTemplateCategoriesForType(templateId, entryType, ordered);
+        });
+        anySucceeded = true;
+      } catch (err) {
+        // Log so failures are visible in dev; don't surface to the user.
+        console.warn(`[pullTemplates] failed to write template "${templateId}":`, err);
       }
     }
 
-    setMetaValue(TEMPLATES_FINGERPRINT_KEY, incoming);
+    // Only advance the fingerprint if every template was written successfully,
+    // so a partial failure forces a re-check on the next sync.
+    const allIds = (templates as any[]).map((t: any) => t.id as string);
+    const localIds = new Set(getAvailableTemplates().map((t) => t.id));
+    const allWritten = allIds.every((id) => localIds.has(id));
+    if (anySucceeded && allWritten) {
+      setMetaValue(TEMPLATES_FINGERPRINT_KEY, incoming);
+    }
   } catch {
     // Best-effort: offline or server error → keep using cached / hardcoded data.
   }
