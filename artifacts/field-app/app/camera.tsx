@@ -552,16 +552,16 @@ export default function CameraScreen() {
                 position: "absolute",
                 bottom: Math.round(20 * compositeData.overlayScale),
                 right: Math.round(20 * compositeData.overlayScale),
-                paddingHorizontal: Math.round(10 * compositeData.overlayScale),
-                paddingVertical: Math.round(5 * compositeData.overlayScale),
+                paddingHorizontal: Math.round(5 * compositeData.overlayScale),
+                paddingVertical: Math.round(2 * compositeData.overlayScale),
                 backgroundColor: "rgba(0,0,0,0.50)",
-                borderRadius: Math.round(4 * compositeData.overlayScale),
+                borderRadius: Math.round(2 * compositeData.overlayScale),
               }}
             >
               <Text
                 style={{
                   color: "#FF8800",
-                  fontSize: Math.round(16 * compositeData.overlayScale),
+                  fontSize: Math.round(8 * compositeData.overlayScale),
                   fontWeight: "700",
                   letterSpacing: 0.4,
                 }}
