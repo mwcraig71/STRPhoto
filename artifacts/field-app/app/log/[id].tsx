@@ -307,7 +307,7 @@ export default function LogDetailScreen() {
         </TouchableOpacity>
         <View style={styles.headerText}>
           <Text style={[styles.logTitle, { color: colors.foreground }]} numberOfLines={1}>
-            {log.structure_id ?? "No bridge number"}
+            {log.structure_id ?? log.title ?? "—"}
             {log.state && (
               <Text style={[styles.logTitle, { color: colors.mutedForeground }]}>
                 {"  "}{log.state}

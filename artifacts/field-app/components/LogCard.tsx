@@ -86,7 +86,7 @@ export function LogCard({ log, onPress, onDelete }: Props) {
         <View style={styles.body}>
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.foreground }]} numberOfLines={1}>
-              {log.structure_id ?? "No bridge number"}
+              {log.structure_id ?? log.title ?? "—"}
             </Text>
             {(isDirty || isOffline) && (
               <View style={[styles.badge, { backgroundColor: colors.warning + "22" }]}>
