@@ -153,6 +153,9 @@ export default function CameraScreen() {
 
   // Live GPS for the FUA viewfinder strip (1 s polling)
   const [livePos, setLivePos] = useState<Location.LocationObject | null>(null);
+  // Ref so handleCapture reads the latest GPS fix without a stale closure
+  // and without being in the useCallback dep array (livePos updates every 1 s).
+  const livePosRef = useRef<Location.LocationObject | null>(null);
 
   // Off-screen compositor state
   const [compositeData, setCompositeData] = useState<CompositeData | null>(null);
@@ -206,7 +209,7 @@ export default function CameraScreen() {
         const pos = await Location.getCurrentPositionAsync({
           accuracy: Location.Accuracy.Balanced,
         });
-        if (!cancelled) setLivePos(pos);
+        if (!cancelled) { livePosRef.current = pos; setLivePos(pos); }
       } catch { /* GPS unavailable */ }
     };
     poll();
@@ -289,13 +292,10 @@ export default function CameraScreen() {
       const needsCompositor = fuaTxDot || settings.dateStamp;
 
       if (needsCompositor) {
-        // High-accuracy GPS fix at shutter time (FUA only)
-        let pos: Location.LocationObject | null = null;
-        if (fuaTxDot) {
-          try {
-            pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-          } catch { /* GPS unavailable */ }
-        }
+        // Use the most recent GPS fix from the live viewfinder poll (≤1 s old).
+        // Previously this called getCurrentPositionAsync(High) which forced a
+        // fresh satellite fix and blocked the shutter for 5–10 seconds.
+        const pos = fuaTxDot ? livePosRef.current : null;
 
         // Correct the raw compass heading for the current screen orientation.
         // The platform compass API always reports heading relative to the
