@@ -1,9 +1,9 @@
 import { Feather } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
+import * as Location from "expo-location";
 import * as MediaLibrary from "expo-media-library";
 import { router } from "expo-router";
-import { Magnetometer } from "expo-sensors";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Platform,
@@ -38,16 +38,30 @@ export default function CameraScreen() {
   const { labels: locationLabels } = useCameraLocations();
   const [capturing, setCapturing] = useState(false);
   const cameraRef = useRef<CameraView>(null);
+  const headingSub = useRef<Location.LocationSubscription | null>(null);
 
+  // Use Location.watchHeadingAsync() — tilt-compensated, declination-corrected —
+  // instead of the raw Magnetometer which requires manual tilt compensation.
   useEffect(() => {
     if (Platform.OS === "web") return;
-    Magnetometer.setUpdateInterval(200);
-    const sub = Magnetometer.addListener(({ x, y }) => {
-      let deg = Math.atan2(y, x) * (180 / Math.PI);
-      deg = ((deg % 360) + 360) % 360;
-      setHeading(Math.round(deg));
-    });
-    return () => sub.remove();
+
+    let cancelled = false;
+
+    (async () => {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (cancelled || status !== "granted") return;
+
+      headingSub.current = await Location.watchHeadingAsync((h) => {
+        const deg = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
+        if (deg >= 0) setHeading(Math.round(deg));
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+      headingSub.current?.remove();
+      headingSub.current = null;
+    };
   }, []);
 
   const handleCapture = useCallback(async () => {
@@ -72,8 +86,8 @@ export default function CameraScreen() {
       setCameraResult({
         uri: photo.uri,
         location: selectedLocation,
-        // Use the full direction name (e.g. "North West") so CompassPicker.valueToDir()
-        // can highlight the correct button without any string-parsing gymnastics.
+        // Full direction name (e.g. "North West") so CompassPicker.valueToDir()
+        // highlights the correct button without any string-parsing gymnastics.
         headingLabel: heading !== null ? CARDINAL_FULL[getCardinal(heading)] : null,
       });
       router.back();

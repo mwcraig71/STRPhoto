@@ -4,6 +4,13 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-18 — Field app: fix camera compass giving wrong directions
+
+### Field App (Expo) — bug fix
+- **Replaced raw `Magnetometer` with `Location.watchHeadingAsync()`** in `camera.tsx`. The magnetometer approach had two problems: (1) `Math.atan2(y, x)` used the wrong axis order — swapping x and y treated East as North, rotating every reading 90°; (2) raw magnetometer values drift badly when the phone is held at any tilt (i.e. always, when taking a photo). `watchHeadingAsync()` is tilt-compensated, applies magnetic declination correction, and is the same API `CompassPicker` already uses successfully.
+
+---
+
 ## 2026-06-18 — Field app: fix heading + location not auto-saving after camera
 
 ### Field App (Expo) — bug fixes
