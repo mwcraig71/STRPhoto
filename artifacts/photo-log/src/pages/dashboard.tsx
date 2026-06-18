@@ -217,13 +217,19 @@ export default function Dashboard() {
       {
         onSuccess: async (log) => {
           const entries = applyStationsAhead(resolveEntries().filter(e => (e.entryType ?? "inventory") === "inventory"), stationsAhead);
-          if (entries.length > 0) await seedEntries(log.id, entries);
+          try {
+            if (entries.length > 0) await seedEntries(log.id, entries);
+          } catch {
+            // Entry seeding is best-effort — the log itself was created successfully.
+          }
           queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
           setOpen(false);
           setIsCreating(false);
           setLocation(`/logs/${log.id}`);
         },
-        onError: () => setIsCreating(false),
+        onError: () => {
+          setIsCreating(false);
+        },
       }
     );
   };
