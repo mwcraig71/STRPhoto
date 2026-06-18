@@ -1707,13 +1707,6 @@ function LogEntries({ log, pendingAssign, onAssigned }: {
     );
   };
 
-  if (isLoading) return (
-    <TableRow><TableCell colSpan={6} className="text-center py-4 text-muted-foreground">Loading entries…</TableCell></TableRow>
-  );
-  if (!entries || entries.length === 0) return (
-    <TableRow><TableCell colSpan={6} className="text-center py-3 text-muted-foreground italic text-sm">No entries in {log.title}</TableCell></TableRow>
-  );
-
   return (
     <>
       <TableRow className="bg-primary/5 hover:bg-primary/5 pointer-events-none select-none">
@@ -1749,7 +1742,11 @@ function LogEntries({ log, pendingAssign, onAssigned }: {
           </div>
         </TableCell>
       </TableRow>
-      {entries.map((entry) => {
+      {isLoading ? (
+        <TableRow><TableCell colSpan={6} className="text-center py-4 text-muted-foreground">Loading entries…</TableCell></TableRow>
+      ) : !entries || entries.length === 0 ? (
+        <TableRow><TableCell colSpan={6} className="text-center py-3 text-muted-foreground italic text-sm">No entries in {log.title}</TableCell></TableRow>
+      ) : entries.map((entry) => {
         const isTarget = !!pendingAssign && !entry.photoUrl;
         return (
           <TableRow key={entry.id}
@@ -2175,6 +2172,10 @@ function FlatEntriesTable({
   const [resizingAll, setResizingAll] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [deletingSelected, setDeletingSelected] = useState(false);
+  const updateLog = useUpdatePhotoLog();
+  const deleteLog = useDeletePhotoLog();
+  const [confirmLogAction, setConfirmLogAction] = useState<{ log: any; action: "archive" | "delete" } | null>(null);
+  const [isActingLog, setIsActingLog] = useState(false);
 
   const handleSizeLoaded = useCallback((logId: number, entryId: number, size: number) => {
     setSizeMap((prev) => {
@@ -2194,6 +2195,35 @@ function FlatEntriesTable({
       return { ...prev, [logId]: entries };
     });
   }, []);
+
+  const handleLogActionConfirm = () => {
+    if (!confirmLogAction) return;
+    const { log, action } = confirmLogAction;
+    setIsActingLog(true);
+    if (action === "archive") {
+      updateLog.mutate(
+        { id: log.id, data: { archived: true } },
+        {
+          onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
+            setConfirmLogAction(null);
+          },
+          onSettled: () => setIsActingLog(false),
+        }
+      );
+    } else {
+      deleteLog.mutate(
+        { id: log.id },
+        {
+          onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
+            setConfirmLogAction(null);
+          },
+          onSettled: () => setIsActingLog(false),
+        }
+      );
+    }
+  };
 
   const toggleSort = (col: SortCol) => {
     setPage(1);
@@ -2638,9 +2668,23 @@ function FlatEntriesTable({
                   </button>
                   <Link href={`/logs/${log.id}`}
                     className="text-muted-foreground hover:text-primary transition-colors p-0.5"
-                    title={`Open log: ${log.title || label}`}>
+                    title={`Open log #${log.id}`}>
                     <ExternalLink className="h-3 w-3" />
                   </Link>
+                  <button
+                    onClick={() => setConfirmLogAction({ log, action: "archive" })}
+                    className="text-muted-foreground hover:text-amber-500 transition-colors p-0.5"
+                    title={`Archive Log #${log.id}`}
+                  >
+                    <Archive className="h-3 w-3" />
+                  </button>
+                  <button
+                    onClick={() => setConfirmLogAction({ log, action: "delete" })}
+                    className="text-muted-foreground hover:text-destructive transition-colors p-0.5"
+                    title={`Delete Log #${log.id}`}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
                 </span>
               );
             })}
@@ -2884,6 +2928,51 @@ function FlatEntriesTable({
           )}
         </div>
       )}
+      {/* ── Archive / Delete log confirmation dialog ──────────────────────── */}
+      <Dialog
+        open={confirmLogAction !== null}
+        onOpenChange={(open) => { if (!open && !isActingLog) setConfirmLogAction(null); }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {confirmLogAction?.action === "delete"
+                ? <><Trash2 className="h-4 w-4 text-destructive" /> Delete Log #{confirmLogAction.log.id}?</>
+                : <><Archive className="h-4 w-4" /> Archive Log #{confirmLogAction?.log.id}?</>}
+            </DialogTitle>
+            <DialogDescription>
+              {confirmLogAction?.action === "delete" ? (
+                <span className="text-destructive font-medium">
+                  This permanently deletes the log and all its entries. This cannot be undone.
+                </span>
+              ) : (
+                <>
+                  The log will be hidden from Photos Working and the dashboard.
+                  It can be restored at any time from the <strong>Archive</strong> page.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="outline"
+              onClick={() => setConfirmLogAction(null)}
+              disabled={isActingLog}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant={confirmLogAction?.action === "delete" ? "destructive" : "default"}
+              onClick={handleLogActionConfirm}
+              disabled={isActingLog}
+            >
+              {isActingLog
+                ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />{confirmLogAction?.action === "delete" ? "Deleting…" : "Archiving…"}</>
+                : confirmLogAction?.action === "delete" ? "Delete log" : "Archive log"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
