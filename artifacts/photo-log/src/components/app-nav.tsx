@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { ClipboardList, Images, Settings, MessageSquarePlus } from "lucide-react";
+import { ClipboardList, Images, Settings, MessageSquarePlus, Archive } from "lucide-react";
 
 const TABS = [
   { href: "/", label: "Photo Logs", icon: ClipboardList, desktopOnly: false },
   { href: "/photos", label: "Photos Working", icon: Images, desktopOnly: true },
+  { href: "/archive", label: "Archive", icon: Archive, desktopOnly: true },
   { href: "/settings", label: "Settings", icon: Settings, desktopOnly: true },
   { href: "/feedback", label: "Feedback", icon: MessageSquarePlus, desktopOnly: true },
 ] as const;

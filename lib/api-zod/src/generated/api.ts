@@ -60,8 +60,18 @@ export const HealthCheckResponse = zod.object({
 /**
  * @summary List all photo logs
  */
+export const ListPhotoLogsQueryParams = zod.object({
+  archived: zod.coerce
+    .boolean()
+    .optional()
+    .describe(
+      "When true, return archived logs. When false or omitted, return active (non-archived) logs.",
+    ),
+});
+
 export const ListPhotoLogsResponseItem = zod.object({
   id: zod.number(),
+  archived: zod.boolean(),
   title: zod.string().nullish(),
   state: zod.string().nullish(),
   structureId: zod.string().nullish(),
@@ -130,6 +140,7 @@ export const ListPhotoLogsByStructureParams = zod.object({
 
 export const ListPhotoLogsByStructureResponseItem = zod.object({
   id: zod.number(),
+  archived: zod.boolean(),
   title: zod.string().nullish(),
   state: zod.string().nullish(),
   structureId: zod.string().nullish(),
@@ -176,6 +187,7 @@ export const GetPhotoLogParams = zod.object({
 
 export const GetPhotoLogResponse = zod.object({
   id: zod.number(),
+  archived: zod.boolean(),
   title: zod.string().nullish(),
   state: zod.string().nullish(),
   structureId: zod.string().nullish(),
@@ -236,6 +248,7 @@ export const UpdatePhotoLogParams = zod.object({
 });
 
 export const UpdatePhotoLogBody = zod.object({
+  archived: zod.boolean().optional(),
   title: zod.string().optional(),
   state: zod.string().optional(),
   structureId: zod.string().optional(),
@@ -264,6 +277,7 @@ export const UpdatePhotoLogBody = zod.object({
 
 export const UpdatePhotoLogResponse = zod.object({
   id: zod.number(),
+  archived: zod.boolean(),
   title: zod.string().nullish(),
   state: zod.string().nullish(),
   structureId: zod.string().nullish(),

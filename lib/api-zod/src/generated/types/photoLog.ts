@@ -8,6 +8,7 @@
 
 export interface PhotoLog {
   id: number;
+  archived: boolean;
   /** @nullable */
   title?: string | null;
   /** @nullable */

@@ -9,6 +9,7 @@ import type { PhotoEntry } from "./photoEntry";
 
 export interface PhotoLogWithEntries {
   id: number;
+  archived: boolean;
   /** @nullable */
   title?: string | null;
   /** @nullable */

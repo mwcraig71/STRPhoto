@@ -21,6 +21,7 @@ import type {
   FeedbackItem,
   FeedbackUpdate,
   HealthStatus,
+  ListPhotoLogsParams,
   PhotoEntry,
   PhotoEntryInput,
   PhotoEntryUpdate,
@@ -372,41 +373,57 @@ export function useHealthCheck<
 /**
  * @summary List all photo logs
  */
-export const getListPhotoLogsUrl = () => {
-  return `/api/photo-logs`;
+export const getListPhotoLogsUrl = (params?: ListPhotoLogsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/photo-logs?${stringifiedParams}`
+    : `/api/photo-logs`;
 };
 
 export const listPhotoLogs = async (
+  params?: ListPhotoLogsParams,
   options?: RequestInit,
 ): Promise<PhotoLog[]> => {
-  return customFetch<PhotoLog[]>(getListPhotoLogsUrl(), {
+  return customFetch<PhotoLog[]>(getListPhotoLogsUrl(params), {
     ...options,
     method: "GET",
   });
 };
 
-export const getListPhotoLogsQueryKey = () => {
-  return [`/api/photo-logs`] as const;
+export const getListPhotoLogsQueryKey = (params?: ListPhotoLogsParams) => {
+  return [`/api/photo-logs`, ...(params ? [params] : [])] as const;
 };
 
 export const getListPhotoLogsQueryOptions = <
   TData = Awaited<ReturnType<typeof listPhotoLogs>>,
   TError = ErrorType<unknown>,
->(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof listPhotoLogs>>,
-    TError,
-    TData
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}) => {
+>(
+  params?: ListPhotoLogsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listPhotoLogs>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getListPhotoLogsQueryKey();
+  const queryKey = queryOptions?.queryKey ?? getListPhotoLogsQueryKey(params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof listPhotoLogs>>> = ({
     signal,
-  }) => listPhotoLogs({ signal, ...requestOptions });
+  }) => listPhotoLogs(params, { signal, ...requestOptions });
 
   return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
     Awaited<ReturnType<typeof listPhotoLogs>>,
@@ -427,15 +444,18 @@ export type ListPhotoLogsQueryError = ErrorType<unknown>;
 export function useListPhotoLogs<
   TData = Awaited<ReturnType<typeof listPhotoLogs>>,
   TError = ErrorType<unknown>,
->(options?: {
-  query?: UseQueryOptions<
-    Awaited<ReturnType<typeof listPhotoLogs>>,
-    TError,
-    TData
-  >;
-  request?: SecondParameter<typeof customFetch>;
-}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
-  const queryOptions = getListPhotoLogsQueryOptions(options);
+>(
+  params?: ListPhotoLogsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listPhotoLogs>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListPhotoLogsQueryOptions(params, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

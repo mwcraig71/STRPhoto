@@ -28,6 +28,7 @@ export const photoLogsTable = pgTable("photo_logs", {
   photoPrefix: text("photo_prefix"),
   photoPad: integer("photo_pad").notNull().default(3),
   stationsAhead: text("stations_ahead"),
+  archived: boolean("archived").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

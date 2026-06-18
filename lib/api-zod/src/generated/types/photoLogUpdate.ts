@@ -7,6 +7,7 @@
  */
 
 export interface PhotoLogUpdate {
+  archived?: boolean;
   title?: string;
   state?: string;
   structureId?: string;

@@ -11,6 +11,7 @@ export interface HealthStatus {
 
 export interface PhotoLog {
   id: number;
+  archived: boolean;
   /** @nullable */
   title?: string | null;
   /** @nullable */
@@ -91,6 +92,7 @@ export interface PhotoLogInput {
 }
 
 export interface PhotoLogUpdate {
+  archived?: boolean;
   title?: string;
   state?: string;
   structureId?: string;
@@ -164,6 +166,7 @@ export interface PhotoEntry {
 
 export interface PhotoLogWithEntries {
   id: number;
+  archived: boolean;
   /** @nullable */
   title?: string | null;
   /** @nullable */
@@ -485,3 +488,10 @@ export const FeedbackUpdateStatus = {
 export interface FeedbackUpdate {
   status?: FeedbackUpdateStatus;
 }
+
+export type ListPhotoLogsParams = {
+  /**
+   * When true, return archived logs. When false or omitted, return active (non-archived) logs.
+   */
+  archived?: boolean;
+};

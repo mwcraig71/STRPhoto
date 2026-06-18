@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, asc, isNotNull, sql } from "drizzle-orm";
+import { eq, asc, isNotNull, sql, and } from "drizzle-orm";
 import { db, photoLogsTable, photoEntriesTable } from "@workspace/db";
 import {
   ListPhotoLogsResponse,
@@ -39,9 +39,12 @@ router.get("/photo-logs/by-structure/:structureId", async (req, res): Promise<vo
 });
 
 router.get("/photo-logs", async (req, res): Promise<void> => {
+  // ?archived=true → archived logs; anything else (including omitted) → active logs
+  const wantArchived = req.query.archived === "true";
   const logs = await db
     .select()
     .from(photoLogsTable)
+    .where(eq(photoLogsTable.archived, wantArchived))
     .orderBy(asc(photoLogsTable.createdAt));
   res.json(ListPhotoLogsResponse.parse(serializeDates(logs)));
 });

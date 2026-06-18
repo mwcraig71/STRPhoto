@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useLocation } from "wouter";
 import { Link } from "wouter";
-import { useListPhotoLogs, useCreatePhotoLog, useCreatePhotoEntry, useDeletePhotoLog, getListPhotoLogsQueryKey, getListPhotoEntriesQueryKey, getGetPhotoLogQueryKey } from "@workspace/api-client-react";
+import { useListPhotoLogs, useCreatePhotoLog, useCreatePhotoEntry, useDeletePhotoLog, useUpdatePhotoLog, getListPhotoLogsQueryKey, getListPhotoEntriesQueryKey, getGetPhotoLogQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { enqueue, makeTempId, makeOpId, isTempId } from "@/lib/offline-queue";
 import { Card, CardContent } from "@/components/ui/card";
@@ -16,7 +16,7 @@ import { useTemplates } from "@/lib/use-templates";
 import { getTemplateEntries, getTemplateList } from "@/lib/template-store";
 import type { NcTemplateEntry } from "@/lib/template-store";
 import { applyStationsAhead } from "@/lib/nc-template";
-import { Trash2, Plus, WifiOff } from "lucide-react";
+import { Trash2, Plus, WifiOff, Archive as ArchiveIcon, ArrowUpDown } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { useToast } from "@/hooks/use-toast";
 
@@ -37,6 +37,9 @@ export default function Dashboard() {
   const { toast } = useToast();
 
   const deleteLog = useDeletePhotoLog();
+  const archiveLog = useUpdatePhotoLog();
+
+  const [sortBy, setSortBy] = useState<"date-asc" | "date-desc" | "state-asc" | "state-desc">("date-asc");
 
   // Templates are fetched globally — use the server list if available,
   // otherwise fall back to the localStorage cache.
@@ -57,6 +60,30 @@ export default function Dashboard() {
   // defaults) so the dropdown is never empty before server data arrives.
   const templateList: { id: string; name: string }[] =
     serverTemplates && serverTemplates.length > 0 ? serverTemplates : getTemplateList();
+
+  const sortedLogs = useMemo(() => {
+    if (!logs) return [];
+    const copy = [...logs];
+    switch (sortBy) {
+      case "date-desc": return copy.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      case "state-asc": return copy.sort((a, b) => (a.state ?? "").localeCompare(b.state ?? ""));
+      case "state-desc": return copy.sort((a, b) => (b.state ?? "").localeCompare(a.state ?? ""));
+      default: return copy; // date-asc = server order
+    }
+  }, [logs, sortBy]);
+
+  const handleArchive = (id: number, title: string) => {
+    archiveLog.mutate(
+      { id, data: { archived: true } },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
+          toast({ title: `"${title}" archived`, description: "Find it in the Archive section to restore it." });
+        },
+        onError: () => toast({ title: "Couldn't archive log", variant: "destructive" }),
+      }
+    );
+  };
 
   const handleDelete = () => {
     if (!deleteTarget) return;
@@ -275,6 +302,23 @@ export default function Dashboard() {
           <Plus className="h-4 w-4" />
           New Log
         </Button>
+      {/* Sort controls */}
+      <div className="flex items-center gap-2 mb-2">
+        <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+        <span className="text-sm text-muted-foreground">Sort by</span>
+        <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
+          <SelectTrigger className="h-8 w-52 text-sm">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="date-asc">Date (oldest first)</SelectItem>
+            <SelectItem value="date-desc">Date (newest first)</SelectItem>
+            <SelectItem value="state-asc">Template (A → Z)</SelectItem>
+            <SelectItem value="state-desc">Template (Z → A)</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
       <Card>
         <CardContent className="p-0">
           <Table>
@@ -285,7 +329,7 @@ export default function Dashboard() {
                 <TableHead>Structure ID</TableHead>
                 <TableHead>Date</TableHead>
                 <TableHead>Team</TableHead>
-                <TableHead className="w-16 text-right">Delete</TableHead>
+                <TableHead className="w-20 text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -293,14 +337,14 @@ export default function Dashboard() {
                 <TableRow>
                   <TableCell colSpan={6} className="text-center h-24">Loading logs...</TableCell>
                 </TableRow>
-              ) : !logs || logs.length === 0 ? (
+              ) : sortedLogs.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-center h-24 text-muted-foreground">
                     No photo logs found. Create one to start.
                   </TableCell>
                 </TableRow>
               ) : (
-                logs.map((log) => (
+                sortedLogs.map((log) => (
                   <TableRow key={log.id} data-testid={`row-log-${log.id}`}>
                     <TableCell>
                       <Link href={`/logs/${log.id}`} className="text-primary hover:underline text-sm font-medium">
@@ -320,14 +364,24 @@ export default function Dashboard() {
                     <TableCell>{log.team || "-"}</TableCell>
                     <TableCell className="text-right">
                       {!isTempId(log.id) && (
-                        <button
-                          onClick={() => setDeleteTarget({ id: log.id, title: log.title || "Untitled" })}
-                          className="text-muted-foreground hover:text-destructive transition-colors p-1 rounded"
-                          title="Delete log"
-                          data-testid={`button-delete-${log.id}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        <span className="inline-flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => handleArchive(log.id, log.title || "Untitled")}
+                            className="text-muted-foreground hover:text-amber-600 transition-colors p-1 rounded"
+                            title="Archive log"
+                            data-testid={`button-archive-${log.id}`}
+                          >
+                            <ArchiveIcon className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => setDeleteTarget({ id: log.id, title: log.title || "Untitled" })}
+                            className="text-muted-foreground hover:text-destructive transition-colors p-1 rounded"
+                            title="Delete log"
+                            data-testid={`button-delete-${log.id}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </span>
                       )}
                     </TableCell>
                   </TableRow>

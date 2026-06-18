@@ -17,6 +17,7 @@ export * from "./feedbackItemType";
 export * from "./feedbackUpdate";
 export * from "./feedbackUpdateStatus";
 export * from "./healthStatus";
+export * from "./listPhotoLogsParams";
 export * from "./photoEntry";
 export * from "./photoEntryEntryType";
 export * from "./photoEntryInput";

@@ -99,6 +99,13 @@ paths:
       operationId: listPhotoLogs
       tags: [photoLogs]
       summary: List all photo logs
+      parameters:
+        - name: archived
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: When true, return archived logs. When false or omitted, return active (non-archived) logs.
       responses:
         "200":
           description: List of photo logs
@@ -481,10 +488,12 @@ components:
 
     PhotoLog:
       type: object
-      required: [id, createdAt, updatedAt]
+      required: [id, archived, createdAt, updatedAt]
       properties:
         id:
           type: integer
+        archived:
+          type: boolean
         title:
           type: ["string", "null"]
         state:
@@ -593,6 +602,8 @@ components:
     PhotoLogUpdate:
       type: object
       properties:
+        archived:
+          type: boolean
         title:
           type: string
         state:
@@ -644,10 +655,12 @@ components:
 
     PhotoLogWithEntries:
       type: object
-      required: [id, createdAt, updatedAt, entries]
+      required: [id, archived, createdAt, updatedAt, entries]
       properties:
         id:
           type: integer
+        archived:
+          type: boolean
         title:
           type: ["string", "null"]
         state:

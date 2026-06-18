@@ -16,6 +16,7 @@ import PhotosLanding from "./pages/photos-landing";
 import PhotosWorking from "./pages/photos-working";
 import Settings from "./pages/settings";
 import Feedback from "./pages/feedback";
+import ArchivePage from "./pages/archive";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -46,6 +47,7 @@ function Router() {
       <Route path="/photos/:structureId" component={PhotosWorking} />
       <Route path="/logs/:id" component={PhotoLogEditor} />
       <Route path="/logs/:id/rename" component={FileRename} />
+      <Route path="/archive" component={ArchivePage} />
       <Route path="/settings" component={Settings} />
       <Route path="/feedback" component={Feedback} />
       <Route component={NotFound} />
