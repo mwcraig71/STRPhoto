@@ -15,8 +15,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { setCameraResult } from "@/lib/cameraResult";
-
-const LOCATIONS = ["On Top of Deck", "Joint", "Abutment", "Bent"] as const;
+import { useCameraLocations } from "@/hooks/useCameraLocations";
 
 function getCardinal(deg: number): string {
   const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
@@ -29,6 +28,7 @@ export default function CameraScreen() {
   const [mediaPermission, requestMediaPermission] = MediaLibrary.usePermissions();
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
+  const { labels: locationLabels } = useCameraLocations();
   const [capturing, setCapturing] = useState(false);
   const cameraRef = useRef<CameraView>(null);
 
@@ -136,7 +136,7 @@ export default function CameraScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chipRow}
         >
-          {LOCATIONS.map((loc) => {
+          {locationLabels.map((loc) => {
             const active = selectedLocation === loc;
             return (
               <Pressable

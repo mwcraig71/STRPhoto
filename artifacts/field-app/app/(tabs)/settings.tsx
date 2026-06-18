@@ -19,7 +19,9 @@ import { useColors } from "@/hooks/useColors";
 import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortcuts";
 import { useAllCustomCategories } from "@/hooks/useCategories";
 import { useRewritePrompt } from "@/hooks/useRewritePrompt";
+import { useCameraLocations } from "@/hooks/useCameraLocations";
 import { DescriptionShortcut, LocationShortcut } from "@/lib/shortcutsDb";
+import { CameraLocation } from "@/lib/cameraLocationsDb";
 import { CustomCategory, clearAllRecentCategories } from "@/lib/categoriesDb";
 
 type AnyShortcut = DescriptionShortcut | LocationShortcut;
@@ -35,6 +37,11 @@ interface CatEditState {
   id: string | null;
   text: string;
   entryType: "inventory" | "defect";
+}
+
+interface CamLocEditState {
+  id: string | null;
+  label: string;
 }
 
 function emptyEdit(kind: "description" | "location"): EditState {
@@ -54,6 +61,7 @@ export default function SettingsScreen() {
   const loc = useLocationShortcuts();
   const customCats = useAllCustomCategories();
   const rewritePrompt = useRewritePrompt();
+  const camLocs = useCameraLocations();
 
   const [rewritePromptText, setRewritePromptText] = useState(rewritePrompt.prompt);
 
@@ -63,6 +71,7 @@ export default function SettingsScreen() {
 
   const [editing, setEditing] = useState<EditState | null>(null);
   const [catEditing, setCatEditing] = useState<CatEditState | null>(null);
+  const [camLocEditing, setCamLocEditing] = useState<CamLocEditState | null>(null);
   const [showFeedback, setShowFeedback] = useState(false);
   const [fbType, setFbType] = useState<"bug" | "improvement">("improvement");
   const [fbMessage, setFbMessage] = useState("");
@@ -175,6 +184,36 @@ export default function SettingsScreen() {
         onPress: () => {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
           customCats.remove(id);
+        },
+      },
+    ]);
+  };
+
+  const handleCamLocSave = () => {
+    if (!camLocEditing) return;
+    const label = camLocEditing.label.trim();
+    if (!label) {
+      Alert.alert("Required", "Chip label cannot be empty.");
+      return;
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (camLocEditing.id) {
+      camLocs.update(camLocEditing.id, label);
+    } else {
+      camLocs.add(label);
+    }
+    setCamLocEditing(null);
+  };
+
+  const handleCamLocDelete = (id: string) => {
+    Alert.alert("Remove chip", "Remove this location chip from the camera screen?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () => {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          camLocs.remove(id);
         },
       },
     ]);
@@ -353,6 +392,106 @@ export default function SettingsScreen() {
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={() => handleCatDelete(item.id)}
+                      style={styles.iconBtn}
+                      hitSlop={8}
+                    >
+                      <Feather name="trash-2" size={16} color={colors.destructive} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+
+        {/* ── Camera Location Chips ────────────────────────── */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleRow}>
+              <Text style={[styles.sectionLabel, { color: colors.foreground }]}>Camera Location Chips</Text>
+              <View style={[styles.countBadge, { backgroundColor: colors.muted }]}>
+                <Text style={[styles.countText, { color: colors.mutedForeground }]}>
+                  {camLocs.locations.length}
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                setCamLocEditing({ id: null, label: "" });
+              }}
+              style={[styles.addBtn, { backgroundColor: colors.primary }]}
+            >
+              <Feather name="plus" size={16} color={colors.primaryForeground} />
+              <Text style={[styles.addBtnText, { color: colors.primaryForeground }]}>Add</Text>
+            </TouchableOpacity>
+          </View>
+
+          <Text style={[styles.sectionHint, { color: colors.mutedForeground }]}>
+            These chips appear at the bottom of the camera screen when taking a photo. Tap one to tag the photo with a location. Use the arrows to reorder.
+          </Text>
+
+          {camLocs.locations.length === 0 ? (
+            <View style={[styles.empty, { borderColor: colors.border }]}>
+              <Feather name="camera" size={22} color={colors.mutedForeground} />
+              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>No location chips yet</Text>
+            </View>
+          ) : (
+            <View style={[styles.list, { borderColor: colors.border }]}>
+              {camLocs.locations.map((item, idx) => (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.row,
+                    { borderColor: colors.border, backgroundColor: colors.card },
+                    idx < camLocs.locations.length - 1 && styles.rowBorder,
+                  ]}
+                >
+                  <View style={styles.camLocReorder}>
+                    <TouchableOpacity
+                      onPress={() => { Haptics.selectionAsync(); camLocs.moveUp(item.id); }}
+                      hitSlop={6}
+                      disabled={idx === 0}
+                      style={{ opacity: idx === 0 ? 0.25 : 1 }}
+                    >
+                      <Feather name="chevron-up" size={16} color={colors.mutedForeground} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => { Haptics.selectionAsync(); camLocs.moveDown(item.id); }}
+                      hitSlop={6}
+                      disabled={idx === camLocs.locations.length - 1}
+                      style={{ opacity: idx === camLocs.locations.length - 1 ? 0.25 : 1 }}
+                    >
+                      <Feather name="chevron-down" size={16} color={colors.mutedForeground} />
+                    </TouchableOpacity>
+                  </View>
+
+                  <TouchableOpacity
+                    style={styles.rowContent}
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setCamLocEditing({ id: item.id, label: item.label });
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.rowText, { color: colors.foreground }]} numberOfLines={1}>
+                      {item.label}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <View style={styles.rowActions}>
+                    <TouchableOpacity
+                      onPress={() => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        setCamLocEditing({ id: item.id, label: item.label });
+                      }}
+                      style={styles.iconBtn}
+                      hitSlop={8}
+                    >
+                      <Feather name="edit-2" size={16} color={colors.mutedForeground} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleCamLocDelete(item.id)}
                       style={styles.iconBtn}
                       hitSlop={8}
                     >
@@ -570,6 +709,64 @@ export default function SettingsScreen() {
             >
               <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>
                 Save Category
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* ── Camera location chip edit modal ──────────────── */}
+      <Modal
+        visible={!!camLocEditing}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setCamLocEditing(null)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={[styles.sheet, { backgroundColor: colors.background }]}
+        >
+          <View style={[styles.handle, { backgroundColor: colors.border }]} />
+
+          <View style={styles.sheetHeader}>
+            <Text style={[styles.sheetTitle, { color: colors.foreground }]}>
+              {camLocEditing?.id ? "Edit Chip" : "New Location Chip"}
+            </Text>
+            <TouchableOpacity onPress={() => setCamLocEditing(null)} hitSlop={12}>
+              <Feather name="x" size={22} color={colors.mutedForeground} />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView
+            contentContainerStyle={styles.sheetForm}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text style={[styles.label, { color: colors.mutedForeground }]}>Chip label</Text>
+            <TextInput
+              style={inputBase}
+              value={camLocEditing?.label ?? ""}
+              onChangeText={(t) => setCamLocEditing((e) => e && { ...e, label: t })}
+              placeholder="e.g. Under Deck, Pier Cap, Wingwall"
+              placeholderTextColor={colors.mutedForeground}
+              autoFocus
+            />
+            <Text style={[styles.hint, { color: colors.mutedForeground }]}>
+              This label appears as a selectable chip at the bottom of the camera screen. The selected chip is saved with the photo and applied to the entry's location field.
+            </Text>
+          </ScrollView>
+
+          <View
+            style={[
+              styles.sheetFooter,
+              { paddingBottom: insets.bottom + 12, borderTopColor: colors.border },
+            ]}
+          >
+            <TouchableOpacity
+              onPress={handleCamLocSave}
+              style={[styles.saveBtn, { backgroundColor: colors.primary }]}
+            >
+              <Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>
+                Save Chip
               </Text>
             </TouchableOpacity>
           </View>
@@ -833,6 +1030,7 @@ const styles = StyleSheet.create({
   catText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   rowActions: { flexDirection: "row", gap: 4 },
   iconBtn: { padding: 6 },
+  camLocReorder: { flexDirection: "column", gap: 2, alignItems: "center", paddingHorizontal: 2 },
 
   typeRow: { flexDirection: "row", gap: 10 },
   typeBtn: {

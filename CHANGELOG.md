@@ -4,6 +4,21 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-18 — Field app: customizable camera location chips in Settings
+
+### Field App (Expo)
+- **Camera screen**: the hardcoded "On Top of Deck / Joint / Abutment / Bent" chip row is now dynamic — chips are read from a new `camera_locations` SQLite table seeded with those four defaults.
+- **New `lib/cameraLocationsDb.ts`**: CRUD + move-up/move-down helpers for camera location chips.
+- **New `hooks/useCameraLocations.ts`**: React hook (follows the `useShortcuts` pattern) that exposes `locations`, `labels`, `add`, `update`, `remove`, `moveUp`, `moveDown`.
+- **`lib/db.ts`**: Added `camera_locations` table (`CREATE TABLE IF NOT EXISTS`) and seed block that inserts the four defaults on first run / fresh install.
+- **Settings screen — new "Camera Location Chips" section**:
+  - Count badge, Add button, descriptive hint.
+  - Each chip row shows ↑ / ↓ reorder arrows, an edit button, and a trash button.
+  - Tapping the label or the edit button opens a sheet modal to rename the chip.
+  - Adding / editing uses the same page-sheet modal pattern as the rest of Settings.
+
+---
+
 ## 2026-06-18 — Field app: entry-row camera button now opens the full custom camera screen
 
 ### Field App (Expo)

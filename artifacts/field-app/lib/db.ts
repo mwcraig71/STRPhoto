@@ -136,6 +136,13 @@ export function initDb(): void {
       key   TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS camera_locations (
+      id         TEXT PRIMARY KEY,
+      label      TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Schema migrations — each is a no-op if the column already exists.
@@ -158,6 +165,26 @@ export function initDb(): void {
   const templateCount = _db!.getFirstSync<{ c: number }>(`SELECT COUNT(*) AS c FROM templates`);
   if ((templateCount?.c ?? 0) === 0) {
     _db!.runSync(`DELETE FROM meta WHERE key = 'templates_fingerprint'`);
+  }
+
+  // Seed camera location chips if the table is empty (new install or first migration).
+  const camLocCount = _db!.getFirstSync<{ c: number }>(
+    `SELECT COUNT(*) AS c FROM camera_locations`
+  );
+  if ((camLocCount?.c ?? 0) === 0) {
+    const ts = new Date().toISOString();
+    const seeds: Array<[string, string, number]> = [
+      ["cam-loc-1", "On Top of Deck", 1],
+      ["cam-loc-2", "Joint", 2],
+      ["cam-loc-3", "Abutment", 3],
+      ["cam-loc-4", "Bent", 4],
+    ];
+    for (const [id, label, so] of seeds) {
+      _db!.runSync(
+        `INSERT INTO camera_locations (id, label, sort_order, created_at) VALUES (?, ?, ?, ?)`,
+        [id, label, so, ts]
+      );
+    }
   }
 
   const locCount = _db!.getFirstSync<{ c: number }>(
