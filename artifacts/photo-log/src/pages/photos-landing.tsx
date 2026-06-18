@@ -156,7 +156,16 @@ export default function PhotosLanding() {
   // ── Combine dialog ────────────────────────────────────────────────────────
   const [combineOpen, setCombineOpen] = useState(false);
   const [combineParentSid, setCombineParentSid] = useState<string | null>(null);
+  const [combineCreateNew, setCombineCreateNew] = useState(false);
+  const [combineNewBridgeNum, setCombineNewBridgeNum] = useState("");
   const [isCombining, setIsCombining] = useState(false);
+
+  const resetCombineDialog = () => {
+    setCombineOpen(false);
+    setCombineParentSid(null);
+    setCombineCreateNew(false);
+    setCombineNewBridgeNum("");
+  };
 
   // ── Expanded combined parents ─────────────────────────────────────────────
   const [collapsedParents, setCollapsedParents] = useState<Set<string>>(new Set());
@@ -300,26 +309,55 @@ export default function PhotosLanding() {
 
   // ── Combine handler ───────────────────────────────────────────────────────
   const handleCombineConfirm = async () => {
-    if (!combineParentSid || selected.size < 2) return;
+    if (selected.size < 2) return;
+    if (!combineCreateNew && !combineParentSid) return;
+    if (combineCreateNew && !combineNewBridgeNum.trim()) return;
+
     setIsCombining(true);
     try {
-      const parentGroup = allStructGroups.find((sg) => sg.structureId === combineParentSid);
-      if (!parentGroup || parentGroup.logs.length === 0) return;
-      const parentLogId = parentGroup.logs[0].id;
+      let parentLogId: number;
 
-      for (const childSid of selected) {
-        if (childSid === combineParentSid) continue;
-        const childGroup = allStructGroups.find((sg) => sg.structureId === childSid);
-        if (!childGroup) continue;
-        for (const log of childGroup.logs) {
-          await updateLog.mutateAsync({ id: log.id, data: { parentLogId } });
+      if (combineCreateNew) {
+        // Create a brand-new parent log and use it as the root
+        const bridgeNum = combineNewBridgeNum.trim();
+        // Inherit state from the first selected structure
+        const firstGroup = allStructGroups.find((sg) => [...selected][0] === sg.structureId);
+        const inheritedState = firstGroup?.logs[0]?.state ?? undefined;
+        const newLog = await createLog.mutateAsync({
+          data: {
+            title: `${bridgeNum} Inspection`,
+            structureId: bridgeNum,
+            state: inheritedState,
+            date: new Date().toISOString().split("T")[0],
+          },
+        });
+        parentLogId = newLog.id!;
+        // All selected structures become children of the new parent
+        for (const childSid of selected) {
+          const childGroup = allStructGroups.find((sg) => sg.structureId === childSid);
+          if (!childGroup) continue;
+          for (const log of childGroup.logs) {
+            await updateLog.mutateAsync({ id: log.id, data: { parentLogId } });
+          }
+        }
+      } else {
+        // Promote one of the selected structures as parent
+        const parentGroup = allStructGroups.find((sg) => sg.structureId === combineParentSid);
+        if (!parentGroup || parentGroup.logs.length === 0) return;
+        parentLogId = parentGroup.logs[0].id;
+        for (const childSid of selected) {
+          if (childSid === combineParentSid) continue;
+          const childGroup = allStructGroups.find((sg) => sg.structureId === childSid);
+          if (!childGroup) continue;
+          for (const log of childGroup.logs) {
+            await updateLog.mutateAsync({ id: log.id, data: { parentLogId } });
+          }
         }
       }
 
       await queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() });
       setSelected(new Set());
-      setCombineOpen(false);
-      setCombineParentSid(null);
+      resetCombineDialog();
     } finally {
       setIsCombining(false);
     }
@@ -587,7 +625,7 @@ export default function PhotosLanding() {
       {/* ── Combine dialog ────────────────────────────────────────────────────── */}
       <Dialog
         open={combineOpen}
-        onOpenChange={(o) => { if (!o && !isCombining) { setCombineOpen(false); setCombineParentSid(null); } }}
+        onOpenChange={(o) => { if (!o && !isCombining) resetCombineDialog(); }}
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -595,21 +633,64 @@ export default function PhotosLanding() {
               <GitMerge className="h-4 w-4" /> Combine into a group
             </DialogTitle>
             <DialogDescription>
-              Pick one structure as the <strong>primary</strong>. The others become linked sub-inspections shown beneath it.
+              Pick a <strong>primary</strong> structure — the others become linked sub-inspections beneath it.
             </DialogDescription>
           </DialogHeader>
 
           <div className="flex flex-col gap-2 py-1">
+            {/* ── Create new primary option ─── */}
+            <button
+              onClick={() => { setCombineCreateNew(true); setCombineParentSid(null); }}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-colors
+                ${combineCreateNew
+                  ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+                  : "border-dashed border-border hover:border-primary/40 hover:bg-muted/30"}`}
+            >
+              <div className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center transition-colors
+                ${combineCreateNew ? "border-primary bg-primary" : "border-muted-foreground/40"}`}
+              >
+                {combineCreateNew && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="font-medium text-sm">Create a new primary structure</div>
+                <div className="text-xs text-muted-foreground">All selected become children of a new parent</div>
+              </div>
+              {combineCreateNew && (
+                <Badge variant="outline" className="text-xs shrink-0 border-primary text-primary">Primary</Badge>
+              )}
+            </button>
+
+            {/* Bridge # input — visible only when "create new" is selected */}
+            {combineCreateNew && (
+              <div className="pl-7 pr-1">
+                <Input
+                  placeholder="Bridge # for new primary (e.g. 55230)"
+                  value={combineNewBridgeNum}
+                  onChange={(e) => setCombineNewBridgeNum(e.target.value)}
+                  autoFocus
+                  className="h-8 text-sm font-mono"
+                />
+              </div>
+            )}
+
+            {/* Divider */}
+            <div className="flex items-center gap-2 my-0.5">
+              <div className="h-px flex-1 bg-border" />
+              <span className="text-xs text-muted-foreground">or pick one of these</span>
+              <div className="h-px flex-1 bg-border" />
+            </div>
+
+            {/* ── Existing structure options ─── */}
             {[...selected].map((sid) => {
               const sg = allStructGroups.find((g) => g.structureId === sid);
-              const isParent = combineParentSid === sid;
+              const isParent = !combineCreateNew && combineParentSid === sid;
               const name = displayName(sid);
               const logs = sg?.logs ?? [];
 
               return (
                 <button
                   key={sid}
-                  onClick={() => setCombineParentSid(sid)}
+                  onClick={() => { setCombineParentSid(sid); setCombineCreateNew(false); }}
                   className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-colors
                     ${isParent
                       ? "border-primary bg-primary/5 ring-1 ring-primary/20"
@@ -628,9 +709,7 @@ export default function PhotosLanding() {
                     </div>
                   </div>
                   {isParent && (
-                    <Badge variant="outline" className="text-xs shrink-0 border-primary text-primary">
-                      Primary
-                    </Badge>
+                    <Badge variant="outline" className="text-xs shrink-0 border-primary text-primary">Primary</Badge>
                   )}
                 </button>
               );
@@ -638,18 +717,21 @@ export default function PhotosLanding() {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            The primary structure keeps its spot in the list. Others are shown indented beneath it and can be detached later.
+            The primary keeps its spot in the list. Others are shown indented beneath it and can be detached later.
           </p>
 
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button
-              variant="outline"
-              onClick={() => { setCombineOpen(false); setCombineParentSid(null); }}
-              disabled={isCombining}
-            >
+            <Button variant="outline" onClick={resetCombineDialog} disabled={isCombining}>
               Cancel
             </Button>
-            <Button onClick={handleCombineConfirm} disabled={!combineParentSid || isCombining}>
+            <Button
+              onClick={handleCombineConfirm}
+              disabled={
+                isCombining ||
+                (!combineCreateNew && !combineParentSid) ||
+                (combineCreateNew && !combineNewBridgeNum.trim())
+              }
+            >
               {isCombining
                 ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> Combining…</>
                 : "Combine"}
