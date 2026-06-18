@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Dimensions,
   Image,
+  PixelRatio,
   Platform,
   Pressable,
   ScrollView,
@@ -18,11 +19,13 @@ import {
 import { captureRef } from "react-native-view-shot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { setCameraResult } from "@/lib/cameraResult";
-import { getCameraParams, clearCameraParams, isTxDotFua } from "@/lib/cameraParams";
-import { TelemetryOverlay } from "@/components/TelemetryOverlay";
+import { clearCameraParams, isTxDotFua } from "@/lib/cameraParams";
+import { TelemetryOverlay, getTelemetryOverlayHeight } from "@/components/TelemetryOverlay";
 import { useCameraLocations } from "@/hooks/useCameraLocations";
 
 const SCREEN_W = Dimensions.get("screen").width;
+// Overlay height at scale=1 (screen width baseline)
+const OVERLAY_H = getTelemetryOverlayHeight(1);
 
 const CARDINAL_ABBREVS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
 type CardinalAbbrev = (typeof CARDINAL_ABBREVS)[number];
@@ -39,8 +42,11 @@ function getCardinal(deg: number): CardinalAbbrev {
 // ─── Composite data shape ─────────────────────────────────────────────────────
 type CompositeData = {
   rawUri: string;
-  photoWidth: number;
-  photoHeight: number;
+  /** Logical pixels — photo.width / PixelRatio so captureRef gives native res */
+  compositeW: number;
+  compositeH: number;
+  /** How much to scale the overlay relative to the screen-width baseline */
+  overlayScale: number;
   heading: number | null;
   headingLabel: string | null;
   lat: number | null;
@@ -61,33 +67,30 @@ export default function CameraScreen() {
   const cameraRef = useRef<CameraView>(null);
   const headingSub = useRef<Location.LocationSubscription | null>(null);
 
+  // Live GPS for the viewfinder overlay (FUA mode only)
+  const [livePos, setLivePos] = useState<Location.LocationObject | null>(null);
+
   // Compositor state — set after taking a FUA photo, cleared after compositing
   const [compositeData, setCompositeData] = useState<CompositeData | null>(null);
   const compositorRef = useRef<View>(null);
-  // Triggered by the off-screen Image's onLoad after compositeData is set
+  // Called by the off-screen Image's onLoad
   const doCapture = useRef<(() => void) | null>(null);
 
   // Read camera params once on mount — caller sets them before navigating here
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   const fuaTxDot = useRef(isTxDotFua()).current;
 
-  // Use Location.watchHeadingAsync() — tilt-compensated, declination-corrected —
-  // instead of the raw Magnetometer which requires manual tilt compensation.
+  // ── Heading subscription ────────────────────────────────────────────────────
   useEffect(() => {
     if (Platform.OS === "web") return;
-
     let cancelled = false;
-
     (async () => {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (cancelled || status !== "granted") return;
-
       headingSub.current = await Location.watchHeadingAsync((h) => {
         const deg = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
         if (deg >= 0) setHeading(Math.round(deg));
       });
     })();
-
     return () => {
       cancelled = true;
       headingSub.current?.remove();
@@ -95,7 +98,31 @@ export default function CameraScreen() {
     };
   }, []);
 
-  // When compositeData is set, wire up the async capture callback for Image.onLoad
+  // ── Live GPS polling for FUA viewfinder display ────────────────────────────
+  useEffect(() => {
+    if (!fuaTxDot || Platform.OS === "web") return;
+    let cancelled = false;
+
+    const poll = async () => {
+      try {
+        const pos = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        if (!cancelled) setLivePos(pos);
+      } catch {
+        // GPS unavailable — viewfinder shows "Acquiring…"
+      }
+    };
+
+    poll();
+    const interval = setInterval(poll, 5_000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [fuaTxDot]);
+
+  // ── Wire up compositor capture callback ────────────────────────────────────
   useEffect(() => {
     if (!compositeData) {
       doCapture.current = null;
@@ -103,7 +130,7 @@ export default function CameraScreen() {
     }
 
     doCapture.current = async () => {
-      // Brief settle — let layout + image decode finish
+      // Let layout + image decode settle
       await new Promise<void>((r) => setTimeout(r, 80));
       try {
         const uri = await captureRef(compositorRef, {
@@ -112,7 +139,7 @@ export default function CameraScreen() {
           result: "tmpfile",
         });
 
-        // Save composited (stamped) photo to device library
+        // Save composited photo to device library
         let granted = mediaPermission?.granted;
         if (!granted) {
           const res = await requestMediaPermission();
@@ -144,6 +171,7 @@ export default function CameraScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [compositeData]);
 
+  // ── Capture handler ────────────────────────────────────────────────────────
   const handleCapture = useCallback(async () => {
     if (!cameraRef.current || capturing) return;
     setCapturing(true);
@@ -153,7 +181,7 @@ export default function CameraScreen() {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
 
       if (fuaTxDot) {
-        // ── TxDOT FUA path: capture GPS then composite overlay ───────────────
+        // ── TxDOT FUA: get a fresh high-accuracy GPS fix at shutter time ─────
         let pos: Location.LocationObject | null = null;
         try {
           pos = await Location.getCurrentPositionAsync({
@@ -165,10 +193,21 @@ export default function CameraScreen() {
 
         const headingLabel = heading !== null ? CARDINAL_FULL[getCardinal(heading)] : null;
 
+        // Compute compositor logical dimensions so captureRef produces
+        // the same physical pixel count as the original photo.
+        const pixelRatio = PixelRatio.get();
+        const photoW = photo.width ?? 4032;
+        const photoH = photo.height ?? 3024;
+        const compositeW = Math.round(photoW / pixelRatio);
+        const compositeH = Math.round(photoH / pixelRatio);
+        // Scale the TelemetryOverlay proportionally to compositor width
+        const overlayScale = compositeW / SCREEN_W;
+
         setCompositeData({
           rawUri: photo.uri,
-          photoWidth: photo.width ?? 4032,
-          photoHeight: photo.height ?? 3024,
+          compositeW,
+          compositeH,
+          overlayScale,
           heading,
           headingLabel,
           lat: pos?.coords.latitude ?? null,
@@ -177,8 +216,8 @@ export default function CameraScreen() {
           altitudeFt: pos?.coords.altitude != null ? pos.coords.altitude * 3.28084 : null,
           selectedLocation,
         });
-        // doCapture will fire when the off-screen Image finishes loading.
-        // setCapturing stays true until then.
+        // doCapture fires when off-screen Image finishes loading.
+        // setCapturing remains true until then.
 
       } else {
         // ── Normal path ──────────────────────────────────────────────────────
@@ -192,7 +231,6 @@ export default function CameraScreen() {
             await MediaLibrary.saveToLibraryAsync(photo.uri);
           }
         }
-
         clearCameraParams();
         setCameraResult({
           uri: photo.uri,
@@ -211,12 +249,6 @@ export default function CameraScreen() {
     setCameraResult(null);
     router.back();
   }, []);
-
-  // ── Compositor dimensions ──────────────────────────────────────────────────
-  const compositeW = SCREEN_W;
-  const compositeH = compositeData
-    ? Math.round(compositeW * (compositeData.photoHeight / compositeData.photoWidth))
-    : 0;
 
   if (Platform.OS === "web") {
     return (
@@ -247,29 +279,42 @@ export default function CameraScreen() {
     );
   }
 
+  // Buttons offset below the live overlay when FUA mode is active
+  const btnTopOffset = fuaTxDot ? OVERLAY_H : 0;
+  const liveAccuracyFt = livePos?.coords.accuracy != null ? livePos.coords.accuracy * 3.28084 : null;
+  const liveAltFt = livePos?.coords.altitude != null ? livePos.coords.altitude * 3.28084 : null;
+
   return (
     <View style={styles.container}>
       <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" />
 
-      {/* TxDOT FUA mode indicator — subtle top banner while overlay is active */}
-      {fuaTxDot && heading !== null && (
-        <View style={[styles.fuaBanner, { top: insets.top + 4 }]} pointerEvents="none">
-          <Text style={styles.fuaBannerText}>TxDOT FUA · telemetry overlay active</Text>
+      {/* ── Live TelemetryOverlay — visible on viewfinder when TxDOT FUA ──── */}
+      {fuaTxDot && (
+        <View style={styles.viewfinderOverlay} pointerEvents="none">
+          <TelemetryOverlay
+            width={SCREEN_W}
+            scale={1}
+            heading={heading}
+            lat={livePos?.coords.latitude ?? null}
+            lon={livePos?.coords.longitude ?? null}
+            accuracyFt={liveAccuracyFt}
+            altitudeFt={liveAltFt}
+          />
         </View>
       )}
 
-      {/* Cancel / back — top left */}
+      {/* Cancel / back — top left, below overlay in FUA mode */}
       <Pressable
         onPress={handleCancel}
         hitSlop={12}
-        style={[styles.iconBtn, { top: insets.top + 12, left: 16 }]}
+        style={[styles.iconBtn, { top: btnTopOffset + insets.top + 12, left: 16 }]}
       >
         <Feather name="x" size={22} color="#fff" />
       </Pressable>
 
-      {/* Compass badge — top right */}
+      {/* Compass badge — top right, below overlay in FUA mode */}
       {heading !== null && (
-        <View style={[styles.compass, { top: insets.top + 8, right: 16 }]}>
+        <View style={[styles.compass, { top: btnTopOffset + insets.top + 8, right: 16 }]}>
           <Text style={styles.compassDeg}>{heading}°</Text>
           <Text style={styles.compassCard}>{getCardinal(heading)}</Text>
         </View>
@@ -277,7 +322,6 @@ export default function CameraScreen() {
 
       {/* Bottom overlay */}
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 20 }]}>
-        {/* Location chips */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -302,7 +346,6 @@ export default function CameraScreen() {
           })}
         </ScrollView>
 
-        {/* Shutter button */}
         <Pressable
           onPress={handleCapture}
           disabled={capturing}
@@ -313,28 +356,35 @@ export default function CameraScreen() {
       </View>
 
       {/* ── Off-screen compositor ─────────────────────────────────────────────
-          Mounted only while a FUA photo is being processed. The Image's onLoad
-          triggers captureRef(), which composites photo + overlay into a single
-          JPEG and routes the result back through the normal camera result path.
+          Mounted only while a FUA photo is being processed.
+          Width/height are set to photo.width/height ÷ PixelRatio so captureRef
+          produces an image at the original camera resolution.
+          The Image's onLoad triggers captureRef() to composite the raw photo
+          and the scaled TelemetryOverlay into a single JPEG.
       ─────────────────────────────────────────────────────────────────────── */}
       {compositeData !== null && (
         <View
           ref={compositorRef}
           collapsable={false}
-          style={[
-            styles.compositor,
-            { left: -(compositeW + 200), width: compositeW, height: compositeH },
-          ]}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: -(compositeData.compositeW + 200),
+            width: compositeData.compositeW,
+            height: compositeData.compositeH,
+            overflow: "hidden",
+          }}
         >
           <Image
             source={{ uri: compositeData.rawUri }}
-            style={{ width: compositeW, height: compositeH }}
+            style={{ width: compositeData.compositeW, height: compositeData.compositeH }}
             resizeMode="cover"
             onLoad={() => doCapture.current?.()}
           />
           <View style={StyleSheet.absoluteFill} pointerEvents="none">
             <TelemetryOverlay
-              width={compositeW}
+              width={compositeData.compositeW}
+              scale={compositeData.overlayScale}
               heading={compositeData.heading}
               lat={compositeData.lat}
               lon={compositeData.lon}
@@ -353,22 +403,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#000",
   },
-  fuaBanner: {
+  viewfinderOverlay: {
     position: "absolute",
+    top: 0,
     left: 0,
     right: 0,
-    alignItems: "center",
-    zIndex: 10,
-  },
-  fuaBannerText: {
-    color: "#22c55e",
-    fontSize: 11,
-    fontWeight: "600",
-    backgroundColor: "rgba(0,0,0,0.6)",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    overflow: "hidden",
+    zIndex: 20,
   },
   iconBtn: {
     position: "absolute",
@@ -466,10 +506,5 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 15,
     fontWeight: "600",
-  },
-  compositor: {
-    position: "absolute",
-    top: 0,
-    overflow: "hidden",
   },
 });

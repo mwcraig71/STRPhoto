@@ -5,20 +5,17 @@
  *   1. Dark compass strip — scrolled degree scale centered on current heading
  *   2. White data bar   — HDG / GPS / ALT fields in monospace text
  *
- * Props are the frozen telemetry values captured at shutter time.
+ * The `scale` prop multiplies all fixed sizes so the same component works
+ * both in the live viewfinder (scale=1, 390px wide) and in the high-res
+ * off-screen compositor (scale ≈ photo.width / PixelRatio / SCREEN_W).
  */
 
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-// ─── Band heights ────────────────────────────────────────────────────────────
-const COMPASS_H = 64;
-const DATA_H = 40;
-
-// ─── Compass geometry ────────────────────────────────────────────────────────
-/** Degrees visible on each side of the center line */
-const HALF_RANGE = 50;
-/** Pixels per degree (computed at render time from `width`) */
+// ─── Band heights at scale=1 ──────────────────────────────────────────────────
+const BASE_COMPASS_H = 64;
+const BASE_DATA_H = 40;
 
 // ─── Cardinal mapping ────────────────────────────────────────────────────────
 const CARDINALS: Partial<Record<number, string>> = {
@@ -26,6 +23,9 @@ const CARDINALS: Partial<Record<number, string>> = {
   180: "S", 225: "SW", 270: "W", 315: "NW",
   360: "N",
 };
+
+/** Degrees visible on each side of the centre line */
+const HALF_RANGE = 50;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 function decimalToDMSStr(decimal: number, posChar: string, negChar: string): string {
@@ -44,13 +44,21 @@ function headingToCardinal(deg: number): string {
 }
 
 // ─── Compass strip ───────────────────────────────────────────────────────────
-function CompassStrip({ heading, width }: { heading: number; width: number }) {
+function CompassStrip({
+  heading,
+  width,
+  scale,
+}: {
+  heading: number;
+  width: number;
+  scale: number;
+}) {
+  const compassH = BASE_COMPASS_H * scale;
   const pxPerDeg = width / (HALF_RANGE * 2);
   const cx = width / 2;
 
   const markers: React.ReactNode[] = [];
 
-  // Render one tick/label for every 5° in the visible range
   for (let offset = -HALF_RANGE; offset <= HALF_RANGE; offset += 5) {
     const rawDeg = heading + offset;
     const normDeg = ((rawDeg % 360) + 360) % 360;
@@ -59,35 +67,59 @@ function CompassStrip({ heading, width }: { heading: number; width: number }) {
     const isCardinal = normDeg % 45 === 0;
     const isTen = normDeg % 10 === 0;
 
-    // Tick mark
-    const tickH = isCardinal ? 18 : isTen ? 11 : 6;
+    const tickH = isCardinal ? 18 * scale : isTen ? 11 * scale : 6 * scale;
+    const tickBottom = isCardinal ? 4 * scale : isTen ? 7 * scale : 10 * scale;
+
     markers.push(
       <View
         key={`t${offset}`}
-        style={[
-          styles.tick,
-          {
-            left: x - 0.75,
-            height: tickH,
-            bottom: isCardinal ? 4 : isTen ? 7 : 10,
-          },
-        ]}
+        style={{
+          position: "absolute",
+          left: x - 0.75 * scale,
+          bottom: tickBottom,
+          width: 1.5 * scale,
+          height: tickH,
+          backgroundColor: "rgba(255,255,255,0.75)",
+        }}
       />,
     );
 
-    // Cardinal label (N, NE, E …)
     if (isCardinal && CARDINALS[normDeg]) {
       markers.push(
-        <Text key={`c${offset}`} style={[styles.cardinalLabel, { left: x - 11 }]}>
+        <Text
+          key={`c${offset}`}
+          style={{
+            position: "absolute",
+            top: 6 * scale,
+            left: x - 11 * scale,
+            color: "#ffffff",
+            fontSize: 11 * scale,
+            fontWeight: "700",
+            width: 22 * scale,
+            textAlign: "center",
+            letterSpacing: -0.2,
+          }}
+        >
           {CARDINALS[normDeg]}
         </Text>,
       );
     }
 
-    // Numeric degree label every 30°
     if (normDeg % 30 === 0 && !isCardinal) {
       markers.push(
-        <Text key={`n${offset}`} style={[styles.degLabel, { left: x - 11 }]}>
+        <Text
+          key={`n${offset}`}
+          style={{
+            position: "absolute",
+            top: 6 * scale,
+            left: x - 11 * scale,
+            color: "rgba(255,255,255,0.55)",
+            fontSize: 10 * scale,
+            fontWeight: "500",
+            width: 22 * scale,
+            textAlign: "center",
+          }}
+        >
           {normDeg}
         </Text>,
       );
@@ -95,12 +127,44 @@ function CompassStrip({ heading, width }: { heading: number; width: number }) {
   }
 
   return (
-    <View style={[styles.compassStrip, { width, height: COMPASS_H }]}>
+    <View
+      style={{
+        width,
+        height: compassH,
+        backgroundColor: "#1a1a1a",
+        overflow: "hidden",
+        position: "relative",
+      }}
+    >
       {markers}
-      {/* Center bearing line */}
-      <View style={[styles.centerLine, { left: cx - 1, height: COMPASS_H - 2 }]} />
-      {/* Top triangle indicator */}
-      <View style={[styles.centerTriangle, { left: cx - 5 }]} />
+      {/* Green centre-line */}
+      <View
+        style={{
+          position: "absolute",
+          top: 1 * scale,
+          left: cx - 1 * scale,
+          width: 2 * scale,
+          height: compassH - 2 * scale,
+          backgroundColor: "#22c55e",
+          borderRadius: 1 * scale,
+        }}
+      />
+      {/* Green top-triangle indicator */}
+      <View
+        style={{
+          position: "absolute",
+          top: 0,
+          left: cx - 5 * scale,
+          width: 0,
+          height: 0,
+          borderLeftWidth: 5 * scale,
+          borderRightWidth: 5 * scale,
+          borderTopWidth: 7 * scale,
+          borderLeftColor: "transparent",
+          borderRightColor: "transparent",
+          borderTopColor: "#22c55e",
+        }}
+      />
     </View>
   );
 }
@@ -108,6 +172,7 @@ function CompassStrip({ heading, width }: { heading: number; width: number }) {
 // ─── Data bar ────────────────────────────────────────────────────────────────
 function DataBar({
   width,
+  scale,
   heading,
   lat,
   lon,
@@ -115,39 +180,51 @@ function DataBar({
   altitudeFt,
 }: {
   width: number;
+  scale: number;
   heading: number | null;
   lat: number | null;
   lon: number | null;
   accuracyFt: number | null;
   altitudeFt: number | null;
 }) {
+  const dataH = BASE_DATA_H * scale;
+  const fontSize = 10 * scale;
+
   const hdgStr =
     heading !== null
-      ? `${Math.round(heading)}\u00b0\u00a0${headingToCardinal(heading)}\u00a0(T)`
-      : "--\u00b0";
+      ? `${Math.round(heading)}\u00b0 ${headingToCardinal(heading)} (T)`
+      : "-- (T)";
 
   const gpsStr =
     lat !== null && lon !== null
       ? `${decimalToDMSStr(lat, "N", "S")}, ${decimalToDMSStr(lon, "E", "W")}` +
         (accuracyFt !== null ? ` \u00b1${Math.round(accuracyFt)}ft` : "")
-      : "--";
+      : "Acquiring\u2026";
 
   const altStr = altitudeFt !== null ? `${Math.round(altitudeFt)}ft` : "--";
 
   return (
-    <View style={[styles.dataBar, { width, height: DATA_H }]}>
-      <Text style={styles.dataItem} numberOfLines={1}>
-        <Text style={styles.dataIcon}>{"\u2191\u00a0"}</Text>
+    <View
+      style={{
+        width,
+        height: dataH,
+        backgroundColor: "#f0f0f0",
+        flexDirection: "row",
+        alignItems: "center",
+        paddingHorizontal: 10 * scale,
+        gap: 8 * scale,
+      }}
+    >
+      <Text style={{ fontFamily: "Courier", fontSize, color: "#111", fontWeight: "600" }} numberOfLines={1}>
+        <Text style={{ color: "#555" }}>{"\u2191 "}</Text>
         {hdgStr}
       </Text>
-      <Text style={styles.dataSep}>{"  "}</Text>
-      <Text style={[styles.dataItem, { flex: 1 }]} numberOfLines={1}>
-        <Text style={styles.dataIcon}>{"\u2609\u00a0"}</Text>
+      <Text style={{ fontFamily: "Courier", fontSize, color: "#111", fontWeight: "600", flex: 1 }} numberOfLines={1}>
+        <Text style={{ color: "#555" }}>{"\u2609 "}</Text>
         {gpsStr}
       </Text>
-      <Text style={styles.dataSep}>{"  "}</Text>
-      <Text style={styles.dataItem} numberOfLines={1}>
-        <Text style={styles.dataIcon}>{"\u25b3\u00a0"}</Text>
+      <Text style={{ fontFamily: "Courier", fontSize, color: "#111", fontWeight: "600" }} numberOfLines={1}>
+        <Text style={{ color: "#555" }}>{"\u25b3 "}</Text>
         {altStr}
       </Text>
     </View>
@@ -157,6 +234,7 @@ function DataBar({
 // ─── Public component ─────────────────────────────────────────────────────────
 export interface TelemetryOverlayProps {
   width: number;
+  scale?: number;
   heading: number | null;
   lat: number | null;
   lon: number | null;
@@ -166,6 +244,7 @@ export interface TelemetryOverlayProps {
 
 export function TelemetryOverlay({
   width,
+  scale = 1,
   heading,
   lat,
   lon,
@@ -174,9 +253,10 @@ export function TelemetryOverlay({
 }: TelemetryOverlayProps) {
   return (
     <View style={{ width }}>
-      <CompassStrip heading={heading ?? 0} width={width} />
+      <CompassStrip heading={heading ?? 0} width={width} scale={scale} />
       <DataBar
         width={width}
+        scale={scale}
         heading={heading}
         lat={lat}
         lon={lon}
@@ -187,77 +267,6 @@ export function TelemetryOverlay({
   );
 }
 
-export const TELEMETRY_OVERLAY_H = COMPASS_H + DATA_H;
-
-// ─── Styles ───────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
-  compassStrip: {
-    backgroundColor: "#1a1a1a",
-    overflow: "hidden",
-    position: "relative",
-  },
-  tick: {
-    position: "absolute",
-    width: 1.5,
-    backgroundColor: "rgba(255,255,255,0.75)",
-  },
-  cardinalLabel: {
-    position: "absolute",
-    top: 6,
-    color: "#ffffff",
-    fontSize: 11,
-    fontWeight: "700",
-    width: 22,
-    textAlign: "center",
-    letterSpacing: -0.2,
-  },
-  degLabel: {
-    position: "absolute",
-    top: 6,
-    color: "rgba(255,255,255,0.55)",
-    fontSize: 10,
-    fontWeight: "500",
-    width: 22,
-    textAlign: "center",
-  },
-  centerLine: {
-    position: "absolute",
-    top: 1,
-    width: 2,
-    backgroundColor: "#22c55e",
-    borderRadius: 1,
-  },
-  centerTriangle: {
-    position: "absolute",
-    top: 0,
-    width: 0,
-    height: 0,
-    borderLeftWidth: 5,
-    borderRightWidth: 5,
-    borderTopWidth: 7,
-    borderLeftColor: "transparent",
-    borderRightColor: "transparent",
-    borderTopColor: "#22c55e",
-  },
-  dataBar: {
-    backgroundColor: "#f0f0f0",
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 10,
-  },
-  dataItem: {
-    fontFamily: "Courier",
-    fontSize: 10,
-    color: "#111",
-    fontWeight: "600",
-    letterSpacing: -0.2,
-  },
-  dataIcon: {
-    color: "#555",
-    fontWeight: "700",
-  },
-  dataSep: {
-    fontSize: 10,
-    color: "transparent",
-  },
-});
+export function getTelemetryOverlayHeight(scale = 1): number {
+  return (BASE_COMPASS_H + BASE_DATA_H) * scale;
+}
