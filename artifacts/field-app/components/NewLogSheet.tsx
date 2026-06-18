@@ -18,6 +18,7 @@ import { useColors } from "@/hooks/useColors";
 import { getMetaValue, setMetaValue } from "@/lib/db";
 import { getAvailableTemplates, type AvailableTemplate } from "@/lib/categoriesDb";
 import { TEMPLATE_OPTIONS } from "@/lib/templateData";
+import { useSyncContext } from "@/context/SyncContext";
 
 const FALLBACK_TEMPLATES: AvailableTemplate[] = TEMPLATE_OPTIONS.map((t) => ({
   id: t.id,
@@ -45,6 +46,7 @@ interface Props {
 export function NewLogSheet({ visible, onClose, onCreate }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { templatesVersion } = useSyncContext();
   const [title, setTitle] = useState("");
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [selectedDirection, setSelectedDirection] = useState<Direction | null>(null);
@@ -54,8 +56,18 @@ export function NewLogSheet({ visible, onClose, onCreate }: Props) {
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
   const [templateOptions, setTemplateOptions] = useState<AvailableTemplate[]>(FALLBACK_TEMPLATES);
 
-  // Pre-fill template, title, and team from the last successful create.
-  // Also reload the template list from the DB so newly synced templates appear.
+  // Re-read the template list from SQLite whenever:
+  //  • the sheet becomes visible, OR
+  //  • a pullTemplates() call completes (startup pull or manual sync).
+  // This ensures newly synced templates (e.g. Oklahoma) appear without the
+  // user needing to close and reopen the sheet.
+  useEffect(() => {
+    const dbTemplates = getAvailableTemplates();
+    setTemplateOptions(dbTemplates.length > 0 ? dbTemplates : FALLBACK_TEMPLATES);
+  }, [templatesVersion]);
+
+  // Pre-fill template, title, and team from the last successful create when
+  // the sheet opens.
   useEffect(() => {
     if (!visible) return;
     const savedTemplate = getMetaValue("newlog:template");

@@ -11,6 +11,12 @@ interface SyncContextValue {
   pendingCount: number;
   lastSyncAt: Date | null;
   lastError: string | null;
+  /**
+   * Increments each time a `pullTemplates()` call completes (startup or manual
+   * sync). Consumers that display the template list can add this to their
+   * effect deps to re-read the SQLite templates table after any pull finishes.
+   */
+  templatesVersion: number;
   /** Manual sync only — nothing leaves the device until this is called. */
   triggerSync: (opts?: SyncOptions) => void;
   refreshPending: () => void;
@@ -22,6 +28,7 @@ const SyncContext = createContext<SyncContextValue>({
   pendingCount: 0,
   lastSyncAt: null,
   lastError: null,
+  templatesVersion: 0,
   triggerSync: () => {},
   refreshPending: () => {},
 });
@@ -33,6 +40,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const [pendingCount, setPendingCount] = useState(0);
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [templatesVersion, setTemplatesVersion] = useState(0);
   const syncingRef = useRef(false);
 
   const refreshPending = useCallback(() => {
@@ -57,6 +65,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
           setLastError(String(err));
         }
         await pullTemplates();
+        setTemplatesVersion((v) => v + 1);
         const res = await flushQueue(opts);
         setLastSyncAt(new Date());
         if (res.errors > 0) {
@@ -97,7 +106,9 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!ready || !isOnline || startupTemplatePullDone.current) return;
     startupTemplatePullDone.current = true;
-    pullTemplates().catch(() => {});
+    pullTemplates()
+      .then(() => setTemplatesVersion((v) => v + 1))
+      .catch(() => {});
   }, [ready, isOnline]);
 
   // Silently pull logs from the server on startup when the local table is
@@ -127,7 +138,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <SyncContext.Provider
-      value={{ isOnline, isSyncing, pendingCount, lastSyncAt, lastError, triggerSync, refreshPending }}
+      value={{ isOnline, isSyncing, pendingCount, lastSyncAt, lastError, templatesVersion, triggerSync, refreshPending }}
     >
       {children}
     </SyncContext.Provider>

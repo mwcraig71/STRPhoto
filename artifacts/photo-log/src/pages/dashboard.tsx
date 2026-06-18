@@ -27,7 +27,9 @@ function deriveStateFromTemplateName(name: string): string {
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
-  const { data: logs, isLoading, refetch: refetchLogs } = useListPhotoLogs();
+  const { data: logs, isLoading, refetch: refetchLogs } = useListPhotoLogs(undefined, {
+    query: { refetchInterval: 30_000 },
+  });
   // networkMode "always" so the mutation never pauses on a false-offline
   // signal (navigator.onLine is unreliable inside the preview iframe) — it
   // always fires and resolves/rejects so we can decide how to handle failures.
