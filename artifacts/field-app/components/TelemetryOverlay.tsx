@@ -169,6 +169,14 @@ function CompassStrip({
   );
 }
 
+// ─── GPS accuracy dot ─────────────────────────────────────────────────────────
+function accuracyColor(accuracyFt: number | null): string {
+  if (accuracyFt === null) return "#ef4444";
+  if (accuracyFt < 30) return "#22c55e";
+  if (accuracyFt < 100) return "#eab308";
+  return "#ef4444";
+}
+
 // ─── Data bar ────────────────────────────────────────────────────────────────
 function DataBar({
   width,
@@ -178,6 +186,7 @@ function DataBar({
   lon,
   accuracyFt,
   altitudeFt,
+  showAccuracyDot,
 }: {
   width: number;
   scale: number;
@@ -186,6 +195,7 @@ function DataBar({
   lon: number | null;
   accuracyFt: number | null;
   altitudeFt: number | null;
+  showAccuracyDot: boolean;
 }) {
   const dataH = BASE_DATA_H * scale;
   const fontSize = 10 * scale;
@@ -203,6 +213,9 @@ function DataBar({
 
   const altStr = altitudeFt !== null ? `${Math.round(altitudeFt)}ft` : "--";
 
+  const dotColor = accuracyColor(accuracyFt);
+  const dotSize = 8 * scale;
+
   return (
     <View
       style={{
@@ -219,10 +232,23 @@ function DataBar({
         <Text style={{ color: "#555" }}>{"\u2191 "}</Text>
         {hdgStr}
       </Text>
-      <Text style={{ fontFamily: "Courier", fontSize, color: "#111", fontWeight: "600", flex: 1 }} numberOfLines={1}>
-        <Text style={{ color: "#555" }}>{"\u2609 "}</Text>
-        {gpsStr}
-      </Text>
+      <View style={{ flexDirection: "row", alignItems: "center", flex: 1, gap: 4 * scale, overflow: "hidden" }}>
+        {showAccuracyDot && (
+          <View
+            style={{
+              width: dotSize,
+              height: dotSize,
+              borderRadius: dotSize / 2,
+              backgroundColor: dotColor,
+              flexShrink: 0,
+            }}
+          />
+        )}
+        <Text style={{ fontFamily: "Courier", fontSize, color: "#111", fontWeight: "600", flex: 1 }} numberOfLines={1}>
+          <Text style={{ color: "#555" }}>{"\u2609 "}</Text>
+          {gpsStr}
+        </Text>
+      </View>
       <Text style={{ fontFamily: "Courier", fontSize, color: "#111", fontWeight: "600" }} numberOfLines={1}>
         <Text style={{ color: "#555" }}>{"\u25b3 "}</Text>
         {altStr}
@@ -240,6 +266,8 @@ export interface TelemetryOverlayProps {
   lon: number | null;
   accuracyFt: number | null;
   altitudeFt: number | null;
+  /** Show the color-coded GPS accuracy dot. Default true. Set false for baked composites. */
+  showAccuracyDot?: boolean;
 }
 
 export function TelemetryOverlay({
@@ -250,6 +278,7 @@ export function TelemetryOverlay({
   lon,
   accuracyFt,
   altitudeFt,
+  showAccuracyDot = true,
 }: TelemetryOverlayProps) {
   return (
     <View style={{ width }}>
@@ -262,6 +291,7 @@ export function TelemetryOverlay({
         lon={lon}
         accuracyFt={accuracyFt}
         altitudeFt={altitudeFt}
+        showAccuracyDot={showAccuracyDot}
       />
     </View>
   );

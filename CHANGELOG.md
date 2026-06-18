@@ -4,6 +4,14 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-18 — GPS accuracy indicator on live camera preview strip
+
+### Field App (Expo)
+- **`TelemetryOverlay.tsx`** (`components/TelemetryOverlay.tsx`): added `accuracyColor()` helper (green `#22c55e` < 30 ft, yellow `#eab308` < 100 ft, red `#ef4444` otherwise / acquiring) and a colored 8 dp circular dot rendered immediately left of the GPS coordinates in `DataBar`. The dot is controlled by a new `showAccuracyDot` prop (default `true`) on both `DataBar` and the public `TelemetryOverlay`.
+- **`camera.tsx`**: the off-screen baked compositor passes `showAccuracyDot={false}` so the indicator dot is live-only and the baked JPEG overlay is unchanged.
+
+---
+
 ## 2026-06-18 — Store telemetry metadata (GPS, heading, altitude) on photo entries
 
 ### Database

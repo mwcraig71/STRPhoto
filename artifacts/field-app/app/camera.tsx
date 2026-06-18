@@ -539,6 +539,7 @@ export default function CameraScreen() {
                 lon={compositeData.lon}
                 accuracyFt={compositeData.accuracyFt}
                 altitudeFt={compositeData.altitudeFt}
+                showAccuracyDot={false}
               />
             </View>
           )}
