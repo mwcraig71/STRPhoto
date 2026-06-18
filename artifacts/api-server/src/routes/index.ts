@@ -7,6 +7,7 @@ import templatesRouter from "./templates";
 import transcribeRouter from "./transcribe";
 import rewriteRouter from "./rewrite";
 import feedbackRouter from "./feedback";
+import onedriveRouter from "./onedrive";
 
 const router: IRouter = Router();
 
@@ -18,5 +19,6 @@ router.use(templatesRouter);
 router.use(transcribeRouter);
 router.use(rewriteRouter);
 router.use(feedbackRouter);
+router.use(onedriveRouter);
 
 export default router;

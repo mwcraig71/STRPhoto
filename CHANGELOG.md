@@ -4,6 +4,18 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-18 — OneDrive export from Photos Working page
+
+### API Server
+- **`src/lib/onedrive.ts`** (new): `uploadToOneDrive()` uploads a Buffer to `Bridge Monkey/{folderName}/{filename}` using simple PUT for files ≤ 4 MB and chunked upload sessions (3.2 MB chunks, multiple of 320 KiB per Microsoft spec) for larger files. `getOneDriveFolderUrl()` retrieves the OneDrive web URL for the destination folder.
+- **`src/routes/onedrive.ts`** (new): `POST /api/onedrive/export` — validates request with Zod, then streams progress as Server-Sent Events (`text/event-stream`). Reads each photo from Replit object storage via `objectStorageService.getObjectEntityFile()`, uploads to OneDrive, then uploads the Excel file from base64. Events: `start`, `progress`, `file-error`, `done`, `fatal`.
+- **`src/routes/index.ts`**: registered `onedriveRouter`.
+
+### Photo Log (web)
+- **`photos-working.tsx`**: added **"Send to OneDrive"** button in the entry toolbar (next to Export Excel). On click: deduplicates assigned photos by `objectPath`, generates Excel as base64 via `XLSX.write(..., { type: "base64" })`, POSTs to `/api/onedrive/export` and reads the SSE response stream. Progress dialog shows animated progress bar, per-file filename, and file count; success state links directly to the OneDrive folder; error state shows the server message. Button disabled while export is in progress. All state and dialog live inside `FlatEntriesTable` (where `allEntries` and `sizeMap` are in scope).
+
+---
+
 ## 2026-06-18 — GPS accuracy indicator on live camera preview strip
 
 ### Field App (Expo)

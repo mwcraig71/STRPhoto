@@ -23,7 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   Upload, ImageIcon, ExternalLink, Loader2,
   X, Check, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil, FileText, AlertCircle,
-  Wand2, AlertTriangle, ChevronDown, FileSpreadsheet, Archive,
+  Wand2, AlertTriangle, ChevronDown, FileSpreadsheet, Archive, CloudUpload,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
@@ -2368,6 +2368,126 @@ function FlatEntriesTable({
     XLSX.writeFile(wb, `${structureId}-entries.xlsx`);
   }, [allEntries, sizeMap, activeLogs]);
 
+  // ── OneDrive Export ────────────────────────────────────────────────────────
+  type OneDriveState =
+    | { phase: "idle" }
+    | { phase: "exporting"; done: number; total: number; currentFile: string }
+    | { phase: "done"; uploaded: number; failed: number; folderUrl: string | null }
+    | { phase: "error"; message: string };
+  const [onedriveState, setOnedriveState] = useState<OneDriveState>({ phase: "idle" });
+
+  const handleExportToOneDrive = useCallback(async () => {
+    // Collect unique assigned photos (entries where photoUrl is an object path)
+    const seen = new Set<string>();
+    const photoItems: { objectPath: string; filename: string; contentType: string }[] = [];
+    for (const e of allEntries) {
+      const op = e.photoUrl;
+      if (!op?.startsWith("/objects/") || seen.has(op)) continue;
+      seen.add(op);
+      photoItems.push({
+        objectPath: op,
+        filename: formatPhotoName(e.photoNumber, e._log?.photoPrefix, e._log?.photoPad) ?? `photo-${e.id}.jpg`,
+        contentType: "image/jpeg",
+      });
+    }
+
+    // Generate Excel as base64 (same rows as handleExportXlsx)
+    const rows = allEntries.map((e) => {
+      const sizeBytes = e.photoUrl ? (sizeMap[`${e._log.id}-${e.id}`] ?? null) : null;
+      return {
+        "Log ID": e._log.id,
+        "Log Title": e._log.title ?? "",
+        "Inspector (Team)": e._log.team ?? "",
+        "State": e._log.state ?? "",
+        "Structure ID": e._log.structureId ?? "",
+        "Date": e._log.date ?? "",
+        "Entry ID": e.id,
+        "Sort Order": e.sortOrder ?? "",
+        "DSO": e.dso ?? "",
+        "Category": e.category ?? "",
+        "Description": e.description ?? "",
+        "Photo # (Start)": e.photoNumber ?? "",
+        "Photo # (End)": e.photoEndNumber ?? "",
+        "Looking": e.looking ?? "",
+        "Location": e.location ?? "",
+        "Is Required": e.isRequired ? "Yes" : "No",
+        "FUA": e.fua ? "Yes" : "No",
+        "File Name": formatPhotoName(e.photoNumber, e._log?.photoPrefix, e._log?.photoPad) ?? "",
+        "Photo URL": e.photoUrl ?? "",
+        "File Size (bytes)": sizeBytes ?? "",
+        "File Size (MB)": sizeBytes != null ? Math.round((sizeBytes / (1024 * 1024)) * 1000) / 1000 : "",
+        "Created At": e.createdAt ?? "",
+        "Updated At": e.updatedAt ?? "",
+      };
+    });
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Entries");
+    const sid = activeLogs[0]?.structureId ?? "export";
+    const excelBase64: string = XLSX.write(wb, { type: "base64", bookType: "xlsx" });
+    const excelFilename = `${sid}-entries.xlsx`;
+
+    const date = activeLogs[0]?.date ?? new Date().toISOString().split("T")[0];
+    const folderName = `${sid}-${date}`;
+
+    setOnedriveState({ phase: "exporting", done: 0, total: photoItems.length + 1, currentFile: "" });
+
+    try {
+      const res = await fetch("/api/onedrive/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          folderName,
+          photos: photoItems,
+          excel: { base64: excelBase64, filename: excelFilename },
+        }),
+      });
+
+      if (!res.ok || !res.body) {
+        throw new Error(`Server error: ${res.status}`);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const ev = JSON.parse(line.slice(6)) as Record<string, unknown>;
+            if (ev.type === "progress" || ev.type === "file-error") {
+              setOnedriveState({
+                phase: "exporting",
+                done: ev.done as number,
+                total: ev.total as number,
+                currentFile: ev.filename as string,
+              });
+            } else if (ev.type === "done") {
+              setOnedriveState({
+                phase: "done",
+                uploaded: ev.uploaded as number,
+                failed: ev.failed as number,
+                folderUrl: (ev.folderUrl as string | null) ?? null,
+              });
+            } else if (ev.type === "fatal") {
+              setOnedriveState({ phase: "error", message: ev.error as string });
+            }
+          } catch {
+            // ignore malformed SSE lines
+          }
+        }
+      }
+    } catch (e) {
+      setOnedriveState({ phase: "error", message: String(e) });
+    }
+  }, [allEntries, activeLogs, sizeMap]);
+
   const handleRowClick = useCallback((entry: any) => {
     if (!pendingAssign?.objectPath) return;
     updateEntry.mutate(
@@ -2482,6 +2602,7 @@ function FlatEntriesTable({
   const isLoading = activeLogs.some((log) => !entriesByLog[log.id]);
 
   return (
+    <>
     <Card className="flex-1 flex flex-col overflow-hidden shadow-xs border-primary/20">
       {/* Loaders (invisible) */}
       {activeLogs.map((log) => <LogEntryLoader key={log.id} log={log} onEntries={handleEntries} />)}
@@ -2584,6 +2705,23 @@ function FlatEntriesTable({
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
               Export Excel ({allEntries.length})
+            </Button>
+          )}
+          {/* Export to OneDrive button */}
+          {allEntries.length > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1.5 text-xs"
+              onClick={() => void handleExportToOneDrive()}
+              disabled={onedriveState.phase === "exporting"}
+            >
+              {onedriveState.phase === "exporting" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CloudUpload className="h-3.5 w-3.5" />
+              )}
+              Send to OneDrive
             </Button>
           )}
           {(() => {
@@ -2974,6 +3112,90 @@ function FlatEntriesTable({
         </DialogContent>
       </Dialog>
     </Card>
+
+    {/* OneDrive export progress / result dialog */}
+    <Dialog
+      open={onedriveState.phase !== "idle"}
+      onOpenChange={(open) => { if (!open && onedriveState.phase !== "exporting") setOnedriveState({ phase: "idle" }); }}
+    >
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <CloudUpload className="h-4 w-4" />
+            Export to OneDrive
+          </DialogTitle>
+        </DialogHeader>
+
+        {onedriveState.phase === "exporting" && (
+          <div className="space-y-3 py-2">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin flex-shrink-0" />
+              <span className="truncate">
+                {onedriveState.currentFile ? onedriveState.currentFile : "Starting…"}
+              </span>
+            </div>
+            <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
+              <div
+                className="bg-primary h-2 rounded-full transition-all duration-300"
+                style={{ width: onedriveState.total > 0 ? `${Math.round((onedriveState.done / onedriveState.total) * 100)}%` : "0%" }}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground text-right">
+              {onedriveState.done} / {onedriveState.total} files
+            </p>
+          </div>
+        )}
+
+        {onedriveState.phase === "done" && (
+          <div className="space-y-3 py-2">
+            <div className="flex items-center gap-2 text-sm text-green-600">
+              <Check className="h-4 w-4" />
+              <span>
+                {onedriveState.uploaded} file{onedriveState.uploaded !== 1 ? "s" : ""} uploaded
+                {onedriveState.failed > 0 && (
+                  <span className="text-amber-600 ml-1">
+                    ({onedriveState.failed} failed)
+                  </span>
+                )}
+              </span>
+            </div>
+            {onedriveState.folderUrl && (
+              <a
+                href={onedriveState.folderUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Open folder in OneDrive
+              </a>
+            )}
+          </div>
+        )}
+
+        {onedriveState.phase === "error" && (
+          <div className="space-y-2 py-2">
+            <div className="flex items-start gap-2 text-sm text-destructive">
+              <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
+              <span className="break-all">{onedriveState.message}</span>
+            </div>
+          </div>
+        )}
+
+        <DialogFooter>
+          {onedriveState.phase !== "exporting" && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setOnedriveState({ phase: "idle" })}
+            >
+              Close
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
 
