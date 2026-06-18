@@ -115,7 +115,7 @@ export default function CameraScreen() {
     };
 
     poll();
-    const interval = setInterval(poll, 5_000);
+    const interval = setInterval(poll, 1_000);
     return () => {
       cancelled = true;
       clearInterval(interval);
@@ -291,15 +291,21 @@ export default function CameraScreen() {
       {/* ── Live TelemetryOverlay — visible on viewfinder when TxDOT FUA ──── */}
       {fuaTxDot && (
         <View style={styles.viewfinderOverlay} pointerEvents="none">
-          <TelemetryOverlay
-            width={SCREEN_W}
-            scale={1}
-            heading={heading}
-            lat={livePos?.coords.latitude ?? null}
-            lon={livePos?.coords.longitude ?? null}
-            accuracyFt={liveAccuracyFt}
-            altitudeFt={liveAltFt}
-          />
+          <View style={styles.viewfinderOverlayInner}>
+            <TelemetryOverlay
+              width={SCREEN_W}
+              scale={1}
+              heading={heading}
+              lat={livePos?.coords.latitude ?? null}
+              lon={livePos?.coords.longitude ?? null}
+              accuracyFt={liveAccuracyFt}
+              altitudeFt={liveAltFt}
+            />
+            {/* PREVIEW badge — signals this strip is live, not the saved overlay */}
+            <View style={styles.previewBadge} pointerEvents="none">
+              <Text style={styles.previewBadgeText}>PREVIEW</Text>
+            </View>
+          </View>
         </View>
       )}
 
@@ -409,6 +415,24 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 20,
+  },
+  viewfinderOverlayInner: {
+    opacity: 0.82,
+  },
+  previewBadge: {
+    position: "absolute",
+    bottom: 0,
+    right: 0,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderTopLeftRadius: 4,
+  },
+  previewBadgeText: {
+    color: "rgba(255,255,255,0.75)",
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 0.8,
   },
   iconBtn: {
     position: "absolute",
