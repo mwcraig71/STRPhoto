@@ -9,6 +9,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -20,6 +21,7 @@ import { useDescriptionShortcuts, useLocationShortcuts } from "@/hooks/useShortc
 import { useAllCustomCategories } from "@/hooks/useCategories";
 import { useRewritePrompt } from "@/hooks/useRewritePrompt";
 import { useCameraLocations } from "@/hooks/useCameraLocations";
+import { useCameraSettings } from "@/hooks/useCameraSettings";
 import { DescriptionShortcut, LocationShortcut } from "@/lib/shortcutsDb";
 import { CameraLocation } from "@/lib/cameraLocationsDb";
 import { CustomCategory, clearAllRecentCategories } from "@/lib/categoriesDb";
@@ -62,6 +64,7 @@ export default function SettingsScreen() {
   const customCats = useAllCustomCategories();
   const rewritePrompt = useRewritePrompt();
   const camLocs = useCameraLocations();
+  const camSettings = useCameraSettings();
 
   const [rewritePromptText, setRewritePromptText] = useState(rewritePrompt.prompt);
 
@@ -243,6 +246,89 @@ export default function SettingsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+        {/* ── Camera Settings ───────────────────────────────── */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionLabel, { color: colors.foreground }]}>Camera</Text>
+          <Text style={[styles.sectionHint, { color: colors.mutedForeground }]}>
+            These settings are applied at capture time on this device.
+          </Text>
+
+          {/* Date stamp toggle */}
+          <View style={[styles.settingRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={[styles.settingRowTitle, { color: colors.foreground }]}>Date Stamp</Text>
+              <Text style={[styles.settingRowHint, { color: colors.mutedForeground }]}>
+                Burns the capture date and time into the photo (bottom-right, orange).
+              </Text>
+            </View>
+            <Switch
+              value={camSettings.settings.dateStamp}
+              onValueChange={(v) => { Haptics.selectionAsync(); camSettings.update({ dateStamp: v }); }}
+              trackColor={{ false: colors.muted, true: colors.primary }}
+              thumbColor="#fff"
+            />
+          </View>
+
+          {/* Image ratio */}
+          <Text style={[styles.settingGroupLabel, { color: colors.mutedForeground }]}>IMAGE RATIO</Text>
+          <View style={styles.chipGrid}>
+            {(["4:3", "16:9", "1:1", "3:2"] as const).map((ratio) => {
+              const active = camSettings.settings.imageRatio === ratio;
+              return (
+                <TouchableOpacity
+                  key={ratio}
+                  onPress={() => { Haptics.selectionAsync(); camSettings.update({ imageRatio: ratio }); }}
+                  style={[
+                    styles.settingChip,
+                    {
+                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? colors.primary + "20" : colors.card,
+                    },
+                  ]}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.settingChipText, { color: active ? colors.primary : colors.foreground, fontFamily: active ? "Inter_700Bold" : "Inter_500Medium" }]}>
+                    {ratio}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* Image size */}
+          <Text style={[styles.settingGroupLabel, { color: colors.mutedForeground }]}>IMAGE SIZE</Text>
+          <View style={styles.chipGrid}>
+            {(
+              [
+                { key: "original", label: "Original" },
+                { key: "large", label: "Large  2048px" },
+                { key: "medium", label: "Medium  1024px" },
+                { key: "small", label: "Small  640px" },
+              ] as const
+            ).map(({ key, label }) => {
+              const active = camSettings.settings.imageSize === key;
+              return (
+                <TouchableOpacity
+                  key={key}
+                  onPress={() => { Haptics.selectionAsync(); camSettings.update({ imageSize: key }); }}
+                  style={[
+                    styles.settingChip,
+                    {
+                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? colors.primary + "20" : colors.card,
+                    },
+                  ]}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.settingChipText, { color: active ? colors.primary : colors.foreground, fontFamily: active ? "Inter_700Bold" : "Inter_500Medium" }]}>
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
         {/* ── AI Rewrite Prompt ─────────────────────────────── */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -1056,6 +1142,38 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Inter_500Medium",
   },
+  settingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 4,
+  },
+  settingRowTitle: { fontSize: 15, fontFamily: "Inter_500Medium" },
+  settingRowHint: { fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 17 },
+  settingGroupLabel: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
+    marginTop: 14,
+    marginBottom: 8,
+  },
+  chipGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  settingChip: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  settingChipText: { fontSize: 14 },
   savedBadge: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
   promptSaveBtn: {
     borderRadius: 8,

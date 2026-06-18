@@ -3,7 +3,7 @@
     "name": "Bridge Monkey",
     "slug": "field-app",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "field-app",
     "userInterfaceStyle": "automatic",
