@@ -551,16 +551,28 @@ export function EntryEditSheet({
                   <Text style={styles.photoPendingText}>Pending upload</Text>
                 </View>
               )}
-              <TouchableOpacity
-                style={[styles.photoReplaceBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
-                onPress={pickPhoto}
-                disabled={picking}
-                activeOpacity={0.7}
-                hitSlop={8}
-              >
-                <Feather name="refresh-cw" size={14} color={colors.mutedForeground} />
-                <Text style={[styles.photoReplaceBtnText, { color: colors.mutedForeground }]}>Replace</Text>
-              </TouchableOpacity>
+              <View style={styles.photoReplaceRow}>
+                {Platform.OS !== "web" && (
+                  <TouchableOpacity
+                    style={[styles.photoReplaceBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
+                    onPress={takePhoto}
+                    disabled={picking}
+                    activeOpacity={0.7}
+                  >
+                    <Feather name="camera" size={14} color={colors.primary} />
+                    <Text style={[styles.photoReplaceBtnText, { color: colors.primary }]}>Retake</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  style={[styles.photoReplaceBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
+                  onPress={pickPhoto}
+                  disabled={picking}
+                  activeOpacity={0.7}
+                >
+                  <Feather name="image" size={14} color={colors.mutedForeground} />
+                  <Text style={[styles.photoReplaceBtnText, { color: colors.mutedForeground }]}>Choose from Photos</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ) : (
             <View style={[styles.photoPickerRow, { borderColor: colors.border, backgroundColor: colors.card }]}>
@@ -775,11 +787,16 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontFamily: "Inter_500Medium",
   },
+  photoReplaceRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 2,
+    flexWrap: "wrap",
+  },
   photoReplaceBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    alignSelf: "flex-start",
     borderWidth: 1,
     borderRadius: 7,
     paddingHorizontal: 10,

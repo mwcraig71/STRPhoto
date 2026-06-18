@@ -4,6 +4,14 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-18 — Field app: Retake / Choose from Photos on existing photo entries
+
+### Field App (Expo)
+- **`EntryRow` preview modal**: replaced the single "Replace photo" button with two side-by-side buttons — **Retake** (opens the custom camera screen with compass + location chips) and **Choose from Photos** (library picker). "Retake" correctly closes the modal first, then routes through `onOpenCamera` so the compass and location chip results propagate back to the entry.
+- **`EntryEditSheet` photo section**: same two-button treatment when a photo is already attached — **Retake** (blue, uses `takePhoto` → custom camera) and **Choose from Photos** (muted, library picker). The "Replace" single-button is gone.
+
+---
+
 ## 2026-06-18 — Field app: fix camera compass giving wrong directions
 
 ### Field App (Expo) — bug fix

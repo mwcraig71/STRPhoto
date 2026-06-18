@@ -228,16 +228,34 @@ export function EntryRow({ entry, onRefresh, onEdit, onOpenCamera }: Props) {
               </Text>
             )}
 
-            <TouchableOpacity
-              style={styles.previewReplace}
-              onPress={() => {
-                setPreviewOpen(false);
-                pickPhoto();
-              }}
-            >
-              <Feather name="refresh-cw" size={16} color="#fff" />
-              <Text style={styles.previewReplaceText}>Replace photo</Text>
-            </TouchableOpacity>
+            <View style={styles.previewReplaceRow}>
+              {Platform.OS !== "web" && (
+                <TouchableOpacity
+                  style={styles.previewReplaceBtn}
+                  onPress={() => {
+                    setPreviewOpen(false);
+                    if (onOpenCamera) {
+                      onOpenCamera(entry);
+                    } else {
+                      takePhoto();
+                    }
+                  }}
+                >
+                  <Feather name="camera" size={16} color="#fff" />
+                  <Text style={styles.previewReplaceText}>Retake</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                style={styles.previewReplaceBtn}
+                onPress={() => {
+                  setPreviewOpen(false);
+                  pickPhoto();
+                }}
+              >
+                <Feather name="image" size={16} color="#fff" />
+                <Text style={styles.previewReplaceText}>Choose from Photos</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </Modal>
       )}
@@ -332,11 +350,15 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingHorizontal: 24,
   },
-  previewReplace: {
+  previewReplaceRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 20,
+  },
+  previewReplaceBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginTop: 20,
     paddingVertical: 10,
     paddingHorizontal: 18,
     borderRadius: 10,
