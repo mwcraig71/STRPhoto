@@ -8,7 +8,10 @@ import {
   useUpdatePhotoEntry,
   useDeletePhotoEntry,
   useCreatePhotoEntry,
+  useUpdatePhotoLog,
+  useDeletePhotoLog,
   getListPhotoEntriesQueryKey,
+  getListPhotoLogsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,7 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   Upload, ImageIcon, ExternalLink, Loader2,
   X, Check, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil, FileText, AlertCircle,
-  Wand2, AlertTriangle, ChevronDown, FileSpreadsheet,
+  Wand2, AlertTriangle, ChevronDown, FileSpreadsheet, Archive,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
@@ -1665,6 +1668,11 @@ function LogEntries({ log, pendingAssign, onAssigned }: {
 }) {
   const queryClient = useQueryClient();
   const updateEntry = useUpdatePhotoEntry();
+  const updateLog = useUpdatePhotoLog();
+  const deleteLog = useDeletePhotoLog();
+  const [confirmAction, setConfirmAction] = useState<"archive" | "delete" | null>(null);
+  const [isActing, setIsActing] = useState(false);
+
   const { data: entries, isLoading } = useListPhotoEntries(log.id, {
     query: { enabled: true, queryKey: getListPhotoEntriesQueryKey(log.id) },
   });
@@ -1674,6 +1682,28 @@ function LogEntries({ log, pendingAssign, onAssigned }: {
     updateEntry.mutate(
       { logId: log.id, id: entry.id, data: { photoUrl: pendingAssign.objectPath } },
       { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(log.id) }); onAssigned(entry.id); } }
+    );
+  };
+
+  const handleArchiveConfirm = () => {
+    setIsActing(true);
+    updateLog.mutate(
+      { id: log.id, data: { archived: true } },
+      {
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() }),
+        onSettled: () => { setIsActing(false); setConfirmAction(null); },
+      }
+    );
+  };
+
+  const handleDeleteConfirm = () => {
+    setIsActing(true);
+    deleteLog.mutate(
+      { id: log.id },
+      {
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoLogsQueryKey() }),
+        onSettled: () => { setIsActing(false); setConfirmAction(null); },
+      }
     );
   };
 
@@ -1697,9 +1727,25 @@ function LogEntries({ log, pendingAssign, onAssigned }: {
             </div>
             {log.date && <span className="text-xs text-muted-foreground">{format(new Date(log.date + "T00:00:00"), "MMM d, yyyy")}</span>}
             {log.state && <Badge variant="outline" className="text-xs py-0">{log.state}</Badge>}
-            <Link href={`/logs/${log.id}`} className="ml-auto pointer-events-auto flex items-center gap-1 text-xs text-primary hover:underline">
-              Open Log <ExternalLink className="h-3 w-3" />
-            </Link>
+            <div className="ml-auto flex items-center gap-1 pointer-events-auto">
+              <Link href={`/logs/${log.id}`} className="flex items-center gap-1 text-xs text-primary hover:underline">
+                Open Log <ExternalLink className="h-3 w-3" />
+              </Link>
+              <Button
+                variant="ghost" size="sm"
+                className="h-6 gap-1 text-xs text-muted-foreground hover:text-foreground px-2"
+                onClick={() => setConfirmAction("archive")}
+              >
+                <Archive className="h-3 w-3" /> Archive
+              </Button>
+              <Button
+                variant="ghost" size="sm"
+                className="h-6 gap-1 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 px-2"
+                onClick={() => setConfirmAction("delete")}
+              >
+                <Trash2 className="h-3 w-3" /> Delete
+              </Button>
+            </div>
           </div>
         </TableCell>
       </TableRow>
@@ -1730,6 +1776,50 @@ function LogEntries({ log, pendingAssign, onAssigned }: {
           </TableRow>
         );
       })}
+
+      {/* ── Archive / Delete confirmation dialog ─────────────────────────── */}
+      <Dialog open={confirmAction !== null} onOpenChange={(open) => { if (!open && !isActing) setConfirmAction(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {confirmAction === "delete"
+                ? <><Trash2 className="h-4 w-4 text-destructive" /> Delete Log #{log.id}?</>
+                : <><Archive className="h-4 w-4" /> Archive Log #{log.id}?</>}
+            </DialogTitle>
+            <DialogDescription className="pt-1">
+              {confirmAction === "delete" ? (
+                <span className="flex items-start gap-2 text-destructive">
+                  <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                  <span>
+                    This will <strong>permanently delete</strong> the log and all its entries.
+                    Any assigned photos remain in storage but will lose their log association.
+                    This cannot be undone.
+                  </span>
+                </span>
+              ) : (
+                <span>
+                  The log will be hidden from the dashboard and Photos section.
+                  It can be restored at any time from the <strong>Archive</strong> page.
+                </span>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setConfirmAction(null)} disabled={isActing}>
+              Cancel
+            </Button>
+            {confirmAction === "delete" ? (
+              <Button variant="destructive" onClick={handleDeleteConfirm} disabled={isActing}>
+                {isActing ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> Deleting…</> : "Delete permanently"}
+              </Button>
+            ) : (
+              <Button onClick={handleArchiveConfirm} disabled={isActing}>
+                {isActing ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> Archiving…</> : "Archive log"}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
