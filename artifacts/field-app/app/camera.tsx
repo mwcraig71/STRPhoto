@@ -5,6 +5,7 @@ import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as Location from "expo-location";
 import * as MediaLibrary from "expo-media-library";
 import { router } from "expo-router";
+import { DeviceMotion } from "expo-sensors";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Image,
@@ -138,6 +139,12 @@ export default function CameraScreen() {
   const [mediaPermission, requestMediaPermission] = MediaLibrary.usePermissions();
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
+  // Screen rotation reported by DeviceMotion: 0=portrait, 90=right-landscape,
+  // -90=left-landscape, 180=upside-down. Used to correct the compass heading.
+  const [deviceOrientation, setDeviceOrientation] = useState(0);
+  // Ref so handleCapture can always read the latest orientation without
+  // appearing in the useCallback dep array.
+  const deviceOrientationRef = useRef(0);
   const { labels: locationLabels } = useCameraLocations();
   const { settings } = useCameraSettings();
   const [capturing, setCapturing] = useState(false);
@@ -172,6 +179,22 @@ export default function CameraScreen() {
       headingSub.current?.remove();
       headingSub.current = null;
     };
+  }, []);
+
+  // ── Device-orientation subscription ──────────────────────────────────────────
+  // iOS/Android compass APIs report heading relative to the portrait Y-axis
+  // regardless of screen rotation. We read DeviceMotion.orientation (0, 90,
+  // -90, 180) and add it to the raw heading so the displayed and stored value
+  // always reflects the direction the camera lens is pointing.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    DeviceMotion.setUpdateInterval(500);
+    const sub = DeviceMotion.addListener((data) => {
+      const o = data.orientation ?? 0;
+      deviceOrientationRef.current = o;
+      setDeviceOrientation(o);
+    });
+    return () => sub.remove();
   }, []);
 
   // ── Live GPS polling — only in FUA mode ─────────────────────────────────────
@@ -274,7 +297,14 @@ export default function CameraScreen() {
           } catch { /* GPS unavailable */ }
         }
 
-        const headingLabel = fuaTxDot && heading !== null ? CARDINAL_FULL[getCardinal(heading)] : null;
+        // Correct the raw compass heading for the current screen orientation.
+        // The platform compass API always reports heading relative to the
+        // portrait Y-axis; when the phone is in landscape the camera direction
+        // differs by the rotation amount.
+        const adjustedH = heading !== null
+          ? ((heading + deviceOrientationRef.current) % 360 + 360) % 360
+          : null;
+        const headingLabel = fuaTxDot && adjustedH !== null ? CARDINAL_FULL[getCardinal(adjustedH)] : null;
         const dateStampText = settings.dateStamp ? formatStampDate(new Date()) : null;
 
         const pr = PixelRatio.get();
@@ -290,7 +320,7 @@ export default function CameraScreen() {
           compositeH,
           overlayScale,
           showTelemetry: fuaTxDot,
-          heading: fuaTxDot ? heading : null,
+          heading: fuaTxDot ? adjustedH : null,
           headingLabel,
           lat: pos?.coords.latitude ?? null,
           lon: pos?.coords.longitude ?? null,
@@ -322,16 +352,19 @@ export default function CameraScreen() {
           if (granted) await MediaLibrary.saveToLibraryAsync(finalUri);
         }
 
+        const adjustedH = heading !== null
+          ? ((heading + deviceOrientationRef.current) % 360 + 360) % 360
+          : null;
         clearCameraParams();
         setCameraResult({
           uri: finalUri,
           location: selectedLocation,
-          headingLabel: heading !== null ? CARDINAL_FULL[getCardinal(heading)] : null,
+          headingLabel: adjustedH !== null ? CARDINAL_FULL[getCardinal(adjustedH)] : null,
           gpsLat: null,
           gpsLon: null,
           gpsAccuracyFt: null,
           altitudeFt: null,
-          headingDeg: heading,
+          headingDeg: adjustedH,
         });
         router.back();
       }
@@ -381,6 +414,13 @@ export default function CameraScreen() {
   const liveAccFt = livePos?.coords.accuracy != null ? livePos.coords.accuracy * 3.28084 : null;
   const liveAltFt = livePos?.coords.altitude != null ? livePos.coords.altitude * 3.28084 : null;
 
+  // Orientation-corrected heading for live display.
+  // deviceOrientation tracks state for re-renders; deviceOrientationRef is used
+  // inside callbacks. Both stay in sync via the DeviceMotion subscription.
+  const adjustedHeading = heading !== null
+    ? ((heading + deviceOrientation) % 360 + 360) % 360
+    : null;
+
   return (
     <View style={styles.container}>
       <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" />
@@ -392,7 +432,7 @@ export default function CameraScreen() {
             <TelemetryOverlay
               width={screenW}
               scale={1}
-              heading={heading}
+              heading={adjustedHeading}
               lat={livePos?.coords.latitude ?? null}
               lon={livePos?.coords.longitude ?? null}
               accuracyFt={liveAccFt}
@@ -415,10 +455,10 @@ export default function CameraScreen() {
       </Pressable>
 
       {/* ── Compass badge — top right ───────────────────────────────────────── */}
-      {heading !== null && (
+      {adjustedHeading !== null && (
         <View style={[styles.compass, { top: btnTopOffset + insets.top + 8, right: 16 }]}>
-          <Text style={styles.compassDeg}>{heading}°</Text>
-          <Text style={styles.compassCard}>{getCardinal(heading)}</Text>
+          <Text style={styles.compassDeg}>{adjustedHeading}°</Text>
+          <Text style={styles.compassCard}>{getCardinal(adjustedHeading)}</Text>
         </View>
       )}
 
