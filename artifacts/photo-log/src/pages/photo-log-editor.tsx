@@ -30,7 +30,8 @@ import { exportPhotoLogToPDF } from "@/lib/pdf-export";
 import { parsePdfPhotoLog, normalizeDesc, type ParsedPhotoRow } from "@/lib/pdf-import";
 import { exportPhotoLogToXlsx, parseXlsxPhotoLog } from "@/lib/photo-log-excel";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { GripVertical, Trash2, Copy, FileEdit, Download, Plus, Upload, Loader2, ChevronDown, ChevronRight, EyeOff, Monitor, Smartphone, ImageIcon, X, RotateCcw, FileSpreadsheet, FileText } from "lucide-react";
+import { GripVertical, Trash2, Copy, FileEdit, Download, Plus, Upload, Loader2, ChevronDown, ChevronRight, EyeOff, Monitor, Smartphone, ImageIcon, X, RotateCcw, FileSpreadsheet, FileText, Map as MapIcon } from "lucide-react";
+import DefectMapPanel, { type MapEntry } from "@/components/defect-map-panel";
 import {
   DndContext,
   closestCenter,
@@ -357,7 +358,7 @@ function PhotoCounter({
 
 // ── Sortable table row ───────────────────────────────────────────────────────
 function SortableRow({
-  entry, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, hiddenColumns, onAutoFillPhotoNum, onCopyRow, inputMethod,
+  entry, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, hiddenColumns, onAutoFillPhotoNum, onCopyRow, inputMethod, highlighted,
 }: {
   entry: any;
   logId: number;
@@ -369,6 +370,7 @@ function SortableRow({
   onAutoFillPhotoNum?: (entryId: number) => void;
   onCopyRow?: () => void;
   inputMethod?: "digital" | "device";
+  highlighted?: boolean;
 }) {
   const queryClient = useQueryClient();
   const updateEntry = useUpdatePhotoEntry();
@@ -408,7 +410,12 @@ function SortableRow({
   };
 
   return (
-    <TableRow ref={setNodeRef} style={style} className={`bg-card ${isDragging ? "shadow-md border-primary/50" : ""}`}>
+    <TableRow
+      ref={setNodeRef}
+      style={style}
+      data-entry-id={entry.id}
+      className={`bg-card ${isDragging ? "shadow-md border-primary/50" : ""} ${highlighted ? "ring-2 ring-inset ring-primary/60 bg-primary/5" : ""}`}
+    >
       {/* ── Mobile card (shown below sm breakpoint) ── */}
       <TableCell className="sm:hidden p-3" colSpan={99}>
         <div className="flex gap-2.5">
@@ -623,7 +630,7 @@ function computeColSpan(isNC: boolean, isDefect: boolean, hc: ColumnVisibility |
 }
 
 function GroupedRows({
-  entries, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, hiddenColumns, onAutoFillPhotoNum, onAddToGroup, onCopyRow, inputMethod,
+  entries, logId, isNC, isDefect, defectCategoryOptions, fuaLabel, hiddenColumns, onAutoFillPhotoNum, onAddToGroup, onCopyRow, inputMethod, highlightedEntryId,
 }: {
   entries: any[];
   logId: number;
@@ -636,6 +643,7 @@ function GroupedRows({
   onAddToGroup: (category: string) => void;
   onCopyRow: (entry: any) => void;
   inputMethod?: "digital" | "device";
+  highlightedEntryId?: number | null;
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -714,6 +722,7 @@ function GroupedRows({
                 onAutoFillPhotoNum={onAutoFillPhotoNum}
                 onCopyRow={() => onCopyRow(entry)}
                 inputMethod={inputMethod}
+                highlighted={highlightedEntryId === entry.id}
               />
             ))}
           </React.Fragment>
@@ -1123,6 +1132,38 @@ export default function PhotoLogEditor() {
 
   const [activeTab, setActiveTab] = useState<"inventory" | "defect">("inventory");
   const filteredEntries = entries?.filter((e) => (e.entryType ?? "inventory") === activeTab);
+
+  const [mapOpen, setMapOpen] = useState(false);
+  const [highlightedEntryId, setHighlightedEntryId] = useState<number | null>(null);
+
+  const gpsEntries = useMemo<MapEntry[]>(
+    () =>
+      (entries || [])
+        .filter((e) => e.gpsLat != null && e.gpsLon != null)
+        .map((e) => ({
+          id: e.id,
+          gpsLat: e.gpsLat as number,
+          gpsLon: e.gpsLon as number,
+          gpsAccuracyFt: e.gpsAccuracyFt,
+          description: e.description,
+          category: e.category,
+          photoNumber: e.photoNumber,
+          entryType: e.entryType,
+        })),
+    [entries]
+  );
+
+  const handlePinClick = (entryId: number) => {
+    const entry = (entries || []).find((e) => e.id === entryId);
+    if (!entry) return;
+    const tab = (entry.entryType ?? "inventory") as "inventory" | "defect";
+    if (tab !== activeTab) setActiveTab(tab);
+    setHighlightedEntryId(entryId);
+    setTimeout(() => {
+      const row = document.querySelector(`[data-entry-id="${entryId}"]`);
+      row?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+  };
 
   // Category options and FUA label for defect tab — pulled from the log's template definition
   const defectCategoryOptions = useMemo(() => {
@@ -1716,7 +1757,20 @@ export default function PhotoLogEditor() {
                   </button>
                 );
               })}
-              <div className="ml-auto flex items-center pr-2">
+              <div className="ml-auto flex items-center gap-1 pr-2">
+                {gpsEntries.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant={mapOpen ? "secondary" : "ghost"}
+                    className="gap-1.5"
+                    onClick={() => setMapOpen((o) => !o)}
+                    title={mapOpen ? "Hide map" : `Show map (${gpsEntries.length} GPS pin${gpsEntries.length === 1 ? "" : "s"})`}
+                  >
+                    <MapIcon className="h-4 w-4" />
+                    <span className="hidden sm:inline">Map</span>
+                    <span className="ml-0.5 text-xs rounded-full bg-primary/10 text-primary px-1.5 py-0.5 tabular-nums">{gpsEntries.length}</span>
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="ghost"
@@ -1729,6 +1783,32 @@ export default function PhotoLogEditor() {
                 </Button>
               </div>
             </div>
+
+            {/* Map panel */}
+            {mapOpen && (
+              <div className="border-b border-border/60">
+                <div className="relative" style={{ height: 320 }}>
+                  <DefectMapPanel
+                    entries={gpsEntries}
+                    highlightedEntryId={highlightedEntryId}
+                    onPinClick={handlePinClick}
+                  />
+                  <button
+                    onClick={() => setMapOpen(false)}
+                    className="absolute top-2 right-2 z-[1000] flex items-center justify-center h-6 w-6 rounded bg-white/90 shadow hover:bg-white text-muted-foreground hover:text-foreground transition-colors"
+                    title="Close map"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="px-3 py-1.5 flex items-center gap-3 text-[11px] text-muted-foreground bg-muted/20">
+                  <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full bg-blue-500 border border-blue-600" /> Inventory</span>
+                  <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full bg-orange-500 border border-orange-600" /> Defect</span>
+                  <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded-full bg-red-500 border border-red-600" /> Selected</span>
+                  <span className="ml-auto italic">{gpsEntries.length} pin{gpsEntries.length === 1 ? "" : "s"} · Click a pin to highlight its row</span>
+                </div>
+              </div>
+            )}
 
             <div className="flex-1 overflow-auto">
               <Table>
@@ -1778,6 +1858,7 @@ export default function PhotoLogEditor() {
                         onAddToGroup={handleAddToGroup}
                         onCopyRow={handleCopyRow}
                         inputMethod={inputMethod}
+                        highlightedEntryId={highlightedEntryId}
                       />
                     </SortableContext>
                   )}
