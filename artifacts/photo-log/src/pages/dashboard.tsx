@@ -16,7 +16,7 @@ import { useTemplates } from "@/lib/use-templates";
 import { getTemplateEntries, getTemplateList } from "@/lib/template-store";
 import type { NcTemplateEntry } from "@/lib/template-store";
 import { applyStationsAhead } from "@/lib/nc-template";
-import { Trash2, Plus, WifiOff, Archive as ArchiveIcon, ArrowUpDown } from "lucide-react";
+import { Trash2, Plus, WifiOff, Archive as ArchiveIcon, ArrowUpDown, Images } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { useToast } from "@/hooks/use-toast";
 
@@ -327,6 +327,7 @@ export default function Dashboard() {
             <TableHeader>
               <TableRow>
                 <TableHead className="w-28">Open</TableHead>
+                <TableHead className="w-24">Photos</TableHead>
                 <TableHead>Title</TableHead>
                 <TableHead>Structure ID</TableHead>
                 <TableHead>Date</TableHead>
@@ -337,11 +338,11 @@ export default function Dashboard() {
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center h-24">Loading logs...</TableCell>
+                  <TableCell colSpan={7} className="text-center h-24">Loading logs...</TableCell>
                 </TableRow>
               ) : sortedLogs.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center h-24 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center h-24 text-muted-foreground">
                     No photo logs found. Create one to start.
                   </TableCell>
                 </TableRow>
@@ -352,6 +353,18 @@ export default function Dashboard() {
                       <Link href={`/logs/${log.id}`} className="text-primary hover:underline text-sm font-medium">
                         Open Log
                       </Link>
+                    </TableCell>
+                    <TableCell>
+                      {!isTempId(log.id) && (
+                        <Link
+                          href={`/photos/${encodeURIComponent(log.structureId || `__noid_${log.id}`)}`}
+                          className="inline-flex items-center gap-1 text-sm text-primary hover:underline font-medium"
+                          title="View & assign photos for this log"
+                        >
+                          <Images className="h-3.5 w-3.5" />
+                          Photos
+                        </Link>
+                      )}
                     </TableCell>
                     <TableCell className="font-medium">
                       {log.title || "Untitled"}

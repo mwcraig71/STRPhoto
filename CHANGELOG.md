@@ -885,3 +885,10 @@ Templates were previously stored in each device's localStorage, meaning differen
 
 ### Added
 - Initial public deployment.
+
+## 2026-06-18 — Dashboard "Photos" quick-link
+
+- Added a **Photos** column to the dashboard log table with a direct link to `/photos/:structureId` for each log
+- Logs without a structure ID (e.g. synced from the phone without one set) link to `/photos/__noid_{id}` — the same key the photos-working page already uses
+- Resolves discoverability issue: after a phone sync, users can now click **Photos** on the new log row and immediately see their synced photo thumbnails in the working page
+- Increased table colSpan from 6 → 7 for loading/empty states
