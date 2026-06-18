@@ -3012,6 +3012,16 @@ export default function PhotosWorking() {
   const activeLogs = allLogs?.filter((l) => selectedLogIds.has(l.id)) ?? [];
   const structureState: string | null = activeLogs[0]?.state ?? null;
 
+  // Child structure IDs pulled in via parentLogId — used to badge the header
+  const linkedChildStructureIds = useMemo(() => {
+    const result = new Set<string>();
+    for (const log of activeLogs) {
+      const sid = log.structureId || `__noid_${log.id}`;
+      if (sid !== structureId) result.add(sid);
+    }
+    return result;
+  }, [activeLogs, structureId]);
+
   // Keep a live ref to staged so the sequential Fix-all pipeline reads fresh state.
   const stagedRef = useRef<StagedPhoto[]>(staged);
   useEffect(() => { stagedRef.current = staged; }, [staged]);
@@ -3053,11 +3063,14 @@ export default function PhotosWorking() {
     return () => { cancelled = true; };
   }, [staged]);
 
-  // ── Auto-select all logs for this structure when structureId or logs change ──
+  // ── Auto-select all logs for this structure (+ any linked child structures) ──
   useEffect(() => {
     if (!allLogs || !structureId) return;
     const structLogs = allLogs.filter((l) => (l.structureId || `__noid_${l.id}`) === structureId);
-    setSelectedLogIds(new Set(structLogs.map((l) => l.id)));
+    const structLogIds = new Set(structLogs.map((l) => l.id));
+    // Also pull in logs from child structures (their parentLogId points to one of our logs)
+    const childLogs = allLogs.filter((l) => l.parentLogId != null && structLogIds.has(l.parentLogId));
+    setSelectedLogIds(new Set([...structLogs, ...childLogs].map((l) => l.id)));
   }, [allLogs, structureId]);
 
   // ── Session restore when structure changes ──
@@ -3635,7 +3648,16 @@ export default function PhotosWorking() {
           <span className="text-muted-foreground/40">/</span>
           {logsLoading
             ? <span className="text-sm text-muted-foreground">Loading…</span>
-            : <span className="font-semibold font-mono">{structureId.startsWith("__noid_") ? `Log #${structureId.slice(7)}` : structureId}</span>
+            : <>
+                <span className="font-semibold font-mono">
+                  {structureId.startsWith("__noid_") ? `Log #${structureId.slice(7)}` : structureId}
+                </span>
+                {linkedChildStructureIds.size > 0 && (
+                  <Badge className="text-xs bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-900/40 dark:text-amber-300 dark:border-amber-700">
+                    Combined · {[structureId, ...linkedChildStructureIds].length} structures
+                  </Badge>
+                )}
+              </>
           }
         </div>
 
