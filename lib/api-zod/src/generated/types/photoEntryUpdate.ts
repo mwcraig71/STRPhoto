@@ -28,4 +28,14 @@ export interface PhotoEntryUpdate {
   photoPrefix?: string;
   /** @nullable */
   photoUrl?: string | null;
+  /** @nullable */
+  gpsLat?: number | null;
+  /** @nullable */
+  gpsLon?: number | null;
+  /** @nullable */
+  gpsAccuracyFt?: number | null;
+  /** @nullable */
+  altitudeFt?: number | null;
+  /** @nullable */
+  headingDeg?: number | null;
 }

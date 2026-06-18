@@ -466,6 +466,26 @@ function SortableRow({
             {isNC && entry.looking && (
               <div className="text-xs text-muted-foreground">↗ {entry.looking}</div>
             )}
+            {(entry.gpsLat != null || entry.altitudeFt != null || entry.headingDeg != null) && (
+              <div className="flex gap-2 flex-wrap mt-0.5">
+                {entry.gpsLat != null && entry.gpsLon != null && (
+                  <span className="text-[10px] font-mono text-muted-foreground/70 bg-muted/40 rounded px-1 py-0.5 select-all">
+                    {entry.gpsLat.toFixed(5)}, {entry.gpsLon.toFixed(5)}
+                    {entry.gpsAccuracyFt != null && ` ±${Math.round(entry.gpsAccuracyFt)}ft`}
+                  </span>
+                )}
+                {entry.altitudeFt != null && (
+                  <span className="text-[10px] text-muted-foreground/70 bg-muted/40 rounded px-1 py-0.5">
+                    {Math.round(entry.altitudeFt)} ft elev
+                  </span>
+                )}
+                {entry.headingDeg != null && (
+                  <span className="text-[10px] text-muted-foreground/70 bg-muted/40 rounded px-1 py-0.5">
+                    {Math.round(entry.headingDeg)}° heading
+                  </span>
+                )}
+              </div>
+            )}
           </div>
           <div className="flex flex-col gap-0.5 items-end shrink-0">
             {onCopyRow && (
@@ -539,6 +559,26 @@ function SortableRow({
       )}
       <TableCell className="hidden sm:table-cell p-1">
         <InlineEdit value={entry.description || ""} onSave={(v) => handleUpdate("description", v)} />
+        {(entry.gpsLat != null || entry.altitudeFt != null || entry.headingDeg != null) && (
+          <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+            {entry.gpsLat != null && entry.gpsLon != null && (
+              <span className="text-[10px] font-mono text-muted-foreground/70 bg-muted/40 rounded px-1 py-0.5 select-all" title="GPS coordinates at shutter time">
+                {entry.gpsLat.toFixed(5)}, {entry.gpsLon.toFixed(5)}
+                {entry.gpsAccuracyFt != null && ` ±${Math.round(entry.gpsAccuracyFt)}ft`}
+              </span>
+            )}
+            {entry.altitudeFt != null && (
+              <span className="text-[10px] text-muted-foreground/70 bg-muted/40 rounded px-1 py-0.5" title="Altitude at shutter time">
+                {Math.round(entry.altitudeFt)} ft elev
+              </span>
+            )}
+            {entry.headingDeg != null && (
+              <span className="text-[10px] text-muted-foreground/70 bg-muted/40 rounded px-1 py-0.5" title="Camera heading at shutter time">
+                {Math.round(entry.headingDeg)}° heading
+              </span>
+            )}
+          </div>
+        )}
       </TableCell>
       {!isNC && !(isDefect ? hiddenColumns?.defLooking : hiddenColumns?.invLooking) && (
         <TableCell className="hidden sm:table-cell p-1 w-40">

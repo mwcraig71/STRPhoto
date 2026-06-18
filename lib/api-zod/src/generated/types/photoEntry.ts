@@ -40,6 +40,31 @@ export interface PhotoEntry {
   photoPrefix?: string | null;
   /** @nullable */
   photoUrl?: string | null;
+  /**
+   * GPS latitude at shutter time (decimal degrees)
+   * @nullable
+   */
+  gpsLat?: number | null;
+  /**
+   * GPS longitude at shutter time (decimal degrees)
+   * @nullable
+   */
+  gpsLon?: number | null;
+  /**
+   * GPS horizontal accuracy in feet at shutter time
+   * @nullable
+   */
+  gpsAccuracyFt?: number | null;
+  /**
+   * Altitude above sea level in feet at shutter time
+   * @nullable
+   */
+  altitudeFt?: number | null;
+  /**
+   * Camera heading in degrees (0–360, true north) at shutter time
+   * @nullable
+   */
+  headingDeg?: number | null;
   createdAt: string;
   updatedAt: string;
 }

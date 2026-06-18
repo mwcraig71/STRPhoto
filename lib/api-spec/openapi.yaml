@@ -759,6 +759,21 @@ components:
           type: ["string", "null"]
         photoUrl:
           type: ["string", "null"]
+        gpsLat:
+          type: ["number", "null"]
+          description: GPS latitude at shutter time (decimal degrees)
+        gpsLon:
+          type: ["number", "null"]
+          description: GPS longitude at shutter time (decimal degrees)
+        gpsAccuracyFt:
+          type: ["number", "null"]
+          description: GPS horizontal accuracy in feet at shutter time
+        altitudeFt:
+          type: ["number", "null"]
+          description: Altitude above sea level in feet at shutter time
+        headingDeg:
+          type: ["number", "null"]
+          description: Camera heading in degrees (0–360, true north) at shutter time
         createdAt:
           type: string
         updatedAt:
@@ -800,6 +815,16 @@ components:
           type: string
         photoUrl:
           type: string
+        gpsLat:
+          type: ["number", "null"]
+        gpsLon:
+          type: ["number", "null"]
+        gpsAccuracyFt:
+          type: ["number", "null"]
+        altitudeFt:
+          type: ["number", "null"]
+        headingDeg:
+          type: ["number", "null"]
 
     PhotoEntryUpdate:
       type: object
@@ -837,6 +862,16 @@ components:
           type: string
         photoUrl:
           type: ["string", "null"]
+        gpsLat:
+          type: ["number", "null"]
+        gpsLon:
+          type: ["number", "null"]
+        gpsAccuracyFt:
+          type: ["number", "null"]
+        altitudeFt:
+          type: ["number", "null"]
+        headingDeg:
+          type: ["number", "null"]
 
     ReorderItem:
       type: object

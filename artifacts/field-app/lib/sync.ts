@@ -310,9 +310,15 @@ export async function flushQueue(opts?: SyncOptions): Promise<{ flushed: number;
         if (entry?.server_id && entry?.log_id) {
           const log = getLog(entry.log_id);
           if (log?.server_id) {
+            const patchBody: Record<string, unknown> = { photoUrl: uploadRes };
+            if (entry.gps_lat != null) patchBody.gpsLat = entry.gps_lat;
+            if (entry.gps_lon != null) patchBody.gpsLon = entry.gps_lon;
+            if (entry.gps_accuracy_ft != null) patchBody.gpsAccuracyFt = entry.gps_accuracy_ft;
+            if (entry.altitude_ft != null) patchBody.altitudeFt = entry.altitude_ft;
+            if (entry.heading_deg != null) patchBody.headingDeg = entry.heading_deg;
             await apiFetch(`/api/photo-logs/${log.server_id}/entries/${entry.server_id}`, {
               method: "PATCH",
-              body: JSON.stringify({ photoUrl: uploadRes }),
+              body: JSON.stringify(patchBody),
             });
             db.runSync(
               `UPDATE photo_entries SET dirty=0, synced=1 WHERE id=?`,

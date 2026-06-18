@@ -1,4 +1,4 @@
-import { pgTable, serial, text, boolean, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, boolean, integer, timestamp, real } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { photoLogsTable } from "./photoLogs";
@@ -22,6 +22,11 @@ export const photoEntriesTable = pgTable("photo_entries", {
   reportFlag: boolean("report_flag"),
   photoPrefix: text("file_name_prefix"),
   photoUrl: text("photo_url"),
+  gpsLat: real("gps_lat"),
+  gpsLon: real("gps_lon"),
+  gpsAccuracyFt: real("gps_accuracy_ft"),
+  altitudeFt: real("altitude_ft"),
+  headingDeg: real("heading_deg"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

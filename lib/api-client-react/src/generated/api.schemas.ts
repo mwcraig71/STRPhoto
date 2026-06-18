@@ -160,6 +160,31 @@ export interface PhotoEntry {
   photoPrefix?: string | null;
   /** @nullable */
   photoUrl?: string | null;
+  /**
+   * GPS latitude at shutter time (decimal degrees)
+   * @nullable
+   */
+  gpsLat?: number | null;
+  /**
+   * GPS longitude at shutter time (decimal degrees)
+   * @nullable
+   */
+  gpsLon?: number | null;
+  /**
+   * GPS horizontal accuracy in feet at shutter time
+   * @nullable
+   */
+  gpsAccuracyFt?: number | null;
+  /**
+   * Altitude above sea level in feet at shutter time
+   * @nullable
+   */
+  altitudeFt?: number | null;
+  /**
+   * Camera heading in degrees (0–360, true north) at shutter time
+   * @nullable
+   */
+  headingDeg?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -247,6 +272,16 @@ export interface PhotoEntryInput {
   reportFlag?: boolean;
   photoPrefix?: string;
   photoUrl?: string;
+  /** @nullable */
+  gpsLat?: number | null;
+  /** @nullable */
+  gpsLon?: number | null;
+  /** @nullable */
+  gpsAccuracyFt?: number | null;
+  /** @nullable */
+  altitudeFt?: number | null;
+  /** @nullable */
+  headingDeg?: number | null;
 }
 
 export type PhotoEntryUpdateEntryType =
@@ -278,6 +313,16 @@ export interface PhotoEntryUpdate {
   photoPrefix?: string;
   /** @nullable */
   photoUrl?: string | null;
+  /** @nullable */
+  gpsLat?: number | null;
+  /** @nullable */
+  gpsLon?: number | null;
+  /** @nullable */
+  gpsAccuracyFt?: number | null;
+  /** @nullable */
+  altitudeFt?: number | null;
+  /** @nullable */
+  headingDeg?: number | null;
 }
 
 export interface ReorderItem {

@@ -234,6 +234,28 @@ export const GetPhotoLogResponse = zod.object({
       reportFlag: zod.boolean().nullish(),
       photoPrefix: zod.string().nullish(),
       photoUrl: zod.string().nullish(),
+      gpsLat: zod
+        .number()
+        .nullish()
+        .describe("GPS latitude at shutter time (decimal degrees)"),
+      gpsLon: zod
+        .number()
+        .nullish()
+        .describe("GPS longitude at shutter time (decimal degrees)"),
+      gpsAccuracyFt: zod
+        .number()
+        .nullish()
+        .describe("GPS horizontal accuracy in feet at shutter time"),
+      altitudeFt: zod
+        .number()
+        .nullish()
+        .describe("Altitude above sea level in feet at shutter time"),
+      headingDeg: zod
+        .number()
+        .nullish()
+        .describe(
+          "Camera heading in degrees (0–360, true north) at shutter time",
+        ),
       createdAt: zod.string(),
       updatedAt: zod.string(),
     }),
@@ -339,6 +361,26 @@ export const ListPhotoEntriesResponseItem = zod.object({
   reportFlag: zod.boolean().nullish(),
   photoPrefix: zod.string().nullish(),
   photoUrl: zod.string().nullish(),
+  gpsLat: zod
+    .number()
+    .nullish()
+    .describe("GPS latitude at shutter time (decimal degrees)"),
+  gpsLon: zod
+    .number()
+    .nullish()
+    .describe("GPS longitude at shutter time (decimal degrees)"),
+  gpsAccuracyFt: zod
+    .number()
+    .nullish()
+    .describe("GPS horizontal accuracy in feet at shutter time"),
+  altitudeFt: zod
+    .number()
+    .nullish()
+    .describe("Altitude above sea level in feet at shutter time"),
+  headingDeg: zod
+    .number()
+    .nullish()
+    .describe("Camera heading in degrees (0–360, true north) at shutter time"),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -368,6 +410,11 @@ export const CreatePhotoEntryBody = zod.object({
   reportFlag: zod.boolean().optional(),
   photoPrefix: zod.string().optional(),
   photoUrl: zod.string().optional(),
+  gpsLat: zod.number().nullish(),
+  gpsLon: zod.number().nullish(),
+  gpsAccuracyFt: zod.number().nullish(),
+  altitudeFt: zod.number().nullish(),
+  headingDeg: zod.number().nullish(),
 });
 
 /**
@@ -395,6 +442,11 @@ export const UpdatePhotoEntryBody = zod.object({
   reportFlag: zod.boolean().optional(),
   photoPrefix: zod.string().optional(),
   photoUrl: zod.string().nullish(),
+  gpsLat: zod.number().nullish(),
+  gpsLon: zod.number().nullish(),
+  gpsAccuracyFt: zod.number().nullish(),
+  altitudeFt: zod.number().nullish(),
+  headingDeg: zod.number().nullish(),
 });
 
 export const UpdatePhotoEntryResponse = zod.object({
@@ -416,6 +468,26 @@ export const UpdatePhotoEntryResponse = zod.object({
   reportFlag: zod.boolean().nullish(),
   photoPrefix: zod.string().nullish(),
   photoUrl: zod.string().nullish(),
+  gpsLat: zod
+    .number()
+    .nullish()
+    .describe("GPS latitude at shutter time (decimal degrees)"),
+  gpsLon: zod
+    .number()
+    .nullish()
+    .describe("GPS longitude at shutter time (decimal degrees)"),
+  gpsAccuracyFt: zod
+    .number()
+    .nullish()
+    .describe("GPS horizontal accuracy in feet at shutter time"),
+  altitudeFt: zod
+    .number()
+    .nullish()
+    .describe("Altitude above sea level in feet at shutter time"),
+  headingDeg: zod
+    .number()
+    .nullish()
+    .describe("Camera heading in degrees (0–360, true north) at shutter time"),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -463,6 +535,26 @@ export const ReorderPhotoEntriesResponseItem = zod.object({
   reportFlag: zod.boolean().nullish(),
   photoPrefix: zod.string().nullish(),
   photoUrl: zod.string().nullish(),
+  gpsLat: zod
+    .number()
+    .nullish()
+    .describe("GPS latitude at shutter time (decimal degrees)"),
+  gpsLon: zod
+    .number()
+    .nullish()
+    .describe("GPS longitude at shutter time (decimal degrees)"),
+  gpsAccuracyFt: zod
+    .number()
+    .nullish()
+    .describe("GPS horizontal accuracy in feet at shutter time"),
+  altitudeFt: zod
+    .number()
+    .nullish()
+    .describe("Altitude above sea level in feet at shutter time"),
+  headingDeg: zod
+    .number()
+    .nullish()
+    .describe("Camera heading in degrees (0–360, true north) at shutter time"),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });

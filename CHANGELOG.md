@@ -4,6 +4,29 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-18 — Store telemetry metadata (GPS, heading, altitude) on photo entries
+
+### Database
+- **5 new nullable columns on `photo_entries`**: `gps_lat` (REAL), `gps_lon` (REAL), `gps_accuracy_ft` (REAL), `altitude_ft` (REAL), `heading_deg` (REAL). Schema updated in `lib/db/src/schema/photoEntries.ts` using Drizzle `real()`. Migration applied via `pnpm --filter @workspace/db run push`.
+
+### API
+- **`PhotoEntry`, `PhotoEntryInput`, `PhotoEntryUpdate`** in `lib/api-spec/openapi.yaml` extended with all five telemetry fields (nullable number). Codegen re-run to update React Query hooks and Zod schemas in `lib/api-client-react/` and `lib/api-zod/`.
+- **PATCH `/photo-logs/:logId/entries/:id`**: the generated `UpdatePhotoEntryBody` Zod schema now accepts and passes through the telemetry fields to Drizzle; no hand-written route changes needed.
+
+### Field App (Expo)
+- **`CameraResult` type** (`lib/cameraResult.ts`): extended with `gpsLat`, `gpsLon`, `gpsAccuracyFt`, `altitudeFt`, `headingDeg` (all `number | null`).
+- **`camera.tsx`**: both the TxDOT FUA path (compositeData → setCameraResult) and the normal shutter path now populate the five telemetry fields in `setCameraResult`. FUA path provides all five from the high-accuracy GPS fix; normal path provides `headingDeg` only (null for GPS fields since no position call is made).
+- **`lib/db.ts`**: five migration `ALTER TABLE` statements added so existing installs gain the columns on next launch.
+- **`lib/logsDb.ts`** (`LocalEntry` interface): added `gps_lat`, `gps_lon`, `gps_accuracy_ft`, `altitude_ft`, `heading_deg` as nullable number fields.
+- **`app/log/[id].tsx`** (row-direct camera path): the SQL `UPDATE photo_entries` after a row-camera capture now writes all five telemetry columns. The `upload_photo` sync queue item payload includes the telemetry fields for auditability.
+- **`components/EntryEditSheet.tsx`** (sheet camera path): new `telemetry` state captures GPS/heading from `consumeCameraResult()`. On save, telemetry is written to `photo_entries` alongside `local_photo`; the `upload_photo` queue item payload also carries the values.
+- **`lib/sync.ts`** (upload_photo flush): after the photo upload completes, the PATCH to the server now includes `gpsLat`, `gpsLon`, `gpsAccuracyFt`, `altitudeFt`, `headingDeg` read from the local DB entry.
+
+### Web Photo Log Editor
+- **`photo-log-editor.tsx`** (`SortableRow`): when `gpsLat`, `altitudeFt`, or `headingDeg` are present on an entry, compact read-only chips are displayed below the description in both the desktop table row and the mobile card — showing `lat, lon ±Xft`, `Y ft elev`, and `Z° heading`.
+
+---
+
 ## 2026-06-18 — Field app: TxDOT FUA telemetry overlay on photos
 
 ### Field App (Expo)

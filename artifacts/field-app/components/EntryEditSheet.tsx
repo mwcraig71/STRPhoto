@@ -79,6 +79,13 @@ export function EntryEditSheet({
   const [reportFlag, setReportFlag] = useState(false);
   const [localPhotoUri, setLocalPhotoUri] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const [telemetry, setTelemetry] = useState<{
+    gpsLat: number | null;
+    gpsLon: number | null;
+    gpsAccuracyFt: number | null;
+    altitudeFt: number | null;
+    headingDeg: number | null;
+  } | null>(null);
 
   const descShortcuts = useDescriptionShortcuts();
   const locShortcuts = useLocationShortcuts();
@@ -118,6 +125,9 @@ export function EntryEditSheet({
       setCommentStatus(entry.comment_status ?? "");
       setReportFlag(!!entry.report_flag);
       setLocalPhotoUri(entry.local_photo ?? null);
+      // Always clear stale telemetry when switching to a different entry.
+      // Fresh telemetry is only populated from a new camera result.
+      setTelemetry(null);
     }
   }, [entry]);
 
@@ -195,10 +205,19 @@ export function EntryEditSheet({
         if (result.headingLabel && !looking.trim()) {
           setLooking(result.headingLabel);
         }
+        setTelemetry({
+          gpsLat: result.gpsLat,
+          gpsLon: result.gpsLon,
+          gpsAccuracyFt: result.gpsAccuracyFt,
+          altitudeFt: result.altitudeFt,
+          headingDeg: result.headingDeg,
+        });
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
     } else {
       rewriter.reset();
+      // Clear telemetry so it cannot bleed into the next entry opened.
+      setTelemetry(null);
     }
   }, [visible]);
 
@@ -210,12 +229,31 @@ export function EntryEditSheet({
     }
     if (entry && Platform.OS !== "web" && localPhotoUri !== (entry.local_photo ?? null)) {
       const db = getDb();
-      db.runSync(
-        `UPDATE photo_entries SET local_photo=?, dirty=1, updated_at=? WHERE id=?`,
-        [localPhotoUri, now(), entry.id]
-      );
+      if (telemetry) {
+        db.runSync(
+          `UPDATE photo_entries SET local_photo=?, dirty=1, updated_at=?,
+            gps_lat=?, gps_lon=?, gps_accuracy_ft=?, altitude_ft=?, heading_deg=? WHERE id=?`,
+          [localPhotoUri, now(),
+            telemetry.gpsLat, telemetry.gpsLon, telemetry.gpsAccuracyFt,
+            telemetry.altitudeFt, telemetry.headingDeg,
+            entry.id]
+        );
+      } else {
+        db.runSync(
+          `UPDATE photo_entries SET local_photo=?, dirty=1, updated_at=? WHERE id=?`,
+          [localPhotoUri, now(), entry.id]
+        );
+      }
       if (localPhotoUri) {
-        enqueue("upload_photo", { entryLocalId: entry.id, localUri: localPhotoUri });
+        enqueue("upload_photo", {
+          entryLocalId: entry.id,
+          localUri: localPhotoUri,
+          gpsLat: telemetry?.gpsLat ?? null,
+          gpsLon: telemetry?.gpsLon ?? null,
+          gpsAccuracyFt: telemetry?.gpsAccuracyFt ?? null,
+          altitudeFt: telemetry?.altitudeFt ?? null,
+          headingDeg: telemetry?.headingDeg ?? null,
+        });
       }
     }
     onSave({

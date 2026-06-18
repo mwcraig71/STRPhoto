@@ -225,6 +225,11 @@ export default function CameraScreen() {
           uri: finalUri,
           location: compositeData.selectedLocation,
           headingLabel: compositeData.headingLabel,
+          gpsLat: compositeData.lat,
+          gpsLon: compositeData.lon,
+          gpsAccuracyFt: compositeData.accuracyFt,
+          altitudeFt: compositeData.altitudeFt,
+          headingDeg: compositeData.heading,
         });
       } catch {
         // Compositor failed — fall back to raw photo
@@ -232,6 +237,11 @@ export default function CameraScreen() {
           uri: compositeData.rawUri,
           location: compositeData.selectedLocation,
           headingLabel: compositeData.headingLabel,
+          gpsLat: compositeData.lat,
+          gpsLon: compositeData.lon,
+          gpsAccuracyFt: compositeData.accuracyFt,
+          altitudeFt: compositeData.altitudeFt,
+          headingDeg: compositeData.heading,
         });
       } finally {
         clearCameraParams();
@@ -317,6 +327,11 @@ export default function CameraScreen() {
           uri: finalUri,
           location: selectedLocation,
           headingLabel: heading !== null ? CARDINAL_FULL[getCardinal(heading)] : null,
+          gpsLat: null,
+          gpsLon: null,
+          gpsAccuracyFt: null,
+          altitudeFt: null,
+          headingDeg: heading,
         });
         router.back();
       }

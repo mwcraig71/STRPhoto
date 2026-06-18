@@ -8,6 +8,11 @@ export type CameraResult = {
   uri: string;
   location: string | null;
   headingLabel: string | null;
+  gpsLat: number | null;
+  gpsLon: number | null;
+  gpsAccuracyFt: number | null;
+  altitudeFt: number | null;
+  headingDeg: number | null;
 };
 
 let _pending: CameraResult | null = null;

@@ -40,6 +40,11 @@ export interface LocalEntry {
   report_flag: number;
   photo_url: string | null;
   local_photo: string | null;
+  gps_lat: number | null;
+  gps_lon: number | null;
+  gps_accuracy_ft: number | null;
+  altitude_ft: number | null;
+  heading_deg: number | null;
   synced: number;
   dirty: number;
   created_at: string;

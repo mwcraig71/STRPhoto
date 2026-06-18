@@ -26,4 +26,14 @@ export interface PhotoEntryInput {
   reportFlag?: boolean;
   photoPrefix?: string;
   photoUrl?: string;
+  /** @nullable */
+  gpsLat?: number | null;
+  /** @nullable */
+  gpsLon?: number | null;
+  /** @nullable */
+  gpsAccuracyFt?: number | null;
+  /** @nullable */
+  altitudeFt?: number | null;
+  /** @nullable */
+  headingDeg?: number | null;
 }

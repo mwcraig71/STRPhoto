@@ -128,15 +128,28 @@ export default function LogDetailScreen() {
 
           // Build the SET clause dynamically so we never touch fields the user
           // already filled in.
-          let sql = `UPDATE photo_entries SET local_photo=?, dirty=1, updated_at=?`;
-          const args: (string | null)[] = [result.uri, now()];
+          let sql = `UPDATE photo_entries SET local_photo=?, dirty=1, updated_at=?,
+            gps_lat=?, gps_lon=?, gps_accuracy_ft=?, altitude_ft=?, heading_deg=?`;
+          const args: (string | number | null)[] = [
+            result.uri, now(),
+            result.gpsLat, result.gpsLon, result.gpsAccuracyFt,
+            result.altitudeFt, result.headingDeg,
+          ];
           if (setLooking)   { sql += ", looking=?";  args.push(result.headingLabel); }
           if (setLocation)  { sql += ", location=?"; args.push(result.location); }
           sql += " WHERE id=?";
           args.push(entryId);
 
           db.runSync(sql, args);
-          enqueue("upload_photo", { entryLocalId: entryId, localUri: result.uri });
+          enqueue("upload_photo", {
+            entryLocalId: entryId,
+            localUri: result.uri,
+            gpsLat: result.gpsLat,
+            gpsLon: result.gpsLon,
+            gpsAccuracyFt: result.gpsAccuracyFt,
+            altitudeFt: result.altitudeFt,
+            headingDeg: result.headingDeg,
+          });
           refresh();
         }
         return;
