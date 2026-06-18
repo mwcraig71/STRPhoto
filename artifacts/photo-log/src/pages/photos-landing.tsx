@@ -30,13 +30,16 @@ function StructureTile({ structureId, logs }: { structureId: string; logs: Photo
     dates.length === 1 ? format(new Date(dates[0]), "M/d/yy") :
     `${format(new Date(dates[0]), "M/d/yy")} – ${format(new Date(dates[dates.length - 1]), "M/d/yy")}`;
   const teams = [...new Set(logs.map((l) => l.team).filter(Boolean))] as string[];
-  const displayName = structureId.startsWith("__noid_") ? `Log #${structureId.slice(7)}` : structureId;
+  const isNoId = structureId.startsWith("__noid_");
+  const displayName = isNoId ? `Log #${structureId.slice(7)}` : structureId;
   const href = `/photos/${encodeURIComponent(structureId)}`;
+  const logNums = logs.map((l) => `Log #${l.id}`).join(", ");
 
   return (
     <Link href={href}>
       <div className="flex flex-col rounded-lg border border-border bg-card hover:border-primary/60 hover:shadow-md transition-all w-52 shrink-0 overflow-hidden cursor-pointer p-4 gap-1.5 select-none">
         <span className="font-bold text-sm leading-tight break-all font-mono">{displayName}</span>
+        {!isNoId && <span className="text-xs text-muted-foreground font-mono">{logNums}</span>}
         {dateDisplay && <span className="text-xs text-muted-foreground">{dateDisplay}</span>}
         {teams.map((t) => (
           <span key={t} className="text-xs text-muted-foreground">{t}</span>

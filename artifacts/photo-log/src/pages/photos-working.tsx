@@ -1689,7 +1689,12 @@ function LogEntries({ log, pendingAssign, onAssigned }: {
       <TableRow className="bg-primary/5 hover:bg-primary/5 pointer-events-none select-none">
         <TableCell colSpan={6} className="py-1.5 px-3">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-bold uppercase tracking-widest text-primary/70">{log.title || "Untitled"}</span>
+            <div className="flex flex-col gap-0 min-w-0">
+              <span className="text-sm font-bold font-mono text-foreground leading-tight">
+                {log.structureId || log.title || "Untitled"}
+              </span>
+              <span className="text-xs text-muted-foreground font-mono">Log #{log.id}</span>
+            </div>
             {log.date && <span className="text-xs text-muted-foreground">{format(new Date(log.date + "T00:00:00"), "MMM d, yyyy")}</span>}
             {log.state && <Badge variant="outline" className="text-xs py-0">{log.state}</Badge>}
             <Link href={`/logs/${log.id}`} className="ml-auto pointer-events-auto flex items-center gap-1 text-xs text-primary hover:underline">
