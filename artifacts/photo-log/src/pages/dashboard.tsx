@@ -16,7 +16,7 @@ import { useTemplates } from "@/lib/use-templates";
 import { getTemplateEntries, getTemplateList } from "@/lib/template-store";
 import type { NcTemplateEntry } from "@/lib/template-store";
 import { applyStationsAhead } from "@/lib/nc-template";
-import { Trash2, Plus, WifiOff, Archive as ArchiveIcon, ArrowUpDown, Images } from "lucide-react";
+import { Trash2, Plus, WifiOff, Archive as ArchiveIcon, ArrowUpDown, Images, RefreshCw } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { useToast } from "@/hooks/use-toast";
 
@@ -27,7 +27,7 @@ function deriveStateFromTemplateName(name: string): string {
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
-  const { data: logs, isLoading, refetch: refetchLogs } = useListPhotoLogs(undefined, {
+  const { data: logs, isLoading, isFetching, refetch: refetchLogs } = useListPhotoLogs(undefined, {
     query: { refetchInterval: 30_000 },
   });
   // networkMode "always" so the mutation never pauses on a false-offline
@@ -319,6 +319,16 @@ export default function Dashboard() {
             <SelectItem value="state-desc">Template (Z → A)</SelectItem>
           </SelectContent>
         </Select>
+        <Button
+          variant="outline"
+          size="sm"
+          className="ml-auto h-8 gap-1.5"
+          disabled={isFetching}
+          onClick={() => refetchLogs()}
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+          {isFetching ? "Checking…" : "Refresh"}
+        </Button>
       </div>
 
       <Card>
