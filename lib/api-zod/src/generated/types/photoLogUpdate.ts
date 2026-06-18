@@ -8,6 +8,8 @@
 
 export interface PhotoLogUpdate {
   archived?: boolean;
+  /** @nullable */
+  parentLogId?: number | null;
   title?: string;
   state?: string;
   structureId?: string;

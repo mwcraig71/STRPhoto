@@ -72,6 +72,7 @@ export const ListPhotoLogsQueryParams = zod.object({
 export const ListPhotoLogsResponseItem = zod.object({
   id: zod.number(),
   archived: zod.boolean(),
+  parentLogId: zod.number().nullish(),
   title: zod.string().nullish(),
   state: zod.string().nullish(),
   structureId: zod.string().nullish(),
@@ -105,6 +106,7 @@ export const ListPhotoLogsResponse = zod.array(ListPhotoLogsResponseItem);
  * @summary Create a new photo log
  */
 export const CreatePhotoLogBody = zod.object({
+  parentLogId: zod.number().optional(),
   title: zod.string().optional(),
   state: zod.string().optional(),
   structureId: zod.string().optional(),
@@ -141,6 +143,7 @@ export const ListPhotoLogsByStructureParams = zod.object({
 export const ListPhotoLogsByStructureResponseItem = zod.object({
   id: zod.number(),
   archived: zod.boolean(),
+  parentLogId: zod.number().nullish(),
   title: zod.string().nullish(),
   state: zod.string().nullish(),
   structureId: zod.string().nullish(),
@@ -188,6 +191,7 @@ export const GetPhotoLogParams = zod.object({
 export const GetPhotoLogResponse = zod.object({
   id: zod.number(),
   archived: zod.boolean(),
+  parentLogId: zod.number().nullish(),
   title: zod.string().nullish(),
   state: zod.string().nullish(),
   structureId: zod.string().nullish(),
@@ -271,6 +275,7 @@ export const UpdatePhotoLogParams = zod.object({
 
 export const UpdatePhotoLogBody = zod.object({
   archived: zod.boolean().optional(),
+  parentLogId: zod.number().nullish(),
   title: zod.string().optional(),
   state: zod.string().optional(),
   structureId: zod.string().optional(),
@@ -300,6 +305,7 @@ export const UpdatePhotoLogBody = zod.object({
 export const UpdatePhotoLogResponse = zod.object({
   id: zod.number(),
   archived: zod.boolean(),
+  parentLogId: zod.number().nullish(),
   title: zod.string().nullish(),
   state: zod.string().nullish(),
   structureId: zod.string().nullish(),

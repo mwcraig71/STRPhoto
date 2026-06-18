@@ -13,6 +13,8 @@ export interface PhotoLog {
   id: number;
   archived: boolean;
   /** @nullable */
+  parentLogId?: number | null;
+  /** @nullable */
   title?: string | null;
   /** @nullable */
   state?: string | null;
@@ -65,6 +67,7 @@ export interface PhotoLog {
 }
 
 export interface PhotoLogInput {
+  parentLogId?: number;
   title?: string;
   state?: string;
   structureId?: string;
@@ -93,6 +96,8 @@ export interface PhotoLogInput {
 
 export interface PhotoLogUpdate {
   archived?: boolean;
+  /** @nullable */
+  parentLogId?: number | null;
   title?: string;
   state?: string;
   structureId?: string;
@@ -192,6 +197,8 @@ export interface PhotoEntry {
 export interface PhotoLogWithEntries {
   id: number;
   archived: boolean;
+  /** @nullable */
+  parentLogId?: number | null;
   /** @nullable */
   title?: string | null;
   /** @nullable */

@@ -1,4 +1,4 @@
-import { pgTable, serial, text, boolean, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, boolean, integer, timestamp, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -29,6 +29,7 @@ export const photoLogsTable = pgTable("photo_logs", {
   photoPad: integer("photo_pad").notNull().default(3),
   stationsAhead: text("stations_ahead"),
   archived: boolean("archived").notNull().default(false),
+  parentLogId: integer("parent_log_id").references((): AnyPgColumn => photoLogsTable.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

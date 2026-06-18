@@ -494,6 +494,8 @@ components:
           type: integer
         archived:
           type: boolean
+        parentLogId:
+          type: ["integer", "null"]
         title:
           type: ["string", "null"]
         state:
@@ -550,6 +552,8 @@ components:
     PhotoLogInput:
       type: object
       properties:
+        parentLogId:
+          type: integer
         title:
           type: string
         state:
@@ -604,6 +608,8 @@ components:
       properties:
         archived:
           type: boolean
+        parentLogId:
+          type: ["integer", "null"]
         title:
           type: string
         state:
@@ -661,6 +667,8 @@ components:
           type: integer
         archived:
           type: boolean
+        parentLogId:
+          type: ["integer", "null"]
         title:
           type: ["string", "null"]
         state:

@@ -7,6 +7,7 @@
  */
 
 export interface PhotoLogInput {
+  parentLogId?: number;
   title?: string;
   state?: string;
   structureId?: string;

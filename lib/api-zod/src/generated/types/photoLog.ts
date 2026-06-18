@@ -10,6 +10,8 @@ export interface PhotoLog {
   id: number;
   archived: boolean;
   /** @nullable */
+  parentLogId?: number | null;
+  /** @nullable */
   title?: string | null;
   /** @nullable */
   state?: string | null;
