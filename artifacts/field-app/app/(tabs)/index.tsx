@@ -26,7 +26,7 @@ export default function LogsScreen() {
   const insets = useSafeAreaInsets();
   const { ready } = useDb();
   const { logs, addLog, refresh, removeLog } = useLogs();
-  const { isSyncing } = useSyncContext();
+  const { isSyncing, isOnline, triggerSync } = useSyncContext();
   const [showNew, setShowNew] = useState(false);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -76,9 +76,34 @@ export default function LogsScreen() {
           <View style={styles.empty}>
             <Feather name="folder" size={48} color={colors.mutedForeground} />
             <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No inspection logs</Text>
-            <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-              Tap + to create your first log.{"\n"}Logs created offline sync automatically when online.
-            </Text>
+            {isOnline ? (
+              <>
+                <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                  Tap below to restore your logs from the server,{"\n"}or tap + to create a new one.
+                </Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    triggerSync();
+                  }}
+                  disabled={isSyncing}
+                  style={[styles.restoreBtn, { backgroundColor: colors.primary, opacity: isSyncing ? 0.6 : 1 }]}
+                >
+                  {isSyncing ? (
+                    <ActivityIndicator color="#fff" size="small" />
+                  ) : (
+                    <Feather name="refresh-cw" size={16} color="#fff" />
+                  )}
+                  <Text style={styles.restoreBtnText}>
+                    {isSyncing ? "Restoring…" : "Restore from server"}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                Tap + to create your first log.{"\n"}Logs created offline sync automatically when online.
+              </Text>
+            )}
           </View>
         }
       />
@@ -122,4 +147,14 @@ const styles = StyleSheet.create({
   },
   emptyTitle: { fontSize: 18, fontFamily: "Inter_700Bold", textAlign: "center" },
   emptyText: { fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 22 },
+  restoreBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 10,
+    marginTop: 4,
+  },
+  restoreBtnText: { color: "#fff", fontSize: 15, fontFamily: "Inter_700Bold" },
 });
