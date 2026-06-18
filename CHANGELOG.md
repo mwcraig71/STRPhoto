@@ -4,6 +4,14 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-18 — Field app: fix heading + location not auto-saving after camera
+
+### Field App (Expo) — bug fixes
+- **`headingLabel` format** (`camera.tsx`): was stored as `"NW (315°)"` which `CompassPicker.valueToDir()` couldn't parse, so no compass button was ever highlighted. Now stored as the full direction name (`"North West"`) matching what `CompassPicker` writes when the user taps a button manually.
+- **Row-path location save** (`log/[id].tsx`): when a photo was taken directly from an entry row (not from the edit sheet), the selected location chip was never written to the entry's `location` field. Fixed: both `looking` and `location` are now saved together when they aren't already set, using a dynamically-built SQL SET clause so pre-existing values are never overwritten.
+
+---
+
 ## 2026-06-18 — Field app: customizable camera location chips in Settings
 
 ### Field App (Expo)

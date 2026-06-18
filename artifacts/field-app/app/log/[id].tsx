@@ -117,19 +117,24 @@ export default function LogDetailScreen() {
         pendingCameraEntryIdRef.current = null;
         if (result && Platform.OS !== "web") {
           const db = getDb();
-          // Mirror the edit-sheet logic: apply the compass heading to `looking`
-          // only when the entry doesn't already have one set.
-          const existingEntry = db.getFirstSync<{ looking: string | null }>(
-            `SELECT looking FROM photo_entries WHERE id = ?`,
+          // Read both fields in one query so we only apply values that aren't set yet.
+          const existing = db.getFirstSync<{ looking: string | null; location: string | null }>(
+            `SELECT looking, location FROM photo_entries WHERE id = ?`,
             [entryId]
           );
-          const updateLooking = result.headingLabel && !existingEntry?.looking?.trim();
-          db.runSync(
-            `UPDATE photo_entries SET local_photo=?, dirty=1, updated_at=?${updateLooking ? ", looking=?" : ""} WHERE id=?`,
-            updateLooking
-              ? [result.uri, now(), result.headingLabel, entryId]
-              : [result.uri, now(), entryId]
-          );
+          const setLooking = !!result.headingLabel && !existing?.looking?.trim();
+          const setLocation = !!result.location && !existing?.location?.trim();
+
+          // Build the SET clause dynamically so we never touch fields the user
+          // already filled in.
+          let sql = `UPDATE photo_entries SET local_photo=?, dirty=1, updated_at=?`;
+          const args: (string | null)[] = [result.uri, now()];
+          if (setLooking)   { sql += ", looking=?";  args.push(result.headingLabel); }
+          if (setLocation)  { sql += ", location=?"; args.push(result.location); }
+          sql += " WHERE id=?";
+          args.push(entryId);
+
+          db.runSync(sql, args);
           enqueue("upload_photo", { entryLocalId: entryId, localUri: result.uri });
           refresh();
         }

@@ -17,9 +17,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { setCameraResult } from "@/lib/cameraResult";
 import { useCameraLocations } from "@/hooks/useCameraLocations";
 
-function getCardinal(deg: number): string {
-  const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
-  return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+const CARDINAL_ABBREVS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
+type CardinalAbbrev = (typeof CARDINAL_ABBREVS)[number];
+
+const CARDINAL_FULL: Record<CardinalAbbrev, string> = {
+  N: "North", NE: "North East", E: "East", SE: "South East",
+  S: "South", SW: "South West", W: "West", NW: "North West",
+};
+
+function getCardinal(deg: number): CardinalAbbrev {
+  return CARDINAL_ABBREVS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
 }
 
 export default function CameraScreen() {
@@ -65,7 +72,9 @@ export default function CameraScreen() {
       setCameraResult({
         uri: photo.uri,
         location: selectedLocation,
-        headingLabel: heading !== null ? `${getCardinal(heading)} (${heading}°)` : null,
+        // Use the full direction name (e.g. "North West") so CompassPicker.valueToDir()
+        // can highlight the correct button without any string-parsing gymnastics.
+        headingLabel: heading !== null ? CARDINAL_FULL[getCardinal(heading)] : null,
       });
       router.back();
     } catch {
