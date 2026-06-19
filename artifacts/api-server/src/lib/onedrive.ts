@@ -17,7 +17,7 @@ export async function uploadToOneDrive(
   const encodedPath = fullPath.split("/").map(encodeURIComponent).join("/");
 
   if (buffer.length <= 4 * 1024 * 1024) {
-    const res = await connectors.proxy("onedrive", `/me/drive/root:/${encodedPath}:/content`, {
+    const res = await connectors.proxy("onedrive", `/v1.0/me/drive/root:/${encodedPath}:/content`, {
       method: "PUT",
       headers: { "Content-Type": contentType },
       body: buffer,
@@ -31,7 +31,7 @@ export async function uploadToOneDrive(
     // Chunk size must be a multiple of 320 KiB per Microsoft docs
     const CHUNK_SIZE = 320 * 1024 * 10; // 3.2 MB
 
-    const sessionRes = await connectors.proxy("onedrive", `/me/drive/root:/${encodedPath}:/createUploadSession`, {
+    const sessionRes = await connectors.proxy("onedrive", `/v1.0/me/drive/root:/${encodedPath}:/createUploadSession`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ item: { "@microsoft.graph.conflictBehavior": "replace" } }),
@@ -73,7 +73,7 @@ export async function getOneDriveFolderUrl(
   try {
     const fullPath = `${ONEDRIVE_ROOT}/${folderName}`.replace(/\/{2,}/g, "/");
     const encodedPath = fullPath.split("/").map(encodeURIComponent).join("/");
-    const res = await connectors.proxy("onedrive", `/me/drive/root:/${encodedPath}`);
+    const res = await connectors.proxy("onedrive", `/v1.0/me/drive/root:/${encodedPath}`);
     if (!res.ok) return null;
     const data = await res.json() as { webUrl?: string };
     return data.webUrl ?? null;
