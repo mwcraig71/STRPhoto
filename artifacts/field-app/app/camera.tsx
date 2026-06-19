@@ -140,6 +140,9 @@ export default function CameraScreen() {
   const [mediaPermission, requestMediaPermission] = MediaLibrary.usePermissions();
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
+  // Persists the most recent valid compass reading so the overlay never
+  // disappears when the sensor is momentarily delayed or between readings.
+  const lastKnownHeadingRef = useRef<number | null>(null);
   // Screen rotation reported by DeviceMotion: 0=portrait, 90=right-landscape,
   // -90=left-landscape, 180=upside-down. Used to correct the compass heading.
   const [deviceOrientation, setDeviceOrientation] = useState(0);
@@ -175,7 +178,11 @@ export default function CameraScreen() {
       if (cancelled || status !== "granted") return;
       headingSub.current = await Location.watchHeadingAsync((h) => {
         const raw = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
-        if (raw >= 0) setHeading(Math.round((raw + 180) % 360));
+        if (raw >= 0) {
+          const corrected = Math.round((raw + 180) % 360);
+          lastKnownHeadingRef.current = corrected;
+          setHeading(corrected);
+        }
       });
     })();
     return () => {
@@ -301,9 +308,11 @@ export default function CameraScreen() {
         // Correct the raw compass heading for the current screen orientation.
         // The platform compass API always reports heading relative to the
         // portrait Y-axis; when the phone is in landscape the camera direction
-        // differs by the rotation amount.
-        const adjustedH = heading !== null
-          ? ((heading + deviceOrientationRef.current) % 360 + 360) % 360
+        // differs by the rotation amount. Use lastKnownHeadingRef so a brief
+        // sensor gap at shutter time still records a valid heading.
+        const headingAtCapture = heading ?? lastKnownHeadingRef.current;
+        const adjustedH = headingAtCapture !== null
+          ? ((headingAtCapture + deviceOrientationRef.current) % 360 + 360) % 360
           : null;
         const headingLabel = fuaTxDot && adjustedH !== null ? CARDINAL_FULL[getCardinal(adjustedH)] : null;
         const dateStampText = settings.dateStamp ? formatStampDate(new Date()) : null;
@@ -416,10 +425,11 @@ export default function CameraScreen() {
   const liveAltFt = livePos?.coords.altitude != null ? livePos.coords.altitude * 3.28084 : null;
 
   // Orientation-corrected heading for live display.
-  // deviceOrientation tracks state for re-renders; deviceOrientationRef is used
-  // inside callbacks. Both stay in sync via the DeviceMotion subscription.
-  const adjustedHeading = heading !== null
-    ? ((heading + deviceOrientation) % 360 + 360) % 360
+  // Falls back to lastKnownHeadingRef so the strip never goes blank when
+  // the sensor pauses between readings or the component first mounts.
+  const effectiveHeading = heading ?? lastKnownHeadingRef.current;
+  const adjustedHeading = effectiveHeading !== null
+    ? ((effectiveHeading + deviceOrientation) % 360 + 360) % 360
     : null;
 
   return (
@@ -628,7 +638,9 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
+    height: OVERLAY_H,
     zIndex: 20,
+    overflow: "hidden",
   },
   viewfinderOverlayInner: { opacity: 0.82 },
   previewBadge: {
