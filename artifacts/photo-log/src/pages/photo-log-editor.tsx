@@ -629,7 +629,7 @@ function SortableRow({
         <TableCell className="hidden sm:table-cell p-1 w-20">
           <select
             value={entry.reportFlag == null ? "" : entry.reportFlag ? "Yes" : "No"}
-            onChange={(e) => handleUpdate("reportFlag", e.target.value === "" ? null : e.target.value === "Yes")}
+            onChange={(e) => handleUpdate("reportFlag", e.target.value === "" ? undefined : e.target.value === "Yes")}
             className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
           >
             <option value="">—</option>
