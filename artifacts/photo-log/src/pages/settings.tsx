@@ -176,13 +176,16 @@ function SortableTemplateRow({
             <option value="No change">No change</option>
           </select>
         </TableCell>
-        <TableCell className="p-1 w-12 text-center">
-          <input
-            type="checkbox"
-            checked={!!row.reportFlag}
-            onChange={(e) => onUpdate(row._id, "reportFlag", e.target.checked)}
-            className="h-4 w-4 rounded accent-primary cursor-pointer"
-          />
+        <TableCell className="p-1 w-20">
+          <select
+            value={row.reportFlag == null ? "" : row.reportFlag ? "Yes" : "No"}
+            onChange={(e) => onUpdate(row._id, "reportFlag", e.target.value === "" ? undefined : e.target.value === "Yes")}
+            className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
+            <option value="">—</option>
+            <option value="Yes">Yes</option>
+            <option value="No">No</option>
+          </select>
         </TableCell>
         {deleteCell}
       </TableRow>
@@ -214,6 +217,41 @@ function SortableTemplateRow({
           className="h-4 w-4 rounded accent-primary cursor-pointer"
           title="Required — this photo must be taken"
         />
+      </TableCell>
+      <TableCell className="p-1 w-28">
+        <select
+          value={row.repairCategory ?? ""}
+          onChange={(e) => onUpdate(row._id, "repairCategory", e.target.value || undefined)}
+          className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+        >
+          <option value="">—</option>
+          <option value="CX">CX</option>
+          <option value="PX">PX</option>
+          <option value="FX">FX</option>
+        </select>
+      </TableCell>
+      <TableCell className="p-1 w-28">
+        <select
+          value={row.commentStatus ?? ""}
+          onChange={(e) => onUpdate(row._id, "commentStatus", e.target.value || undefined)}
+          className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+        >
+          <option value="">—</option>
+          <option value="New">New</option>
+          <option value="Updated">Updated</option>
+          <option value="No change">No change</option>
+        </select>
+      </TableCell>
+      <TableCell className="p-1 w-20">
+        <select
+          value={row.reportFlag == null ? "" : row.reportFlag ? "Yes" : "No"}
+          onChange={(e) => onUpdate(row._id, "reportFlag", e.target.value === "" ? undefined : e.target.value === "Yes")}
+          className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+        >
+          <option value="">—</option>
+          <option value="Yes">Yes</option>
+          <option value="No">No</option>
+        </select>
       </TableCell>
       {deleteCell}
     </TableRow>
@@ -982,6 +1020,18 @@ export default function Settings() {
                     <span className="text-sm text-foreground">Looking</span>
                   </label>
                   <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.invRepairCategory} onChange={() => toggleHiddenColumn("invRepairCategory")} />
+                    <span className="text-sm text-foreground">Repair Cat.</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.invCommentStatus} onChange={() => toggleHiddenColumn("invCommentStatus")} />
+                    <span className="text-sm text-foreground">Comment Status</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.invReportFlag} onChange={() => toggleHiddenColumn("invReportFlag")} />
+                    <span className="text-sm text-foreground">Report Flag</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
                     <input type="checkbox" className="h-3.5 w-3.5 rounded accent-primary cursor-pointer" checked={!!hiddenColumns.photoEnd} onChange={() => toggleHiddenColumn("photoEnd")} />
                     <span className="text-sm text-foreground">Photo # (End)</span>
                   </label>
@@ -1095,6 +1145,9 @@ export default function Settings() {
                           <TableHead className="w-40">Looking</TableHead>
                           <TableHead className="w-40">Location</TableHead>
                           <TableHead className="w-12 text-center text-xs">Req</TableHead>
+                          <TableHead className="w-28 text-center text-xs">Repair Cat.</TableHead>
+                          <TableHead className="w-28 text-center text-xs">Comment Status</TableHead>
+                          <TableHead className="w-20 text-center text-xs">Report Flag</TableHead>
                         </>
                       )}
                       <TableHead className="w-10" />
@@ -1103,7 +1156,7 @@ export default function Settings() {
                   <TableBody>
                     {filteredRows.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={activeTab === "defect" ? 11 : 9} className="text-center py-10 text-muted-foreground italic text-sm">
+                        <TableCell colSpan={activeTab === "defect" ? 11 : 12} className="text-center py-10 text-muted-foreground italic text-sm">
                           {activeTab === "inventory"
                             ? "No inventory rows — click \"Add Inventory Row\" to get started."
                             : "No defect rows — click \"Add Defect Row\" to document defect photo slots."}
@@ -1131,7 +1184,7 @@ export default function Settings() {
                             return (
                               <React.Fragment key={`grp-${category}`}>
                                 <TableRow className="bg-muted/50 hover:bg-muted/70 select-none border-t-2 border-border/40 group/hdr">
-                                  <TableCell colSpan={activeTab === "defect" ? 11 : 9} className="py-1.5 px-2">
+                                  <TableCell colSpan={activeTab === "defect" ? 11 : 12} className="py-1.5 px-2">
                                     <div className="flex items-center gap-2">
                                       <button
                                         onClick={() => toggleGroup(category)}

@@ -597,6 +597,47 @@ function SortableRow({
           {entry.looking || ""}
         </TableCell>
       )}
+      {!(isDefect ? hiddenColumns?.defRepairCategory : hiddenColumns?.invRepairCategory) && (
+        <TableCell className="hidden sm:table-cell p-1 w-20">
+          <select
+            value={entry.repairCategory ?? ""}
+            onChange={(e) => handleUpdate("repairCategory", e.target.value || null)}
+            className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
+            <option value="">—</option>
+            <option value="CX">CX</option>
+            <option value="PX">PX</option>
+            <option value="FX">FX</option>
+          </select>
+        </TableCell>
+      )}
+      {!(isDefect ? hiddenColumns?.defCommentStatus : hiddenColumns?.invCommentStatus) && (
+        <TableCell className="hidden sm:table-cell p-1 w-28">
+          <select
+            value={entry.commentStatus ?? ""}
+            onChange={(e) => handleUpdate("commentStatus", e.target.value || null)}
+            className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
+            <option value="">—</option>
+            <option value="New">New</option>
+            <option value="Updated">Updated</option>
+            <option value="No change">No change</option>
+          </select>
+        </TableCell>
+      )}
+      {!(isDefect ? hiddenColumns?.defReportFlag : hiddenColumns?.invReportFlag) && (
+        <TableCell className="hidden sm:table-cell p-1 w-20">
+          <select
+            value={entry.reportFlag == null ? "" : entry.reportFlag ? "Yes" : "No"}
+            onChange={(e) => handleUpdate("reportFlag", e.target.value === "" ? null : e.target.value === "Yes")}
+            className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
+            <option value="">—</option>
+            <option value="Yes">Yes</option>
+            <option value="No">No</option>
+          </select>
+        </TableCell>
+      )}
       <TableCell className="hidden sm:table-cell p-1 w-20 text-right">
         <div className="flex items-center justify-end gap-0.5">
           {onCopyRow && (
@@ -622,9 +663,15 @@ function computeColSpan(isNC: boolean, isDefect: boolean, hc: ColumnVisibility |
     n++; // category always on defect
     if (!isNC && !hc?.defLocation) n++;
     if (!hc?.defLooking) n++;
+    if (!hc?.defRepairCategory) n++;
+    if (!hc?.defCommentStatus) n++;
+    if (!hc?.defReportFlag) n++;
   } else {
     if (!isNC && !hc?.invLocation) n++;
     if (!hc?.invLooking) n++;
+    if (!hc?.invRepairCategory) n++;
+    if (!hc?.invCommentStatus) n++;
+    if (!hc?.invReportFlag) n++;
   }
   return n;
 }
@@ -1825,6 +1872,15 @@ export default function PhotoLogEditor() {
                       isNC
                         ? <TableHead className="w-48">Looking</TableHead>
                         : <TableHead className="w-40">Looking</TableHead>
+                    )}
+                    {!(activeTab === "defect" ? hiddenColumns?.defRepairCategory : hiddenColumns?.invRepairCategory) && (
+                      <TableHead className="w-20 text-xs">Repair Cat.</TableHead>
+                    )}
+                    {!(activeTab === "defect" ? hiddenColumns?.defCommentStatus : hiddenColumns?.invCommentStatus) && (
+                      <TableHead className="w-28 text-xs">Comment Status</TableHead>
+                    )}
+                    {!(activeTab === "defect" ? hiddenColumns?.defReportFlag : hiddenColumns?.invReportFlag) && (
+                      <TableHead className="w-20 text-xs">Report Flag</TableHead>
                     )}
                     <TableHead className="w-20" />
                   </TableRow>

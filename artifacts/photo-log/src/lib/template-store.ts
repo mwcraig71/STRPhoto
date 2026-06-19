@@ -9,6 +9,9 @@ export type { ColumnVisibility };
 export interface ColumnVisibility {
   invLooking?: boolean;          // true = hidden on inventory tab
   invLocation?: boolean;         // true = hidden on inventory tab
+  invRepairCategory?: boolean;   // true = hidden on inventory tab
+  invCommentStatus?: boolean;    // true = hidden on inventory tab
+  invReportFlag?: boolean;       // true = hidden on inventory tab
   defLooking?: boolean;          // true = hidden on defect tab
   defLocation?: boolean;         // true = hidden on defect tab
   defFua?: boolean;              // true = hidden on defect tab
