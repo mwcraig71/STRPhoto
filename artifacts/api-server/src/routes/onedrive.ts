@@ -8,6 +8,10 @@ const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
 
 const ExportRequestSchema = z.object({
+  /** Microsoft OAuth access token from the user's sign-in.
+   *  When present, files upload to that user's own OneDrive.
+   *  When absent, falls back to the Replit-connector account. */
+  msAccessToken: z.string().optional(),
   folderName: z.string().min(1),
   photos: z.array(
     z.object({
@@ -41,7 +45,7 @@ router.post("/onedrive/export", async (req: Request, res: Response): Promise<voi
     res.status(400).json({ error: "Invalid request body" });
     return;
   }
-  const { folderName, photos, excel } = parsed.data;
+  const { msAccessToken, folderName, photos, excel } = parsed.data;
 
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
@@ -51,7 +55,10 @@ router.post("/onedrive/export", async (req: Request, res: Response): Promise<voi
   const send = (data: object) => res.write(`data: ${JSON.stringify(data)}\n\n`);
 
   try {
-    const connectors = new ReplitConnectors();
+    // When the user signed in via Microsoft OAuth, use their token directly
+    // so files land in their own OneDrive. Otherwise fall back to the
+    // Replit connector (developer account).
+    const auth = msAccessToken ?? new ReplitConnectors();
     const total = photos.length + (excel ? 1 : 0);
     let done = 0;
     let failed = 0;
@@ -62,7 +69,7 @@ router.post("/onedrive/export", async (req: Request, res: Response): Promise<voi
       try {
         const objectFile = await objectStorageService.getObjectEntityFile(photo.objectPath);
         const [buffer] = await objectFile.download();
-        await uploadToOneDrive(connectors, folderName, photo.filename, Buffer.from(buffer), photo.contentType);
+        await uploadToOneDrive(auth, folderName, photo.filename, Buffer.from(buffer), photo.contentType);
         done++;
         send({ type: "progress", done, total, filename: photo.filename });
       } catch (e) {
@@ -77,7 +84,7 @@ router.post("/onedrive/export", async (req: Request, res: Response): Promise<voi
       try {
         const excelBuffer = Buffer.from(excel.base64, "base64");
         await uploadToOneDrive(
-          connectors,
+          auth,
           folderName,
           excel.filename,
           excelBuffer,
@@ -93,7 +100,7 @@ router.post("/onedrive/export", async (req: Request, res: Response): Promise<voi
       }
     }
 
-    const folderUrl = await getOneDriveFolderUrl(connectors, folderName);
+    const folderUrl = await getOneDriveFolderUrl(auth, folderName);
     send({ type: "done", folderUrl, uploaded: done - failed, failed });
   } catch (e) {
     req.log.error({ err: e }, "OneDrive export fatal error");

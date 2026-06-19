@@ -1,4 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import type { AccountInfo } from "@azure/msal-browser";
+import { MS_AUTH_ENABLED, initMsAuth, msSignIn, msSignOut, msGetToken } from "@/lib/msAuth";
 import { getTemplateList, getTemplateEntries } from "@/lib/template-store";
 import { useTemplates } from "@/lib/use-templates";
 import { Link, useRoute } from "wouter";
@@ -2371,12 +2373,20 @@ function FlatEntriesTable({
   // ── OneDrive Export ────────────────────────────────────────────────────────
   type OneDriveState =
     | { phase: "idle" }
+    | { phase: "signin" }
     | { phase: "exporting"; done: number; total: number; currentFile: string }
     | { phase: "done"; uploaded: number; failed: number; folderUrl: string | null }
     | { phase: "error"; message: string };
   const [onedriveState, setOnedriveState] = useState<OneDriveState>({ phase: "idle" });
+  const [msAccount, setMsAccount] = useState<AccountInfo | null>(null);
+  const [msSigningIn, setMsSigningIn] = useState(false);
 
-  const handleExportToOneDrive = useCallback(async () => {
+  // Pre-warm MSAL and restore cached account on mount.
+  useEffect(() => {
+    initMsAuth().then((account) => { if (account) setMsAccount(account); }).catch(() => {});
+  }, []);
+
+  const handleExportToOneDrive = useCallback(async (msAccessToken?: string) => {
     // Collect unique assigned photos (entries where photoUrl is an object path)
     const seen = new Set<string>();
     const photoItems: { objectPath: string; filename: string; contentType: string }[] = [];
@@ -2437,6 +2447,7 @@ function FlatEntriesTable({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          ...(msAccessToken ? { msAccessToken } : {}),
           folderName,
           photos: photoItems,
           excel: { base64: excelBase64, filename: excelFilename },
@@ -2713,7 +2724,13 @@ function FlatEntriesTable({
               size="sm"
               variant="outline"
               className="h-7 gap-1.5 text-xs"
-              onClick={() => void handleExportToOneDrive()}
+              onClick={() => {
+                if (MS_AUTH_ENABLED) {
+                  setOnedriveState({ phase: "signin" });
+                } else {
+                  void handleExportToOneDrive();
+                }
+              }}
               disabled={onedriveState.phase === "exporting"}
             >
               {onedriveState.phase === "exporting" ? (
@@ -3126,6 +3143,80 @@ function FlatEntriesTable({
           </DialogTitle>
         </DialogHeader>
 
+        {onedriveState.phase === "signin" && (
+          <div className="space-y-4 py-1">
+            {msAccount ? (
+              /* Already signed in — show account + confirm */
+              <div className="space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-semibold text-sm flex-shrink-0 select-none">
+                    {(msAccount.name ?? msAccount.username).charAt(0).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium leading-tight truncate">
+                      {msAccount.name ?? msAccount.username}
+                    </p>
+                    <p className="text-xs text-muted-foreground leading-tight truncate">
+                      {msAccount.username}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {allEntries.filter((e) => e.photoUrl?.startsWith("/objects/")).length} photos + 1 Excel sheet will be uploaded to your OneDrive under <span className="font-medium">Bridge Monkey/</span>
+                </p>
+                <button
+                  className="text-xs text-muted-foreground hover:underline"
+                  onClick={async () => {
+                    try { await msSignOut(msAccount); } catch { /* ignore */ }
+                    setMsAccount(null);
+                  }}
+                >
+                  Use a different account
+                </button>
+              </div>
+            ) : (
+              /* Not signed in — show sign-in prompt */
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Sign in with your personal or work Microsoft account. Files will be uploaded to your own OneDrive under <span className="font-medium">Bridge Monkey/</span>
+                </p>
+                <button
+                  disabled={msSigningIn}
+                  className="w-full flex items-center justify-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium text-white bg-[#0078d4] hover:bg-[#106ebe] disabled:opacity-60 transition-colors"
+                  onClick={async () => {
+                    setMsSigningIn(true);
+                    try {
+                      const account = await msSignIn();
+                      setMsAccount(account);
+                    } catch (e) {
+                      const msg = String(e);
+                      // Ignore intentional user-cancelled popup
+                      if (!msg.includes("user_cancelled") && !msg.includes("BrowserAuthError")) {
+                        setOnedriveState({ phase: "error", message: msg });
+                      }
+                    } finally {
+                      setMsSigningIn(false);
+                    }
+                  }}
+                >
+                  {msSigningIn ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    /* Inline Microsoft "4-square" logo */
+                    <svg width="16" height="16" viewBox="0 0 21 21" fill="none" aria-hidden="true">
+                      <rect x="1" y="1" width="9" height="9" fill="#f25022"/>
+                      <rect x="11" y="1" width="9" height="9" fill="#7fba00"/>
+                      <rect x="1" y="11" width="9" height="9" fill="#00a4ef"/>
+                      <rect x="11" y="11" width="9" height="9" fill="#ffb900"/>
+                    </svg>
+                  )}
+                  {msSigningIn ? "Opening sign-in…" : "Sign in with Microsoft"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {onedriveState.phase === "exporting" && (
           <div className="space-y-3 py-2">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -3182,7 +3273,7 @@ function FlatEntriesTable({
           </div>
         )}
 
-        <DialogFooter>
+        <DialogFooter className="gap-2">
           {onedriveState.phase !== "exporting" && (
             <Button
               size="sm"
@@ -3190,6 +3281,22 @@ function FlatEntriesTable({
               onClick={() => setOnedriveState({ phase: "idle" })}
             >
               Close
+            </Button>
+          )}
+          {onedriveState.phase === "signin" && msAccount && (
+            <Button
+              size="sm"
+              onClick={async () => {
+                try {
+                  const token = await msGetToken(msAccount);
+                  void handleExportToOneDrive(token);
+                } catch (e) {
+                  setOnedriveState({ phase: "error", message: String(e) });
+                }
+              }}
+            >
+              <CloudUpload className="h-3.5 w-3.5 mr-1.5" />
+              Export files
             </Button>
           )}
         </DialogFooter>

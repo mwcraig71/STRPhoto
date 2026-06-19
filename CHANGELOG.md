@@ -4,6 +4,18 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-19 — Per-user Microsoft OneDrive sign-in for export
+
+### Photo Log (web)
+- **`src/lib/msAuth.ts`** (new): MSAL browser helper wrapping `@azure/msal-browser`. Exports `MS_AUTH_ENABLED` (true when `VITE_MS_CLIENT_ID` is set), `initMsAuth()` (pre-warms MSAL, restores cached account from localStorage), `msSignIn()` (popup), `msSignOut()`, `msGetToken()` (silent + popup fallback). Authority set to `common` so both personal Microsoft accounts and work/school (Azure AD) accounts are accepted.
+- **`photos-working.tsx`**: "Send to OneDrive" now opens a sign-in dialog (phase `"signin"`) instead of exporting immediately when `MS_AUTH_ENABLED`. Dialog shows: (a) Microsoft sign-in button (Office blue, inline 4-square logo SVG) if not signed in, (b) account avatar + name/email + "Export files" button if already signed in, (c) "Use a different account" link to sign out and switch. MSAL account cached in `localStorage` so sign-in persists across page refreshes. When `VITE_MS_CLIENT_ID` is not configured, button falls back to the old connector-based flow.
+
+### API Server
+- **`src/lib/onedrive.ts`**: refactored to accept `Auth = ReplitConnectors | string`. When auth is a string (user access token), all Graph API calls go directly to `https://graph.microsoft.com/v1.0` with `Authorization: Bearer {token}`. When auth is `ReplitConnectors`, proxies via the Replit connector as before (developer-account fallback).
+- **`src/routes/onedrive.ts`**: added optional `msAccessToken` field to the export request schema. When present, passes it as the auth; otherwise falls back to `new ReplitConnectors()`.
+
+---
+
 ## 2026-06-18 — OneDrive export from Photos Working page
 
 ### API Server
