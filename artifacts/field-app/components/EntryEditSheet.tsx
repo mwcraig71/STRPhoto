@@ -496,8 +496,8 @@ export function EntryEditSheet({
             </>
           )}
 
-          {/* FUA + Required Photo — side by side when FUA is shown */}
-          {showFua ? (
+          {/* FUA + Required — side by side when FUA is shown */}
+          {showFua && (
             <View style={styles.togglePair}>
               <TouchableOpacity
                 style={[styles.toggleHalf, { borderColor: colors.border, backgroundColor: colors.card }]}
@@ -530,22 +530,58 @@ export function EntryEditSheet({
                 </View>
               </TouchableOpacity>
             </View>
-          ) : (
-            <TouchableOpacity
-              style={[styles.toggleRow, { borderColor: colors.border, backgroundColor: colors.card }]}
-              onPress={() => { Haptics.selectionAsync(); setRequiredPhoto((v) => !v); }}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.toggleLabel, { color: colors.foreground }]}>
-                {isDefect ? "Required photo" : "Photo not needed"}
-              </Text>
-              <View style={[styles.checkbox, {
-                borderColor: (isDefect ? requiredPhoto : !requiredPhoto) ? colors.primary : colors.border,
-                backgroundColor: (isDefect ? requiredPhoto : !requiredPhoto) ? colors.primary : "transparent",
-              }]}>
-                {(isDefect ? requiredPhoto : !requiredPhoto) && <Feather name="check" size={14} color={colors.primaryForeground} />}
+          )}
+
+          {/* Required + Report Flag — side by side when FUA is not shown; Required alone when no Report Flag either */}
+          {!showFua && (
+            showReportFlag ? (
+              <View style={styles.togglePair}>
+                <TouchableOpacity
+                  style={[styles.toggleHalf, { borderColor: colors.border, backgroundColor: colors.card }]}
+                  onPress={() => { Haptics.selectionAsync(); setRequiredPhoto((v) => !v); }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.toggleLabel, { color: colors.foreground }]} numberOfLines={1}>
+                    {isDefect ? "Required" : "Not needed"}
+                  </Text>
+                  <View style={[styles.checkbox, {
+                    borderColor: (isDefect ? requiredPhoto : !requiredPhoto) ? colors.primary : colors.border,
+                    backgroundColor: (isDefect ? requiredPhoto : !requiredPhoto) ? colors.primary : "transparent",
+                  }]}>
+                    {(isDefect ? requiredPhoto : !requiredPhoto) && <Feather name="check" size={12} color={colors.primaryForeground} />}
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.toggleHalf, { borderColor: colors.border, backgroundColor: colors.card }]}
+                  onPress={() => { Haptics.selectionAsync(); setReportFlag((v) => !v); }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.toggleLabel, { color: colors.foreground }]} numberOfLines={1}>Report Flag</Text>
+                  <View style={[styles.checkbox, {
+                    borderColor: reportFlag ? "#ef4444" : colors.border,
+                    backgroundColor: reportFlag ? "#ef4444" : "transparent",
+                  }]}>
+                    {reportFlag && <Feather name="flag" size={12} color="#fff" />}
+                  </View>
+                </TouchableOpacity>
               </View>
-            </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={[styles.toggleRow, { borderColor: colors.border, backgroundColor: colors.card }]}
+                onPress={() => { Haptics.selectionAsync(); setRequiredPhoto((v) => !v); }}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.toggleLabel, { color: colors.foreground }]}>
+                  {isDefect ? "Required photo" : "Photo not needed"}
+                </Text>
+                <View style={[styles.checkbox, {
+                  borderColor: (isDefect ? requiredPhoto : !requiredPhoto) ? colors.primary : colors.border,
+                  backgroundColor: (isDefect ? requiredPhoto : !requiredPhoto) ? colors.primary : "transparent",
+                }]}>
+                  {(isDefect ? requiredPhoto : !requiredPhoto) && <Feather name="check" size={14} color={colors.primaryForeground} />}
+                </View>
+              </TouchableOpacity>
+            )
           )}
 
           {/* Repair Category + Comment Status — 2-column row */}
@@ -566,8 +602,8 @@ export function EntryEditSheet({
             </View>
           )}
 
-          {/* Report Flag */}
-          {showReportFlag && (
+          {/* Report Flag — only shown here when FUA is visible (Required+Flag pair not used above) */}
+          {showFua && showReportFlag && (
             <TouchableOpacity
               style={[styles.toggleRow, { borderColor: colors.border, backgroundColor: colors.card }]}
               onPress={() => { Haptics.selectionAsync(); setReportFlag((v) => !v); }}
@@ -793,16 +829,16 @@ const styles = StyleSheet.create({
   chipWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 5,
+    gap: 4,
   },
   chip: {
     borderWidth: 1,
     borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
   },
   chipText: {
-    fontSize: 12,
+    fontSize: 11,
     fontFamily: "Inter_500Medium",
   },
   // Photo
