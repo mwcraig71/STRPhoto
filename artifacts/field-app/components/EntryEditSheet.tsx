@@ -158,8 +158,8 @@ export function EntryEditSheet({
         let sub: Location.LocationSubscription | null = null;
         const timer = setTimeout(() => { sub?.remove(); resolve(null); }, 2000);
         Location.watchHeadingAsync((h) => {
-          const deg = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
-          if (deg >= 0) { clearTimeout(timer); sub?.remove(); resolve(deg); }
+          const raw = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
+          if (raw >= 0) { clearTimeout(timer); sub?.remove(); resolve((raw + 180) % 360); }
         }).then((s) => { sub = s; });
       });
     } catch {

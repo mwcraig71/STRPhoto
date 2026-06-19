@@ -133,7 +133,8 @@ type CompositeData = {
 export default function CameraScreen() {
   const insets = useSafeAreaInsets();
   // useWindowDimensions updates live when the phone rotates — critical for landscape
-  const { width: screenW } = useWindowDimensions();
+  const { width: screenW, height: screenH } = useWindowDimensions();
+  const isLandscape = screenW > screenH;
 
   const [permission, requestPermission] = useCameraPermissions();
   const [mediaPermission, requestMediaPermission] = MediaLibrary.usePermissions();
@@ -173,8 +174,8 @@ export default function CameraScreen() {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (cancelled || status !== "granted") return;
       headingSub.current = await Location.watchHeadingAsync((h) => {
-        const deg = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
-        if (deg >= 0) setHeading(Math.round(deg));
+        const raw = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
+        if (raw >= 0) setHeading(Math.round((raw + 180) % 360));
       });
     })();
     return () => {
@@ -463,41 +464,85 @@ export default function CameraScreen() {
       )}
 
       {/* ── Bottom control bar ──────────────────────────────────────────────── */}
-      <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 20 }]}>
-        {/* Date stamp active indicator */}
-        {settings.dateStamp && (
-          <View style={styles.dateStampIndicator}>
-            <Feather name="calendar" size={11} color="#FF8800" />
-            <Text style={styles.dateStampIndicatorText}>DATE STAMP ON</Text>
-          </View>
-        )}
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}
-        >
-          {locationLabels.map((loc) => {
-            const active = selectedLocation === loc;
-            return (
-              <Pressable
-                key={loc}
-                onPress={() => { Haptics.selectionAsync(); setSelectedLocation(active ? null : loc); }}
-                style={[styles.chip, active && styles.chipActive]}
+      <View style={[
+        styles.bottomBar,
+        isLandscape
+          ? { flexDirection: "row", alignItems: "center", paddingBottom: insets.bottom + 8, paddingHorizontal: 16, gap: 16 }
+          : { paddingBottom: insets.bottom + 20 },
+      ]}>
+        {isLandscape ? (
+          /* ── Landscape: chips on left, shutter on right ─────────────────── */
+          <>
+            <View style={{ flex: 1, gap: 8 }}>
+              {settings.dateStamp && (
+                <View style={styles.dateStampIndicator}>
+                  <Feather name="calendar" size={11} color="#FF8800" />
+                  <Text style={styles.dateStampIndicatorText}>DATE STAMP ON</Text>
+                </View>
+              )}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chipRowCompact}
               >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{loc}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        <Pressable
-          onPress={handleCapture}
-          disabled={capturing}
-          style={[styles.shutter, capturing && { opacity: 0.6 }]}
-        >
-          <View style={styles.shutterInner} />
-        </Pressable>
+                {locationLabels.map((loc) => {
+                  const active = selectedLocation === loc;
+                  return (
+                    <Pressable
+                      key={loc}
+                      onPress={() => { Haptics.selectionAsync(); setSelectedLocation(active ? null : loc); }}
+                      style={[styles.chip, active && styles.chipActive]}
+                    >
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>{loc}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+            <Pressable
+              onPress={handleCapture}
+              disabled={capturing}
+              style={[styles.shutter, capturing && { opacity: 0.6 }, { marginRight: insets.right }]}
+            >
+              <View style={styles.shutterInner} />
+            </Pressable>
+          </>
+        ) : (
+          /* ── Portrait: stacked layout ───────────────────────────────────── */
+          <>
+            {settings.dateStamp && (
+              <View style={styles.dateStampIndicator}>
+                <Feather name="calendar" size={11} color="#FF8800" />
+                <Text style={styles.dateStampIndicatorText}>DATE STAMP ON</Text>
+              </View>
+            )}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}
+            >
+              {locationLabels.map((loc) => {
+                const active = selectedLocation === loc;
+                return (
+                  <Pressable
+                    key={loc}
+                    onPress={() => { Haptics.selectionAsync(); setSelectedLocation(active ? null : loc); }}
+                    style={[styles.chip, active && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{loc}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <Pressable
+              onPress={handleCapture}
+              disabled={capturing}
+              style={[styles.shutter, capturing && { opacity: 0.6 }]}
+            >
+              <View style={styles.shutterInner} />
+            </Pressable>
+          </>
+        )}
       </View>
 
       {/* ── Off-screen compositor ────────────────────────────────────────────────
@@ -652,6 +697,11 @@ const styles = StyleSheet.create({
   chipRow: {
     flexDirection: "row",
     paddingHorizontal: 16,
+    gap: 8,
+    alignItems: "center",
+  },
+  chipRowCompact: {
+    flexDirection: "row",
     gap: 8,
     alignItems: "center",
   },
