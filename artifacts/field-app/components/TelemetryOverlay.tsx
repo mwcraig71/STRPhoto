@@ -14,7 +14,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 // ─── Band heights at scale=1 ──────────────────────────────────────────────────
-const BASE_COMPASS_H = 64;
+const BASE_COMPASS_H = 32;   // ~50% shorter than the original 64
 const BASE_DATA_H = 40;
 
 // ─── Cardinal mapping ────────────────────────────────────────────────────────
@@ -67,9 +67,9 @@ function CompassStrip({
     const isCardinal = normDeg % 45 === 0;
     const isTen = normDeg % 10 === 0;
 
-    // Ticks sit in the lower third of the strip
-    const tickH = isCardinal ? 16 * scale : isTen ? 10 * scale : 5 * scale;
-    const tickBottom = isCardinal ? 3 * scale : isTen ? 5 * scale : 8 * scale;
+    // Ticks — compressed into the bottom 12px of the 32px strip
+    const tickH = isCardinal ? 11 * scale : isTen ? 7 * scale : 4 * scale;
+    const tickBottom = isCardinal ? 2 * scale : isTen ? 3 * scale : 5 * scale;
 
     markers.push(
       <View
@@ -85,19 +85,22 @@ function CompassStrip({
       />,
     );
 
-    // Cardinal labels — large and bold at the very top
+    // Cardinal labels — bold, single row, at the top of the strip.
+    // numberOfLines={1} prevents "NW" from splitting onto two lines.
+    // fontFamily ensures the bold weight loads in the off-screen compositor.
     if (isCardinal && CARDINALS[normDeg]) {
       markers.push(
         <Text
           key={`c${offset}`}
+          numberOfLines={1}
           style={{
             position: "absolute",
-            top: 4 * scale,
-            left: x - 16 * scale,
+            top: 2 * scale,
+            left: x - 17 * scale,
             color: "#ffffff",
-            fontSize: 18 * scale,
-            fontWeight: "700",
-            width: 32 * scale,
+            fontSize: 13 * scale,
+            fontFamily: "Inter_700Bold",
+            width: 34 * scale,
             textAlign: "center",
             letterSpacing: -0.3,
           }}
@@ -107,18 +110,18 @@ function CompassStrip({
       );
     }
 
-    // Degree numbers — smaller, sit in the middle zone between labels and ticks
+    // Degree numbers — very compact, sit between labels and ticks
     if (normDeg % 30 === 0 && !isCardinal) {
       markers.push(
         <Text
           key={`n${offset}`}
+          numberOfLines={1}
           style={{
             position: "absolute",
-            top: 28 * scale,
+            top: 17 * scale,
             left: x - 11 * scale,
-            color: "rgba(255,255,255,0.55)",
-            fontSize: 9 * scale,
-            fontWeight: "500",
+            color: "rgba(255,255,255,0.50)",
+            fontSize: 7 * scale,
             width: 22 * scale,
             textAlign: "center",
           }}
