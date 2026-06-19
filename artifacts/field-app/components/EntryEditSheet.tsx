@@ -4,7 +4,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { consumeCameraResult } from "@/lib/cameraResult";
+import { consumeCameraResult, hasCameraResult } from "@/lib/cameraResult";
 import { setCameraParams } from "@/lib/cameraParams";
 import {
   ActivityIndicator,
@@ -491,7 +491,7 @@ export function EntryEditSheet({
               <CompassPicker
                 value={looking}
                 onChange={setLooking}
-                autoDetectOnMount={!entry?.looking}
+                autoDetectOnMount={!entry?.looking && !hasCameraResult()}
               />
             </>
           )}

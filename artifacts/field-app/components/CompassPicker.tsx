@@ -74,10 +74,14 @@ export function CompassPicker({ value, onChange, autoDetectOnMount = true }: Pro
       let settled = false;
       subRef.current?.remove();
       subRef.current = await Location.watchHeadingAsync((h) => {
-        const deg = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
-        if (deg >= 0 && !settled) {
+        const raw = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
+        if (raw >= 0 && !settled) {
           settled = true;
-          const dir = headingToDir(deg);
+          // +180° corrects for the platform compass convention: the API reports
+          // the direction the device Y-axis points, which is 180° opposite the
+          // rear camera lens direction.
+          const corrected = (raw + 180) % 360;
+          const dir = headingToDir(corrected);
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           onChange(DIR_LABELS[dir]);
           subRef.current?.remove();
