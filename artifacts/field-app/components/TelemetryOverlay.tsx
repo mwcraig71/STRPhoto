@@ -67,8 +67,9 @@ function CompassStrip({
     const isCardinal = normDeg % 45 === 0;
     const isTen = normDeg % 10 === 0;
 
-    const tickH = isCardinal ? 18 * scale : isTen ? 11 * scale : 6 * scale;
-    const tickBottom = isCardinal ? 4 * scale : isTen ? 7 * scale : 10 * scale;
+    // Ticks sit in the lower third of the strip
+    const tickH = isCardinal ? 16 * scale : isTen ? 10 * scale : 5 * scale;
+    const tickBottom = isCardinal ? 3 * scale : isTen ? 5 * scale : 8 * scale;
 
     markers.push(
       <View
@@ -84,20 +85,21 @@ function CompassStrip({
       />,
     );
 
+    // Cardinal labels — large and bold at the very top
     if (isCardinal && CARDINALS[normDeg]) {
       markers.push(
         <Text
           key={`c${offset}`}
           style={{
             position: "absolute",
-            top: 6 * scale,
-            left: x - 11 * scale,
+            top: 4 * scale,
+            left: x - 16 * scale,
             color: "#ffffff",
-            fontSize: 11 * scale,
+            fontSize: 18 * scale,
             fontWeight: "700",
-            width: 22 * scale,
+            width: 32 * scale,
             textAlign: "center",
-            letterSpacing: -0.2,
+            letterSpacing: -0.3,
           }}
         >
           {CARDINALS[normDeg]}
@@ -105,16 +107,17 @@ function CompassStrip({
       );
     }
 
+    // Degree numbers — smaller, sit in the middle zone between labels and ticks
     if (normDeg % 30 === 0 && !isCardinal) {
       markers.push(
         <Text
           key={`n${offset}`}
           style={{
             position: "absolute",
-            top: 6 * scale,
+            top: 28 * scale,
             left: x - 11 * scale,
             color: "rgba(255,255,255,0.55)",
-            fontSize: 10 * scale,
+            fontSize: 9 * scale,
             fontWeight: "500",
             width: 22 * scale,
             textAlign: "center",
@@ -131,7 +134,7 @@ function CompassStrip({
       style={{
         width,
         height: compassH,
-        backgroundColor: "#1a1a1a",
+        backgroundColor: "rgba(0,0,0,0.60)",
         overflow: "hidden",
         position: "relative",
       }}
