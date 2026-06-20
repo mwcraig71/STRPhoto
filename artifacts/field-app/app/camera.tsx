@@ -179,7 +179,11 @@ export default function CameraScreen() {
       headingSub.current = await Location.watchHeadingAsync((h) => {
         const raw = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
         if (raw >= 0) {
-          const corrected = Math.round((raw + 180) % 360);
+          // Store the raw heading as-is. The platform API returns the heading
+          // of the device's physical Y-axis (top of phone) projected onto the
+          // horizontal plane. Orientation correction (subtracting deviceOrientation)
+          // is applied at display/capture time.
+          const corrected = Math.round(raw % 360);
           lastKnownHeadingRef.current = corrected;
           setHeading(corrected);
         }
@@ -306,13 +310,17 @@ export default function CameraScreen() {
         const pos = fuaTxDot ? livePosRef.current : null;
 
         // Correct the raw compass heading for the current screen orientation.
-        // The platform compass API always reports heading relative to the
-        // portrait Y-axis; when the phone is in landscape the camera direction
-        // differs by the rotation amount. Use lastKnownHeadingRef so a brief
-        // sensor gap at shutter time still records a valid heading.
+        // The platform API reports the heading of the physical Y-axis (top of
+        // phone). Subtracting deviceOrientation converts that to the direction
+        // the camera lens is pointing:
+        //   portrait  (0°):   raw − 0   = raw           ✓
+        //   landscape-right (+90°): raw − 90  = camera heading ✓
+        //   landscape-left  (−90°): raw + 90  = camera heading ✓
+        // Use lastKnownHeadingRef so a brief sensor gap at shutter time still
+        // records a valid heading.
         const headingAtCapture = heading ?? lastKnownHeadingRef.current;
         const adjustedH = headingAtCapture !== null
-          ? ((headingAtCapture + deviceOrientationRef.current) % 360 + 360) % 360
+          ? ((headingAtCapture - deviceOrientationRef.current) % 360 + 360) % 360
           : null;
         const headingLabel = fuaTxDot && adjustedH !== null ? CARDINAL_FULL[getCardinal(adjustedH)] : null;
         const dateStampText = settings.dateStamp ? formatStampDate(new Date()) : null;
@@ -363,7 +371,7 @@ export default function CameraScreen() {
         }
 
         const adjustedH = heading !== null
-          ? ((heading + deviceOrientationRef.current) % 360 + 360) % 360
+          ? ((heading - deviceOrientationRef.current) % 360 + 360) % 360
           : null;
         clearCameraParams();
         setCameraResult({
@@ -429,7 +437,7 @@ export default function CameraScreen() {
   // the sensor pauses between readings or the component first mounts.
   const effectiveHeading = heading ?? lastKnownHeadingRef.current;
   const adjustedHeading = effectiveHeading !== null
-    ? ((effectiveHeading + deviceOrientation) % 360 + 360) % 360
+    ? ((effectiveHeading - deviceOrientation) % 360 + 360) % 360
     : null;
 
   return (
