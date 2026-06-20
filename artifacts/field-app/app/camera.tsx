@@ -110,9 +110,26 @@ async function applyImageSettings(
 // ─── Composite data shape ─────────────────────────────────────────────────────
 type CompositeData = {
   rawUri: string;
-  /** Logical pixels for the off-screen compositor view (photo dims ÷ PixelRatio) */
+  /**
+   * Logical pixels for the off-screen compositor VIEW — already the
+   * post-crop size (== full photo size when ratio is 4:3).
+   * Overlays fill this space so they are always within the final frame.
+   */
   compositeW: number;
   compositeH: number;
+  /**
+   * Full photo dimensions in logical pixels (before any crop).
+   * Used to position the background image so the crop window is visible.
+   */
+  fullW: number;
+  fullH: number;
+  /**
+   * Top-left origin of the crop in logical pixels (0, 0 when ratio is 4:3).
+   * The background image is offset by (-cropOriginX, -cropOriginY) inside
+   * the compositor so only the correct region shows.
+   */
+  cropOriginX: number;
+  cropOriginY: number;
   /** Scale factor: compositeW / screenW — sizes overlays proportionally to image */
   overlayScale: number;
   /** true = render TelemetryOverlay in compositor (TxDOT FUA photos) */
@@ -328,14 +345,46 @@ export default function CameraScreen() {
         const pr = PixelRatio.get();
         const photoW = photo.width ?? 4032;
         const photoH = photo.height ?? 3024;
-        const compositeW = Math.round(photoW / pr);
-        const compositeH = Math.round(photoH / pr);
+        const fullW = Math.round(photoW / pr);
+        const fullH = Math.round(photoH / pr);
+
+        // Pre-compute the ratio crop in logical pixels so the compositor view
+        // is sized to the exact final frame. Overlays are placed inside this
+        // frame so they can never be sliced off by a post-composite crop.
+        let compositeW = fullW;
+        let compositeH = fullH;
+        let cropOriginX = 0;
+        let cropOriginY = 0;
+
+        if (settings.imageRatio !== "4:3") {
+          let [rN, rD] = settings.imageRatio === "16:9" ? [16, 9]
+                       : settings.imageRatio === "1:1"  ? [1, 1]
+                       : [3, 2];
+          if (fullW < fullH) { [rN, rD] = [Math.min(rN, rD), Math.max(rN, rD)]; }
+          else               { [rN, rD] = [Math.max(rN, rD), Math.min(rN, rD)]; }
+
+          const targetRatio = rN / rD;
+          const srcRatio = fullW / fullH;
+
+          if (srcRatio > targetRatio + 0.001) {
+            compositeW = Math.round(fullH * targetRatio);
+            cropOriginX = Math.floor((fullW - compositeW) / 2);
+          } else if (srcRatio < targetRatio - 0.001) {
+            compositeH = Math.round(fullW / targetRatio);
+            cropOriginY = Math.floor((fullH - compositeH) / 2);
+          }
+        }
+
         const overlayScale = compositeW / screenW;
 
         setCompositeData({
           rawUri: photo.uri,
           compositeW,
           compositeH,
+          fullW,
+          fullH,
+          cropOriginX,
+          cropOriginY,
           overlayScale,
           showTelemetry: fuaTxDot,
           heading: fuaTxDot ? adjustedH : null,
@@ -565,9 +614,11 @@ export default function CameraScreen() {
 
       {/* ── Off-screen compositor ────────────────────────────────────────────────
           Mounted only while a photo is being processed.
-          compositeW × compositeH = photo.width/PixelRatio × photo.height/PixelRatio
-          so captureRef produces output at the original camera resolution.
-          Works correctly in both portrait and landscape (dimensions follow photo).
+          The view is sized to compositeW × compositeH — the POST-crop dimensions —
+          so overlays are always rendered within the exact final frame regardless of
+          the chosen aspect ratio.  The background image is offset by the crop origin
+          so the correct region fills the view.  captureRef therefore captures a
+          natively-cropped composite; applyImageSettings only applies the size limit.
           Positioned left of screen so it is invisible to the user.
       ──────────────────────────────────────────────────────────────────────────── */}
       {compositeData !== null && (
@@ -583,10 +634,17 @@ export default function CameraScreen() {
             overflow: "hidden",
           }}
         >
-          {/* Raw photo — onLoad triggers captureRef after layout settles */}
+          {/* Raw photo — offset so only the crop window is visible.
+              onLoad triggers captureRef after layout settles. */}
           <Image
             source={{ uri: compositeData.rawUri }}
-            style={{ width: compositeData.compositeW, height: compositeData.compositeH }}
+            style={{
+              position: "absolute",
+              top: -compositeData.cropOriginY,
+              left: -compositeData.cropOriginX,
+              width: compositeData.fullW,
+              height: compositeData.fullH,
+            }}
             resizeMode="cover"
             onLoad={() => doCapture.current?.()}
           />
