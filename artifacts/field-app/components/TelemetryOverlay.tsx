@@ -59,6 +59,7 @@ function CompassStrip({
 
   const markers: React.ReactNode[] = [];
 
+  // ── Tick marks and degree numbers at 5° increments ────────────────────────
   for (let offset = -HALF_RANGE; offset <= HALF_RANGE; offset += 5) {
     const rawDeg = heading + offset;
     const normDeg = ((rawDeg % 360) + 360) % 360;
@@ -67,7 +68,6 @@ function CompassStrip({
     const isCardinal = normDeg % 45 === 0;
     const isTen = normDeg % 10 === 0;
 
-    // Ticks — compressed into the bottom 12px of the 32px strip
     const tickH = isCardinal ? 11 * scale : isTen ? 7 * scale : 4 * scale;
     const tickBottom = isCardinal ? 2 * scale : isTen ? 3 * scale : 5 * scale;
 
@@ -85,32 +85,7 @@ function CompassStrip({
       />,
     );
 
-    // Cardinal labels — bold, single row, at the top of the strip.
-    // numberOfLines={1} prevents "NW" from splitting onto two lines.
-    // fontFamily ensures the bold weight loads in the off-screen compositor.
-    if (isCardinal && CARDINALS[normDeg]) {
-      markers.push(
-        <Text
-          key={`c${offset}`}
-          numberOfLines={1}
-          style={{
-            position: "absolute",
-            top: 2 * scale,
-            left: x - 17 * scale,
-            color: "#ffffff",
-            fontSize: 13 * scale,
-            fontFamily: "Inter_700Bold",
-            width: 34 * scale,
-            textAlign: "center",
-            letterSpacing: -0.3,
-          }}
-        >
-          {CARDINALS[normDeg]}
-        </Text>,
-      );
-    }
-
-    // Degree numbers — very compact, sit between labels and ticks
+    // Degree numbers — only for non-cardinal multiples of 30
     if (normDeg % 30 === 0 && !isCardinal) {
       markers.push(
         <Text
@@ -130,6 +105,43 @@ function CompassStrip({
         </Text>,
       );
     }
+  }
+
+  // ── Cardinal labels at exact 1° positions ─────────────────────────────────
+  // Rendered separately so they always appear regardless of whether the
+  // cardinal degree aligns with a 5° tick step.
+  const CARDINAL_DEGREES = [0, 45, 90, 135, 180, 225, 270, 315] as const;
+  for (const cardinalDeg of CARDINAL_DEGREES) {
+    // Shortest angular offset from current heading to this cardinal
+    let diff = cardinalDeg - heading;
+    if (diff > 180) diff -= 360;
+    if (diff < -180) diff += 360;
+
+    if (Math.abs(diff) > HALF_RANGE) continue; // outside visible range
+
+    const x = cx + diff * pxPerDeg;
+    const label = CARDINALS[cardinalDeg];
+    if (!label) continue;
+
+    markers.push(
+      <Text
+        key={`c${cardinalDeg}`}
+        numberOfLines={1}
+        style={{
+          position: "absolute",
+          top: 2 * scale,
+          left: x - 17 * scale,
+          color: "#ffffff",
+          fontSize: 13 * scale,
+          fontFamily: "Inter_700Bold",
+          width: 34 * scale,
+          textAlign: "center",
+          letterSpacing: -0.3,
+        }}
+      >
+        {label}
+      </Text>,
+    );
   }
 
   return (
