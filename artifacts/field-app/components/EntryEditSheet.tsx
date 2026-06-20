@@ -79,6 +79,7 @@ export function EntryEditSheet({
   const [reportFlag, setReportFlag] = useState(false);
   const [localPhotoUri, setLocalPhotoUri] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const [photoFullscreen, setPhotoFullscreen] = useState(false);
   const [telemetry, setTelemetry] = useState<{
     gpsLat: number | null;
     gpsLon: number | null;
@@ -622,13 +623,40 @@ export function EntryEditSheet({
           {/* Photo */}
           {photoSrc ? (
             <View style={styles.photoPreviewWrap}>
-              <Image source={photoSrc} style={[styles.photoPreview, { borderColor: colors.border }]} resizeMode="cover" />
-              {isPendingUpload && (
-                <View style={styles.photoPendingBadge}>
-                  <Feather name="upload" size={11} color="#fff" />
-                  <Text style={styles.photoPendingText}>Pending upload</Text>
+              <TouchableOpacity activeOpacity={0.85} onPress={() => setPhotoFullscreen(true)}>
+                <Image source={photoSrc} style={[styles.photoPreview, { borderColor: colors.border }]} resizeMode="cover" />
+                {isPendingUpload && (
+                  <View style={styles.photoPendingBadge}>
+                    <Feather name="upload" size={11} color="#fff" />
+                    <Text style={styles.photoPendingText}>Pending upload</Text>
+                  </View>
+                )}
+                <View style={[styles.photoZoomBadge, { borderColor: "rgba(255,255,255,0.3)" }]}>
+                  <Feather name="maximize-2" size={12} color="#fff" />
                 </View>
-              )}
+              </TouchableOpacity>
+
+              {/* Full-screen photo viewer */}
+              <Modal
+                visible={photoFullscreen}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setPhotoFullscreen(false)}
+              >
+                <View style={styles.fsBackdrop}>
+                  <TouchableOpacity style={styles.fsClose} onPress={() => setPhotoFullscreen(false)}>
+                    <Feather name="x" size={26} color="#fff" />
+                  </TouchableOpacity>
+                  <Image source={photoSrc} style={styles.fsImage} resizeMode="contain" />
+                  {(category || entry?.dso != null) && (
+                    <Text style={styles.fsCaption} numberOfLines={2}>
+                      {entry?.dso != null ? `#${entry.dso} · ` : ""}
+                      {category || ""}
+                    </Text>
+                  )}
+                </View>
+              </Modal>
+
               <View style={styles.photoReplaceRow}>
                 {Platform.OS !== "web" && (
                   <TouchableOpacity
@@ -850,20 +878,56 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   photoPendingBadge: {
+    position: "absolute",
+    bottom: 6,
+    left: 6,
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    alignSelf: "flex-start",
     backgroundColor: "rgba(0,0,0,0.55)",
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    marginTop: -4,
   },
   photoPendingText: {
     fontSize: 11,
     color: "#fff",
     fontFamily: "Inter_500Medium",
+  },
+  photoZoomBadge: {
+    position: "absolute",
+    top: 6,
+    right: 6,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    borderRadius: 6,
+    borderWidth: 0.5,
+    padding: 4,
+  },
+  fsBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.93)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+  },
+  fsClose: {
+    position: "absolute",
+    top: 48,
+    right: 20,
+    zIndex: 2,
+    padding: 8,
+  },
+  fsImage: {
+    width: "100%",
+    height: "75%",
+  },
+  fsCaption: {
+    color: "#fff",
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+    textAlign: "center",
+    marginTop: 16,
+    paddingHorizontal: 24,
   },
   photoReplaceRow: {
     flexDirection: "row",
