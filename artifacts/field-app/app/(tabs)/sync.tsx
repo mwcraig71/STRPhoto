@@ -27,7 +27,7 @@ function formatBytes(bytes: number): string {
 export default function SyncScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { isOnline, isSyncing, pendingCount, lastSyncAt, lastError, triggerSync } = useSyncContext();
+  const { isOnline, isSyncing, pendingCount, pendingBridgeCount, lastSyncAt, lastError, triggerSync } = useSyncContext();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
   const ops = getPendingOps();
@@ -38,7 +38,11 @@ export default function SyncScreen() {
   const [queueAction, setQueueAction] = useState<"reset" | "discard" | null>(null);
 
   const statusColor = !isOnline ? colors.mutedForeground : pendingCount > 0 ? colors.warning : colors.success;
-  const statusLabel = !isOnline ? "Offline" : pendingCount > 0 ? `${pendingCount} pending` : "Up to date";
+  const statusLabel = !isOnline
+    ? "Offline"
+    : pendingBridgeCount > 0
+    ? `${pendingBridgeCount} bridge${pendingBridgeCount === 1 ? "" : "s"} pending`
+    : "Up to date";
   const statusIcon = !isOnline ? "wifi-off" : pendingCount > 0 ? "upload-cloud" : "check-circle";
 
   const onSyncPress = async () => {

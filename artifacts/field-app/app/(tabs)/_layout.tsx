@@ -8,7 +8,7 @@ import { useSyncContext } from "@/context/SyncContext";
 export default function TabLayout() {
   const colors = useColors();
   const colorScheme = useColorScheme();
-  const { pendingCount } = useSyncContext();
+  const { pendingCount, pendingBridgeCount } = useSyncContext();
   const isDark = colorScheme === "dark";
   const isWeb = Platform.OS === "web";
 
@@ -46,7 +46,7 @@ export default function TabLayout() {
         name="sync"
         options={{
           title: "Sync",
-          tabBarBadge: pendingCount > 0 ? pendingCount : undefined,
+          tabBarBadge: pendingBridgeCount > 0 ? pendingBridgeCount : undefined,
           tabBarIcon: ({ color }) => (
             <Feather name="refresh-cw" size={22} color={color} />
           ),

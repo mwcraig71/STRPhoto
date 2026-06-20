@@ -73,6 +73,41 @@ export function getPendingCount(): number {
 }
 
 /**
+ * Returns the number of distinct bridges (unique structure_id values) that
+ * have at least one pending sync operation. Logs without a structure_id each
+ * count as their own item so nothing is silently collapsed.
+ */
+export function getPendingBridgeCount(): number {
+  if (Platform.OS === "web") return 0;
+  const db = getDb();
+  const row = db.getFirstSync<{ n: number }>(`
+    WITH log_ids AS (
+      SELECT json_extract(payload, '$.localId') AS lid
+      FROM sync_queue WHERE op_type = 'create_log'
+      UNION
+      SELECT json_extract(payload, '$.localLogId')
+      FROM sync_queue WHERE op_type IN ('create_entry', 'update_entry')
+      UNION
+      SELECT l.id FROM sync_queue sq
+      JOIN photo_logs l ON l.server_id = CAST(json_extract(sq.payload, '$.serverId') AS INTEGER)
+      WHERE sq.op_type = 'update_log'
+      UNION
+      SELECT e.log_id FROM sync_queue sq
+      JOIN photo_entries e ON e.id = json_extract(sq.payload, '$.entryLocalId')
+      WHERE sq.op_type IN ('upload_photo', 'rewrite_description')
+      UNION
+      SELECT e.log_id FROM sync_queue sq
+      JOIN photo_entries e ON e.server_id = CAST(json_extract(sq.payload, '$.serverId') AS INTEGER)
+      WHERE sq.op_type = 'delete_entry'
+    )
+    SELECT COUNT(DISTINCT COALESCE(NULLIF(l.structure_id, ''), l.id)) AS n
+    FROM log_ids li
+    JOIN photo_logs l ON l.id = li.lid
+  `);
+  return row?.n ?? 0;
+}
+
+/**
  * Reset all queued ops to 0 attempts / no error so the next sync retries them
  * from scratch without the accumulated failure count.
  */
