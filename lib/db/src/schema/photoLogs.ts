@@ -28,6 +28,7 @@ export const photoLogsTable = pgTable("photo_logs", {
   photoPrefix: text("photo_prefix"),
   photoPad: integer("photo_pad").notNull().default(3),
   stationsAhead: text("stations_ahead"),
+  fieldComplete: boolean("field_complete").notNull().default(false),
   archived: boolean("archived").notNull().default(false),
   parentLogId: integer("parent_log_id").references((): AnyPgColumn => photoLogsTable.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),

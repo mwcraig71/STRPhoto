@@ -60,6 +60,7 @@ export interface PhotoLogWithEntries {
   photoPad?: number | null;
   /** @nullable */
   stationsAhead?: string | null;
+  fieldComplete?: boolean;
   createdAt: string;
   updatedAt: string;
   entries: PhotoEntry[];

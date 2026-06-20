@@ -62,6 +62,7 @@ export interface PhotoLog {
   photoPad?: number | null;
   /** @nullable */
   stationsAhead?: string | null;
+  fieldComplete?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -122,6 +123,7 @@ export interface PhotoLogUpdate {
   photoPrefix?: string;
   photoPad?: number;
   stationsAhead?: string;
+  fieldComplete?: boolean;
 }
 
 export type PhotoEntryEntryType =
@@ -247,6 +249,7 @@ export interface PhotoLogWithEntries {
   photoPad?: number | null;
   /** @nullable */
   stationsAhead?: string | null;
+  fieldComplete?: boolean;
   createdAt: string;
   updatedAt: string;
   entries: PhotoEntry[];

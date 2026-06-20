@@ -4,6 +4,19 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-20 — Fix sync bugs found during field testing
+
+### Field App
+- **`lib/logsDb.ts` — `createLog`**: Fixed snake_case → camelCase key mismatch in the `create_log` sync payload. `structure_id` and `stations_ahead` were silently dropped by the server schema; now correctly sent as `structureId` and `stationsAhead`.
+- **`lib/logsDb.ts` — `setLogComplete`**: Now enqueues an `update_log` op (with `fieldComplete: true/false`) after updating the local flag, so field completion status syncs to the server on the next manual sync.
+
+### API Server / DB / OpenAPI
+- Added `field_complete` boolean column (default `false`) to `photo_logs` table in Drizzle schema; pushed migration.
+- Added `fieldComplete` to `PhotoLog`, `PhotoLogWithEntries` response schemas and `PhotoLogUpdate` request schema in OpenAPI spec.
+- Ran codegen — `fieldComplete` now present in all generated Zod schemas and React Query hooks.
+
+---
+
 ## 2026-06-19 — Per-user Microsoft OneDrive sign-in for export
 
 ### Photo Log (web)

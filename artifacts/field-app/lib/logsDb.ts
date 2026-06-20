@@ -161,7 +161,15 @@ export function createLog(data: {
      VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)`,
     [id, data.title ?? null, data.state ?? null, data.structure_id ?? null, data.team ?? null, data.date ?? null, data.stations_ahead ?? null, ts, ts]
   );
-  enqueue("create_log", { localId: id, ...data });
+  enqueue("create_log", {
+    localId: id,
+    title: data.title,
+    state: data.state,
+    structureId: data.structure_id,
+    team: data.team,
+    date: data.date,
+    stationsAhead: data.stations_ahead,
+  });
   if (data.state) seedEntriesFromTemplate(id, data.state, data.stations_ahead);
   return getLog(id);
 }
@@ -199,6 +207,10 @@ export function setLogComplete(id: string, complete: boolean): void {
     `UPDATE photo_logs SET field_complete=?, dirty=1, updated_at=? WHERE id=?`,
     [complete ? 1 : 0, now(), id]
   );
+  const log = getLog(id);
+  if (log?.server_id != null) {
+    enqueue("update_log", { serverId: log.server_id, fieldComplete: complete });
+  }
 }
 
 export function upsertEntryFromServer(

@@ -97,6 +97,7 @@ export const ListPhotoLogsResponseItem = zod.object({
   photoPrefix: zod.string().nullish(),
   photoPad: zod.number().nullish(),
   stationsAhead: zod.string().nullish(),
+  fieldComplete: zod.boolean().optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -168,6 +169,7 @@ export const ListPhotoLogsByStructureResponseItem = zod.object({
   photoPrefix: zod.string().nullish(),
   photoPad: zod.number().nullish(),
   stationsAhead: zod.string().nullish(),
+  fieldComplete: zod.boolean().optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });
@@ -216,6 +218,7 @@ export const GetPhotoLogResponse = zod.object({
   photoPrefix: zod.string().nullish(),
   photoPad: zod.number().nullish(),
   stationsAhead: zod.string().nullish(),
+  fieldComplete: zod.boolean().optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
   entries: zod.array(
@@ -300,6 +303,7 @@ export const UpdatePhotoLogBody = zod.object({
   photoPrefix: zod.string().optional(),
   photoPad: zod.number().optional(),
   stationsAhead: zod.string().optional(),
+  fieldComplete: zod.boolean().optional(),
 });
 
 export const UpdatePhotoLogResponse = zod.object({
@@ -330,6 +334,7 @@ export const UpdatePhotoLogResponse = zod.object({
   photoPrefix: zod.string().nullish(),
   photoPad: zod.number().nullish(),
   stationsAhead: zod.string().nullish(),
+  fieldComplete: zod.boolean().optional(),
   createdAt: zod.string(),
   updatedAt: zod.string(),
 });

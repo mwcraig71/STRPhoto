@@ -34,4 +34,5 @@ export interface PhotoLogUpdate {
   photoPrefix?: string;
   photoPad?: number;
   stationsAhead?: string;
+  fieldComplete?: boolean;
 }
