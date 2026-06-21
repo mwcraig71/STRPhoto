@@ -174,7 +174,7 @@ export default function LogDetailScreen() {
   const handleOpenCameraForRow = useCallback((entry: LocalEntry) => {
     pendingCameraEntryIdRef.current = entry.id;
     // Pass FUA + template context so the camera can apply the TxDOT overlay.
-    setCameraParams({ isFua: !!entry.fua, templateId: log?.state ?? null, entryType: (entry.entry_type as "inventory" | "defect") ?? "inventory" });
+    setCameraParams({ isFua: !!entry.fua, templateId: log?.state ?? null });
     setSheetOpen(false);
     setEditing(null);
     router.push("/camera");

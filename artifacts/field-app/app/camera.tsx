@@ -21,7 +21,7 @@ import {
 import { captureRef } from "react-native-view-shot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { setCameraResult } from "@/lib/cameraResult";
-import { clearCameraParams, getCameraParams, isTxDotFua } from "@/lib/cameraParams";
+import { clearCameraParams, isTxDotFua } from "@/lib/cameraParams";
 import type { ImageRatio, ImageSize } from "@/lib/cameraSettings";
 import { TelemetryOverlay, getTelemetryOverlayHeight } from "@/components/TelemetryOverlay";
 import { useCameraLocations } from "@/hooks/useCameraLocations";
@@ -166,12 +166,7 @@ export default function CameraScreen() {
   // Ref so handleCapture can always read the latest orientation without
   // appearing in the useCallback dep array.
   const deviceOrientationRef = useRef(0);
-
-  // Read camera params once on mount — must come before any hook that uses them
-  const fuaTxDot = useRef(isTxDotFua()).current;
-  const entryType = useRef(getCameraParams().entryType).current;
-
-  const { labels: locationLabels } = useCameraLocations(entryType);
+  const { labels: locationLabels } = useCameraLocations();
   const { settings } = useCameraSettings();
   const [capturing, setCapturing] = useState(false);
   const cameraRef = useRef<CameraView>(null);
@@ -187,6 +182,9 @@ export default function CameraScreen() {
   const [compositeData, setCompositeData] = useState<CompositeData | null>(null);
   const compositorRef = useRef<View>(null);
   const doCapture = useRef<(() => void) | null>(null);
+
+  // Read camera params once on mount
+  const fuaTxDot = useRef(isTxDotFua()).current;
 
   // ── Heading subscription ─────────────────────────────────────────────────────
   useEffect(() => {

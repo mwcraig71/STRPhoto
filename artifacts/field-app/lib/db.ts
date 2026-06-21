@@ -146,7 +146,6 @@ export function initDb(): void {
   `);
 
   // Schema migrations — each is a no-op if the column already exists.
-  try { _db!.execSync(`ALTER TABLE camera_locations ADD COLUMN photo_type TEXT NOT NULL DEFAULT 'inventory'`); } catch {}
   try { _db!.execSync(`ALTER TABLE photo_logs ADD COLUMN stations_ahead TEXT`); } catch {}
   try { _db!.execSync(`ALTER TABLE photo_logs ADD COLUMN field_complete INTEGER NOT NULL DEFAULT 0`); } catch {}
   // Templates — store hiddenColumns and fuaLabel synced from server
@@ -174,41 +173,21 @@ export function initDb(): void {
     _db!.runSync(`DELETE FROM meta WHERE key = 'templates_fingerprint'`);
   }
 
-  // Seed inventory camera location chips if none exist yet.
-  const invLocCount = _db!.getFirstSync<{ c: number }>(
-    `SELECT COUNT(*) AS c FROM camera_locations WHERE photo_type='inventory'`
+  // Seed camera location chips if the table is empty (new install or first migration).
+  const camLocCount = _db!.getFirstSync<{ c: number }>(
+    `SELECT COUNT(*) AS c FROM camera_locations`
   );
-  if ((invLocCount?.c ?? 0) === 0) {
+  if ((camLocCount?.c ?? 0) === 0) {
     const ts = new Date().toISOString();
     const seeds: Array<[string, string, number]> = [
-      ["cam-loc-inv-1", "On Top of Deck", 1],
-      ["cam-loc-inv-2", "Joint", 2],
-      ["cam-loc-inv-3", "Abutment", 3],
-      ["cam-loc-inv-4", "Bent", 4],
+      ["cam-loc-1", "On Top of Deck", 1],
+      ["cam-loc-2", "Joint", 2],
+      ["cam-loc-3", "Abutment", 3],
+      ["cam-loc-4", "Bent", 4],
     ];
     for (const [id, label, so] of seeds) {
       _db!.runSync(
-        `INSERT OR IGNORE INTO camera_locations (id, label, photo_type, sort_order, created_at) VALUES (?, ?, 'inventory', ?, ?)`,
-        [id, label, so, ts]
-      );
-    }
-  }
-
-  // Seed defect camera location chips if none exist yet.
-  const defLocCount = _db!.getFirstSync<{ c: number }>(
-    `SELECT COUNT(*) AS c FROM camera_locations WHERE photo_type='defect'`
-  );
-  if ((defLocCount?.c ?? 0) === 0) {
-    const ts = new Date().toISOString();
-    const seeds: Array<[string, string, number]> = [
-      ["cam-loc-def-1", "Deck Surface", 1],
-      ["cam-loc-def-2", "Soffit", 2],
-      ["cam-loc-def-3", "Pier", 3],
-      ["cam-loc-def-4", "Abutment", 4],
-    ];
-    for (const [id, label, so] of seeds) {
-      _db!.runSync(
-        `INSERT OR IGNORE INTO camera_locations (id, label, photo_type, sort_order, created_at) VALUES (?, ?, 'defect', ?, ?)`,
+        `INSERT INTO camera_locations (id, label, sort_order, created_at) VALUES (?, ?, ?, ?)`,
         [id, label, so, ts]
       );
     }
