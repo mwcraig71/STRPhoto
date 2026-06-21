@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import { useDb } from "@/context/DbContext";
 import {
   CameraLocation,
+  CameraLocationPhotoType,
   getCameraLocations,
   createCameraLocation,
   updateCameraLocation,
@@ -11,14 +12,14 @@ import {
   moveCameraLocationDown,
 } from "@/lib/cameraLocationsDb";
 
-export function useCameraLocations() {
+export function useCameraLocations(photoType: CameraLocationPhotoType = "inventory") {
   const { ready } = useDb();
   const [locations, setLocations] = useState<CameraLocation[]>([]);
 
   const load = useCallback(() => {
     if (!ready || Platform.OS === "web") return;
-    setLocations(getCameraLocations());
-  }, [ready]);
+    setLocations(getCameraLocations(photoType));
+  }, [ready, photoType]);
 
   useEffect(() => {
     load();
@@ -27,7 +28,7 @@ export function useCameraLocations() {
   return {
     locations,
     labels: locations.map((l) => l.label),
-    add: (label: string) => { createCameraLocation(label); load(); },
+    add: (label: string) => { createCameraLocation(label, photoType); load(); },
     update: (id: string, label: string) => { updateCameraLocation(id, label); load(); },
     remove: (id: string) => { deleteCameraLocation(id); load(); },
     moveUp: (id: string) => { moveCameraLocationUp(id); load(); },

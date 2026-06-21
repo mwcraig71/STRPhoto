@@ -110,9 +110,9 @@ export function EntryEditSheet({
   const showLocation = isDefect ? !hc.defLocation : !hc.invLocation;
   const showLooking = isDefect ? !hc.defLooking : !hc.invLooking;
   const showFua = isDefect && !hc.defFua;
-  const showRepairCategory = isDefect ? !hc.defRepairCategory : !hc.invRepairCategory;
-  const showCommentStatus = isDefect ? !hc.defCommentStatus : !hc.invCommentStatus;
-  const showReportFlag = isDefect ? !hc.defReportFlag : !hc.invReportFlag;
+  const showRepairCategory = isDefect && !hc.defRepairCategory;
+  const showCommentStatus = isDefect && !hc.defCommentStatus;
+  const showReportFlag = isDefect && !hc.defReportFlag;
 
   useEffect(() => {
     if (entry) {
@@ -183,7 +183,7 @@ export function EntryEditSheet({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     // Pass FUA + template context so the camera can apply the TxDOT telemetry
     // overlay when appropriate.
-    setCameraParams({ isFua: fua, templateId: templateId ?? null });
+    setCameraParams({ isFua: fua, templateId: templateId ?? null, entryType: entryType as "inventory" | "defect" });
     // Close the sheet first so the Modal doesn't cover the camera screen,
     // then navigate. The parent re-opens the sheet when focus returns.
     if (onOpenCamera) {
