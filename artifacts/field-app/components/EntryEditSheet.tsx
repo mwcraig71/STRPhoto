@@ -110,9 +110,9 @@ export function EntryEditSheet({
   const showLocation = isDefect ? !hc.defLocation : !hc.invLocation;
   const showLooking = isDefect ? !hc.defLooking : !hc.invLooking;
   const showFua = isDefect && !hc.defFua;
-  const showRepairCategory = isDefect ? !hc.defRepairCategory : !hc.invRepairCategory;
-  const showCommentStatus = isDefect ? !hc.defCommentStatus : !hc.invCommentStatus;
-  const showReportFlag = isDefect ? !hc.defReportFlag : !hc.invReportFlag;
+  const showRepairCategory = isDefect && !hc.defRepairCategory;
+  const showCommentStatus = isDefect && !hc.defCommentStatus;
+  const showReportFlag = isDefect && !hc.defReportFlag;
 
   useEffect(() => {
     if (entry) {
