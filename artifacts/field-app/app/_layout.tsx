@@ -5,11 +5,11 @@ import {
   Inter_600SemiBold,
   Inter_700Bold,
 } from "@expo-google-fonts/inter";
-import * as Font from "expo-font";
+import { useFonts } from "expo-font";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -35,27 +35,21 @@ function RootLayoutNav() {
 }
 
 export default function RootLayout() {
-  const [fontsReady, setFontsReady] = useState(false);
+  const [fontsLoaded] = useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    ...Feather.font,
+  });
 
   useEffect(() => {
-    // Promise.allSettled never rejects — each font load that fails (e.g. Feather
-    // CTFontManagerError 104 "already registered" on iOS hot-reload) is silently
-    // settled so no unhandled-promise-rejection overlay appears.
-    Promise.allSettled([
-      Font.loadAsync({
-        Inter_400Regular,
-        Inter_500Medium,
-        Inter_600SemiBold,
-        Inter_700Bold,
-      }),
-      Font.loadAsync(Feather.font),
-    ]).finally(() => {
-      setFontsReady(true);
+    if (fontsLoaded) {
       SplashScreen.hideAsync();
-    });
-  }, []);
+    }
+  }, [fontsLoaded]);
 
-  if (!fontsReady) return null;
+  if (!fontsLoaded) return null;
 
   return (
     <SafeAreaProvider>
