@@ -19,7 +19,7 @@ import { getTemplateEntries, getTemplateList } from "@/lib/template-store";
 import type { NcTemplateEntry } from "@/lib/template-store";
 import { applyStationsAhead } from "@/lib/nc-template";
 import { exportPhotoLogToXlsx } from "@/lib/photo-log-excel";
-import { Trash2, Plus, WifiOff, Archive as ArchiveIcon, ArrowUpDown, Images, RefreshCw, FileDown, Loader2 } from "lucide-react";
+import { Trash2, Plus, WifiOff, Archive as ArchiveIcon, ArrowUpDown, Images, RefreshCw, FileDown } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { useToast } from "@/hooks/use-toast";
 
@@ -48,8 +48,6 @@ export default function Dashboard() {
 
   // ── Bulk export ─────────────────────────────────────────────────────────────
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [exportDialogOpen, setExportDialogOpen] = useState(false);
-  const [exportInitials, setExportInitials] = useState("");
   const [isExporting, setIsExporting] = useState(false);
 
   const toggleSelect = (id: number) => {
@@ -72,7 +70,6 @@ export default function Dashboard() {
     const logsToExport = eligibleLogs.filter((l) => selectedIds.has(l.id));
     if (logsToExport.length === 0) return;
     setIsExporting(true);
-    const initials = exportInitials.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") || "XX";
     let failed = 0;
     for (const log of logsToExport) {
       try {
@@ -82,14 +79,15 @@ export default function Dashboard() {
         const safeStruct = (log.structureId ?? `log${log.id}`)
           .replace(/[^a-zA-Z0-9\-_]/g, "_")
           .replace(/_+/g, "_");
-        exportPhotoLogToXlsx(log, entries, `${initials}_${safeStruct}`);
+        const initials = (log.team ?? "").trim().replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+        const filename = initials ? `${initials}_${safeStruct}` : safeStruct;
+        exportPhotoLogToXlsx(log, entries, filename);
       } catch {
         failed++;
         toast({ title: `Failed to export "${log.title ?? log.id}"`, variant: "destructive" });
       }
     }
     setIsExporting(false);
-    setExportDialogOpen(false);
     setSelectedIds(new Set());
     if (!failed) {
       toast({ title: `${logsToExport.length} log${logsToExport.length > 1 ? "s" : ""} exported` });
@@ -384,10 +382,11 @@ export default function Dashboard() {
             variant="default"
             size="sm"
             className="h-8 gap-1.5"
-            onClick={() => setExportDialogOpen(true)}
+            disabled={isExporting}
+            onClick={handleBulkExport}
           >
             <FileDown className="h-3.5 w-3.5" />
-            Export {selectedIds.size} selected
+            {isExporting ? "Exporting…" : `Export ${selectedIds.size} selected`}
           </Button>
         )}
         <Button
@@ -508,42 +507,6 @@ export default function Dashboard() {
           </Table>
         </CardContent>
       </Card>
-
-      {/* Bulk export dialog */}
-      <Dialog open={exportDialogOpen} onOpenChange={(o) => { if (!o) setExportDialogOpen(false); }}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Export {selectedIds.size} Photo Log{selectedIds.size !== 1 ? "s" : ""}</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Each file will be saved as <span className="font-mono text-foreground">INITIALS_StructureID.xlsx</span>.
-          </p>
-          <div className="flex flex-col gap-1.5 mt-1">
-            <Label htmlFor="export-initials">Team Leader Initials</Label>
-            <Input
-              id="export-initials"
-              placeholder="e.g. JB"
-              value={exportInitials}
-              onChange={(e) => setExportInitials(e.target.value.toUpperCase())}
-              maxLength={6}
-              autoFocus
-              onKeyDown={(e) => { if (e.key === "Enter" && !isExporting) handleBulkExport(); }}
-            />
-          </div>
-          <DialogFooter className="mt-2">
-            <Button variant="outline" onClick={() => setExportDialogOpen(false)} disabled={isExporting}>
-              Cancel
-            </Button>
-            <Button onClick={handleBulkExport} disabled={isExporting || !exportInitials.trim()}>
-              {isExporting ? (
-                <><Loader2 className="h-4 w-4 animate-spin mr-1" /> Exporting…</>
-              ) : (
-                <><FileDown className="h-4 w-4 mr-1" /> Export</>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {/* Delete confirmation dialog */}
       <Dialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}>
