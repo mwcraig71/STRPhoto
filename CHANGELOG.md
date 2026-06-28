@@ -987,3 +987,11 @@ Templates were previously stored in each device's localStorage, meaning differen
 - Rows are sorted by DSO ascending, then sortOrder ascending
 - Menu items show "(no DSO entries)" and are disabled when the structure has no DSO-bearing entries
 - Added `exportStructurePhotoLogToXlsx` to `photo-log-excel.ts` and `exportStructurePhotoLogToPDF` / `StructurePdfExportOptions` to `pdf-export.ts`
+
+## Photos Working: Auto DSO button
+
+- Added "Auto DSO" button to the All Entries toolbar (appears when there are entries)
+- Clicking it auto-numbers inventory entries 1, 2, 3… and defect entries 1, 2, 3… independently, in current sort order — each series starts at 1
+- All mutations fire in parallel (Promise.all) then affected log caches are invalidated in one pass
+- Button shows a spinner and is disabled while running
+- After auto-numbering, individual DSO cells remain click-to-edit — users can change any value or clear it to blank (blank = excluded from Photo Log export)

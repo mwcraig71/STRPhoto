@@ -26,7 +26,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   Upload, ImageIcon, ExternalLink, Loader2,
   X, Check, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil, FileText, AlertCircle,
-  Wand2, AlertTriangle, ChevronDown, FileSpreadsheet, Archive, CloudUpload, GripVertical,
+  Wand2, AlertTriangle, ChevronDown, FileSpreadsheet, Archive, CloudUpload, GripVertical, Hash,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
@@ -2793,6 +2793,35 @@ function FlatEntriesTable({
     );
   }, [updateEntry, queryClient]);
 
+  const [autoDsoRunning, setAutoDsoRunning] = useState(false);
+
+  const handleAutoDso = useCallback(async () => {
+    setAutoDsoRunning(true);
+    try {
+      const invEntries = [...allEntries]
+        .filter((e) => (e.entryType ?? "inventory") === "inventory")
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      const defEntries = [...allEntries]
+        .filter((e) => e.entryType === "defect")
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      const toUpdate = [
+        ...invEntries.map((e, i) => ({ entry: e, dso: i + 1 })),
+        ...defEntries.map((e, i) => ({ entry: e, dso: i + 1 })),
+      ];
+      await Promise.all(
+        toUpdate.map(({ entry, dso }) =>
+          updateEntry.mutateAsync({ logId: entry._log.id, id: entry.id, data: { dso } })
+        )
+      );
+      const logIds = new Set(allEntries.map((e) => e._log.id));
+      for (const logId of logIds) {
+        queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) });
+      }
+    } finally {
+      setAutoDsoRunning(false);
+    }
+  }, [allEntries, updateEntry, queryClient]);
+
   const handleClearPhoto = useCallback((entry: any) => {
     updateEntry.mutate(
       { logId: entry._log.id, id: entry.id, data: { photoUrl: null } },
@@ -2982,6 +3011,24 @@ function FlatEntriesTable({
               </Button>
             );
           })()}
+          {/* Auto DSO button */}
+          {allEntries.length > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 gap-1.5 text-xs"
+              onClick={() => void handleAutoDso()}
+              disabled={autoDsoRunning}
+              title="Number inventory 1, 2, 3… and defects 1, 2, 3… separately by current sort order. You can edit or clear any DSO cell after."
+            >
+              {autoDsoRunning ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Hash className="h-3.5 w-3.5" />
+              )}
+              Auto DSO
+            </Button>
+          )}
           {/* Export to Excel button */}
           {allEntries.length > 0 && (
             <Button
