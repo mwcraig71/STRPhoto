@@ -19,7 +19,7 @@ import { getTemplateEntries, getTemplateList } from "@/lib/template-store";
 import type { NcTemplateEntry } from "@/lib/template-store";
 import { applyStationsAhead } from "@/lib/nc-template";
 import { exportPhotoLogToXlsx } from "@/lib/photo-log-excel";
-import { Trash2, Plus, WifiOff, Archive as ArchiveIcon, ArrowUpDown, Images, RefreshCw, FileDown } from "lucide-react";
+import { Trash2, Plus, WifiOff, Archive as ArchiveIcon, ArrowUpDown, Images, RefreshCw, FileDown, Filter, X } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { useToast } from "@/hooks/use-toast";
 
@@ -45,6 +45,25 @@ export default function Dashboard() {
   const archiveLog = useUpdatePhotoLog();
 
   const [sortBy, setSortBy] = useState<"date-asc" | "date-desc" | "state-asc" | "state-desc">("date-asc");
+  const [filterTeam, setFilterTeam] = useState("__all__");
+  const [filterStructure, setFilterStructure] = useState("__all__");
+  const [filterMonth, setFilterMonth] = useState("__all__");
+
+  const teamOptions = useMemo(
+    () => [...new Set((logs ?? []).map((l) => l.team ?? "").filter(Boolean))].sort(),
+    [logs],
+  );
+  const structureOptions = useMemo(
+    () => [...new Set((logs ?? []).map((l) => l.structureId ?? "").filter(Boolean))].sort(),
+    [logs],
+  );
+  const monthOptions = useMemo(
+    () => [...new Set((logs ?? []).filter((l) => l.date).map((l) => l.date!.slice(0, 7)))].sort().reverse(),
+    [logs],
+  );
+
+  const anyFiltered = filterTeam !== "__all__" || filterStructure !== "__all__" || filterMonth !== "__all__";
+  const clearFilters = () => { setFilterTeam("__all__"); setFilterStructure("__all__"); setFilterMonth("__all__"); };
 
   // ── Bulk export ─────────────────────────────────────────────────────────────
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -116,14 +135,17 @@ export default function Dashboard() {
 
   const sortedLogs = useMemo(() => {
     if (!logs) return [];
-    const copy = [...logs];
+    let filtered = [...logs];
+    if (filterTeam !== "__all__") filtered = filtered.filter((l) => (l.team ?? "") === filterTeam);
+    if (filterStructure !== "__all__") filtered = filtered.filter((l) => (l.structureId ?? "") === filterStructure);
+    if (filterMonth !== "__all__") filtered = filtered.filter((l) => (l.date ?? "").startsWith(filterMonth));
     switch (sortBy) {
-      case "date-desc": return copy.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      case "state-asc": return copy.sort((a, b) => (a.state ?? "").localeCompare(b.state ?? ""));
-      case "state-desc": return copy.sort((a, b) => (b.state ?? "").localeCompare(a.state ?? ""));
-      default: return copy; // date-asc = server order
+      case "date-desc": return filtered.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      case "state-asc": return filtered.sort((a, b) => (a.state ?? "").localeCompare(b.state ?? ""));
+      case "state-desc": return filtered.sort((a, b) => (b.state ?? "").localeCompare(a.state ?? ""));
+      default: return filtered; // date-asc = server order
     }
-  }, [logs, sortBy]);
+  }, [logs, sortBy, filterTeam, filterStructure, filterMonth]);
 
   const eligibleLogs = useMemo(
     () => sortedLogs.filter((l) => !isTempId(l.id)) as (PhotoLog & { id: number })[],
@@ -362,12 +384,12 @@ export default function Dashboard() {
           <Plus className="h-4 w-4" />
           New Log
         </Button>
-      {/* Sort controls */}
-      <div className="flex items-center gap-2 mb-2 flex-wrap">
+      {/* Sort + action controls */}
+      <div className="flex items-center gap-2 mb-1.5 flex-wrap">
         <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
         <span className="text-sm text-muted-foreground">Sort by</span>
         <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
-          <SelectTrigger className="h-8 w-52 text-sm">
+          <SelectTrigger className="h-8 w-48 text-sm">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -399,6 +421,61 @@ export default function Dashboard() {
           <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
           {isFetching ? "Checking…" : "Refresh"}
         </Button>
+      </div>
+
+      {/* Filter controls */}
+      <div className="flex items-center gap-2 mb-2 flex-wrap">
+        <Filter className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+        <span className="text-sm text-muted-foreground">Filter</span>
+        <Select value={filterTeam} onValueChange={setFilterTeam}>
+          <SelectTrigger className="h-8 w-36 text-sm">
+            <SelectValue placeholder="Team" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All teams</SelectItem>
+            {teamOptions.map((t) => (
+              <SelectItem key={t} value={t}>{t}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={filterStructure} onValueChange={setFilterStructure}>
+          <SelectTrigger className="h-8 w-44 text-sm font-mono">
+            <SelectValue placeholder="Structure" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All structures</SelectItem>
+            {structureOptions.map((s) => (
+              <SelectItem key={s} value={s} className="font-mono">{s}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={filterMonth} onValueChange={setFilterMonth}>
+          <SelectTrigger className="h-8 w-36 text-sm">
+            <SelectValue placeholder="Month" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">All months</SelectItem>
+            {monthOptions.map((m) => (
+              <SelectItem key={m} value={m}>
+                {format(new Date(m + "-02"), "MMM yyyy")}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {anyFiltered && (
+          <>
+            <button
+              onClick={clearFilters}
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+              title="Clear all filters"
+            >
+              <X className="h-3.5 w-3.5" /> Clear
+            </button>
+            <span className="text-xs text-muted-foreground ml-1">
+              {sortedLogs.length} of {logs?.length ?? 0} log{logs?.length !== 1 ? "s" : ""}
+            </span>
+          </>
+        )}
       </div>
 
       <Card>
