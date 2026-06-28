@@ -961,3 +961,13 @@ Templates were previously stored in each device's localStorage, meaning differen
 - When there are pending changes and the device is online, the whole banner now renders as a `TouchableOpacity` that navigates to the sync screen
 - Offline and "syncing…" states remain as non-interactive `<View>` (no action to take)
 - Removed the separate icon-only `TouchableOpacity`; the refresh icon is now just an indicator inside the full-width tap target
+
+## Drag-and-drop reordering in combined multi-log (flat) table
+
+- Added `SortableFlatRowWrapper` component using `useSortable` — a thin wrapper that contributes the DnD ref and a `GripVertical` drag handle as the first cell; all existing row cells are passed as children
+- Added `localOrder` state in `FlatEntriesTable` that overrides the computed DSO/category sort with a manually dragged order
+- Added `displayEntries` derived value: when `localOrder` is set, entries are returned in that order; otherwise falls back to the computed `allEntries` sort
+- `pagedEntries` and `totalPages` now read from `displayEntries` so pagination reflects the manual order
+- Clicking a sort column header (DSO or Category) clears `localOrder` and restores computed sort
+- On drag end: `localOrder` is updated optimistically; for each log whose entries changed relative order, `useReorderPhotoEntries` persists new `sortOrder` values — cross-log reordering is reflected locally in the session
+- `DndContext` sits outside `<Table>` (correct nesting); `SortableContext` wraps the `pagedEntries.map` inside `<TableBody>`; colSpan values updated from 8/9 → 9/10 to account for the new handle column

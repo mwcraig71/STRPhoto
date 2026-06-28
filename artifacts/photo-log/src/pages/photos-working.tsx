@@ -2319,6 +2319,52 @@ function InlineCategoryCell({
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Thin DnD wrapper for multi-log flat table rows
+// ─────────────────────────────────────────────────────────────────────────────
+function SortableFlatRowWrapper({
+  entryKey,
+  className,
+  onClick,
+  title,
+  children,
+}: {
+  entryKey: string;
+  className?: string;
+  onClick?: () => void;
+  title?: string;
+  children: React.ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: entryKey });
+  return (
+    <TableRow
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        zIndex: isDragging ? 10 : 0,
+        opacity: isDragging ? 0.8 : 1,
+      }}
+      className={className}
+      onClick={onClick}
+      title={title}
+    >
+      <TableCell className="p-2 w-8 text-muted-foreground/40" onClick={(e) => e.stopPropagation()}>
+        <span
+          {...attributes}
+          {...listeners}
+          className="cursor-grab active:cursor-grabbing hover:text-muted-foreground transition-colors block p-0.5 rounded"
+          title="Drag to reorder"
+        >
+          <GripVertical className="h-4 w-4" />
+        </span>
+      </TableCell>
+      {children}
+    </TableRow>
+  );
+}
+
 function FlatEntriesTable({
   activeLogs,
   pendingAssign,
@@ -2351,6 +2397,10 @@ function FlatEntriesTable({
       return { ...prev, [key]: size };
     });
   }, []);
+  const reorderEntries = useReorderPhotoEntries();
+  const [localOrder, setLocalOrder] = useState<string[] | null>(null);
+  const flatSensors = useSensors(useSensor(PointerSensor));
+
   const [sortCol, setSortCol] = useState<SortCol>("dso");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [filterCategory, setFilterCategory] = useState("");
@@ -2394,6 +2444,7 @@ function FlatEntriesTable({
 
   const toggleSort = (col: SortCol) => {
     setPage(1);
+    setLocalOrder(null);
     if (sortCol === col) setSortDir((d) => d === "asc" ? "desc" : "asc");
     else { setSortCol(col); setSortDir("asc"); }
   };
@@ -2461,6 +2512,47 @@ function FlatEntriesTable({
     });
     return result;
   }, [activeLogs, entriesByLog, sortCol, sortDir, filterCategory, entryTypeFilter, filterLogId]);
+
+  const getEntryKey = (e: any): string => (e as any)._expandKey ?? `${e._log.id}-${e.id}`;
+
+  const displayEntries = useMemo(() => {
+    if (!localOrder) return allEntries;
+    const keyMap = new Map(allEntries.map((e) => [getEntryKey(e), e]));
+    const ordered = localOrder.map((k) => keyMap.get(k)).filter((e): e is any => e != null);
+    const remaining = allEntries.filter((e) => !localOrder.includes(getEntryKey(e)));
+    return [...ordered, ...remaining];
+  }, [allEntries, localOrder]);
+
+  const handleMultiDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const currentKeys = displayEntries.map(getEntryKey);
+    const oldIdx = currentKeys.indexOf(String(active.id));
+    const newIdx = currentKeys.indexOf(String(over.id));
+    if (oldIdx === -1 || newIdx === -1) return;
+    const newOrder = arrayMove(currentKeys, oldIdx, newIdx);
+    setLocalOrder(newOrder);
+    // Persist per-log: for each log, find its entries in the new order and update sortOrder
+    const keyToEntry = new Map(displayEntries.map((e) => [getEntryKey(e), e]));
+    for (const log of activeLogs) {
+      const logId: number = log.id;
+      const seen = new Set<number>();
+      const logEntriesInOrder = newOrder
+        .map((k) => keyToEntry.get(k))
+        .filter((e): e is any => e != null && e._log.id === logId && !seen.has(e.id) && seen.add(e.id) !== undefined);
+      if (logEntriesInOrder.length === 0) continue;
+      const origSeen = new Set<number>();
+      const origIds = displayEntries
+        .filter((e) => e._log.id === logId && !origSeen.has(e.id) && origSeen.add(e.id) !== undefined)
+        .map((e) => e.id).join(",");
+      const newIds = logEntriesInOrder.map((e) => e.id).join(",");
+      if (origIds === newIds) continue;
+      reorderEntries.mutate(
+        { logId, data: { entries: logEntriesInOrder.map((e, i) => ({ id: e.id, sortOrder: i })) } },
+        { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(logId) }) }
+      );
+    }
+  };
 
   // Tab counts (from raw flat list before type/category filtering)
   const tabCounts = useMemo(() => {
@@ -2730,12 +2822,12 @@ function FlatEntriesTable({
   const [page, setPage] = useState(1);
 
   const pagedEntries = useMemo(() => {
-    if (pageSize == null) return allEntries;
+    if (pageSize == null) return displayEntries;
     const start = (page - 1) * pageSize;
-    return allEntries.slice(start, start + pageSize);
-  }, [allEntries, page, pageSize]);
+    return displayEntries.slice(start, start + pageSize);
+  }, [displayEntries, page, pageSize]);
 
-  const totalPages = pageSize == null ? 1 : Math.max(1, Math.ceil(allEntries.length / pageSize));
+  const totalPages = pageSize == null ? 1 : Math.max(1, Math.ceil(displayEntries.length / pageSize));
 
   const handleDeleteSelected = useCallback(async () => {
     if (selectedKeys.size === 0) return;
@@ -3044,9 +3136,11 @@ function FlatEntriesTable({
             ))}
           </datalist>
         )}
+        <DndContext sensors={flatSensors} collisionDetection={closestCenter} onDragEnd={handleMultiDragEnd}>
         <Table>
           <TableHeader className="bg-card sticky top-0 z-10 shadow-sm">
             <TableRow>
+              <TableHead className="w-8 px-2" title="Drag to reorder" />
               <TableHead className="w-8 px-2 text-center">
                 <input
                   type="checkbox"
@@ -3095,23 +3189,26 @@ function FlatEntriesTable({
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={entryTypeFilter === "defect" ? 9 : 8} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={entryTypeFilter === "defect" ? 10 : 9} className="text-center py-8 text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin inline mr-2" />Loading entries…
                 </TableCell>
               </TableRow>
             ) : allEntries.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={entryTypeFilter === "defect" ? 9 : 8} className="text-center py-8 text-muted-foreground italic text-sm">
+                <TableCell colSpan={entryTypeFilter === "defect" ? 10 : 9} className="text-center py-8 text-muted-foreground italic text-sm">
                   {filterCategory ? `No entries matching "${filterCategory}"` : "No entries found for this structure."}
                 </TableCell>
               </TableRow>
             ) : (
-              pagedEntries.map((entry, idx) => {
-                const key = (entry as any)._expandKey ?? `${entry._log.id}-${entry.id}`;
+              <SortableContext items={pagedEntries.map(getEntryKey)} strategy={verticalListSortingStrategy}>
+              {pagedEntries.map((entry, idx) => {
+                const key = getEntryKey(entry);
                 const isSelected = selectedKeys.has(key);
                 const isTarget = !!pendingAssign && !entry.photoUrl;
                 return (
-                  <TableRow key={String(key)}
+                  <SortableFlatRowWrapper
+                    key={String(key)}
+                    entryKey={key}
                     className={`transition-colors ${isSelected ? "bg-primary/5" : ""} ${isTarget ? "bg-primary/10 hover:bg-primary/20 cursor-pointer ring-1 ring-inset ring-primary/30" : "hover:bg-muted/30"}`}
                     onClick={() => isTarget && handleRowClick(entry)}
                     title={isTarget ? `Assign "${pendingAssign!.fileName}" to this row` : undefined}
@@ -3207,12 +3304,14 @@ function FlatEntriesTable({
                         onSizeLoaded={(size) => handleSizeLoaded(entry._log.id, entry.id, size)}
                       />
                     </TableCell>
-                  </TableRow>
+                  </SortableFlatRowWrapper>
                 );
-              })
+              })}
+              </SortableContext>
             )}
           </TableBody>
         </Table>
+        </DndContext>
         </>
         )}
       </div>
