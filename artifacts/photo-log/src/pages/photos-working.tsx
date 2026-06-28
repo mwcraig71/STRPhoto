@@ -31,6 +31,9 @@ import {
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
 import { generatePhotoReport } from "@/lib/report-generator";
+import { exportStructurePhotoLogToXlsx } from "@/lib/photo-log-excel";
+import { exportStructurePhotoLogToPDF } from "@/lib/pdf-export";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import * as XLSX from "xlsx";
 import {
   DndContext,
@@ -2818,6 +2821,22 @@ function FlatEntriesTable({
     return getTemplateList().find((t) => t.id === state)?.fuaLabel ?? "FUA?";
   }, [activeLogs]);
 
+  // ── Photo Log Export (DSO-filtered, Photo Log format) ─────────────────────
+  const dsoEntries = useMemo(
+    () => allEntries.filter((e) => e.dso != null),
+    [allEntries]
+  );
+
+  const handleExportPhotoLogXlsx = useCallback(() => {
+    const sid = activeLogs[0]?.structureId ?? "export";
+    exportStructurePhotoLogToXlsx(activeLogs, dsoEntries, sid);
+  }, [activeLogs, dsoEntries]);
+
+  const handleExportPhotoLogPDF = useCallback(() => {
+    const sid = activeLogs[0]?.structureId ?? "export";
+    exportStructurePhotoLogToPDF(activeLogs, dsoEntries, sid, { fuaLabel });
+  }, [activeLogs, dsoEntries, fuaLabel]);
+
   const [pageSize, setPageSize] = useState<number | null>(25);
   const [page, setPage] = useState(1);
 
@@ -2974,6 +2993,34 @@ function FlatEntriesTable({
               <FileSpreadsheet className="h-3.5 w-3.5" />
               Export Excel ({allEntries.length})
             </Button>
+          )}
+          {/* Photo Log export dropdown */}
+          {allEntries.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs">
+                  <Download className="h-3.5 w-3.5" />
+                  Photo Log
+                  <ChevronDown className="h-3 w-3 opacity-60" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  onClick={handleExportPhotoLogXlsx}
+                  disabled={dsoEntries.length === 0}
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 mr-2" />
+                  {dsoEntries.length > 0 ? `Photo Log Excel (${dsoEntries.length})` : "Photo Log Excel (no DSO entries)"}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={handleExportPhotoLogPDF}
+                  disabled={dsoEntries.length === 0}
+                >
+                  <FileText className="h-3.5 w-3.5 mr-2" />
+                  {dsoEntries.length > 0 ? `Photo Log PDF (${dsoEntries.length})` : "Photo Log PDF (no DSO entries)"}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           {/* Export to OneDrive button */}
           {allEntries.length > 0 && (

@@ -977,3 +977,13 @@ Templates were previously stored in each device's localStorage, meaning differen
 - Both the Inventory and Defect sections now include a **DSO** column (first) and a **Photo Name** column (second), matching the Excel export layout
 - Rows are ordered by `sortOrder` — the same sequence shown in the app — so DSO values appear in app display order
 - Column widths adjusted to accommodate the two new columns without overflowing letter-size portrait pages
+
+## Photos Working page: Photo Log export (Excel + PDF)
+
+- Added "Photo Log ▾" dropdown button to the All Entries toolbar on the per-structure Photos Working page, next to the existing "Export Excel" raw-data button
+- **Photo Log Excel**: exports an `.xlsx` with Info, Inventory, and Defects sheets — same format as the Photo Log Editor export. For combined structures (multiple logs), each sheet prepends a "Log Title" column so rows are traceable per log
+- **Photo Log PDF**: exports a `.pdf` matching the Photo Log Editor format. For combined structures, the header reads "Combined · N logs" and lists all included log titles. Both sections (Inventory, Defects) include DSO and Photo Name columns
+- Both export options filter to entries with a DSO value set (entries without DSO are excluded)
+- Rows are sorted by DSO ascending, then sortOrder ascending
+- Menu items show "(no DSO entries)" and are disabled when the structure has no DSO-bearing entries
+- Added `exportStructurePhotoLogToXlsx` to `photo-log-excel.ts` and `exportStructurePhotoLogToPDF` / `StructurePdfExportOptions` to `pdf-export.ts`

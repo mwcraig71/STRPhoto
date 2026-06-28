@@ -65,6 +65,104 @@ export function exportPhotoLogToXlsx(log: PhotoLog, entries: PhotoEntry[], filen
   XLSX.writeFile(wb, `${safeName}.xlsx`);
 }
 
+// ── Structure export (combined / single) ──────────────────────────────────────
+
+export function exportStructurePhotoLogToXlsx(
+  logs: PhotoLog[],
+  entries: (PhotoEntry & { _log?: PhotoLog })[],
+  structureId: string
+): void {
+  const wb = XLSX.utils.book_new();
+  const multiLog = logs.length > 1;
+
+  // ── Info sheet ─────────────────────────────────────────────────────────────
+  const infoHeaders = ["Title", "Date", "State", "Structure ID", "Bridge ID", "Photo Prefix", "Photo Pad", "Team", "Camera"];
+  const infoData: (string | number | null)[][] = [
+    infoHeaders,
+    ...logs.map((l) => [
+      l.title ?? "",
+      l.date ?? "",
+      l.state ?? "",
+      l.structureId ?? "",
+      l.bridgeId ?? "",
+      l.photoPrefix ?? "",
+      l.photoPad ?? "",
+      l.team ?? "",
+      l.camera ?? "",
+    ]),
+  ];
+  const infoSheet = XLSX.utils.aoa_to_sheet(infoData);
+  infoSheet["!cols"] = infoHeaders.map(() => ({ wch: 22 }));
+  XLSX.utils.book_append_sheet(wb, infoSheet, "Info");
+
+  const sortedEntries = [...entries].sort((a, b) => {
+    const dsoA = a.dso ?? 9999;
+    const dsoB = b.dso ?? 9999;
+    if (dsoA !== dsoB) return dsoA - dsoB;
+    return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+  });
+
+  const logTitle = (e: PhotoEntry & { _log?: PhotoLog }) =>
+    e._log?.title ?? logs.find((l) => l.id === (e as Record<string, unknown>).logId)?.title ?? "";
+
+  // ── Inventory sheet ────────────────────────────────────────────────────────
+  const invEntries = sortedEntries.filter((e) => (e.entryType ?? "inventory") === "inventory");
+  const invHeaders: string[] = [
+    ...(multiLog ? ["Log Title"] : []),
+    "DSO", "Photo Name", "Photo #", "Photo # (End)", "Category", "Description", "Looking", "Location", "Required",
+  ];
+  const invData: (string | number)[][] = [
+    invHeaders,
+    ...invEntries.map((e) => [
+      ...(multiLog ? [logTitle(e)] : []),
+      e.dso ?? "",
+      e.photoName ?? "",
+      e.photoNumber ?? "",
+      e.photoEndNumber ?? "",
+      e.category ?? "",
+      e.description ?? "",
+      e.looking ?? "",
+      e.location ?? "",
+      e.isRequired ? "yes" : "no",
+    ]),
+  ];
+  const invSheet = XLSX.utils.aoa_to_sheet(invData);
+  invSheet["!cols"] = [
+    ...(multiLog ? [{ wch: 30 }] : []),
+    { wch: 6 }, { wch: 30 }, { wch: 10 }, { wch: 14 }, { wch: 22 }, { wch: 50 }, { wch: 18 }, { wch: 18 }, { wch: 9 },
+  ];
+  XLSX.utils.book_append_sheet(wb, invSheet, "Inventory");
+
+  // ── Defects sheet ──────────────────────────────────────────────────────────
+  const defEntries = sortedEntries.filter((e) => e.entryType === "defect");
+  const defHeaders: string[] = [
+    ...(multiLog ? ["Log Title"] : []),
+    "DSO", "Photo Name", "Photo #", "Photo # (End)", "Category", "Description", "Location", "FUA",
+  ];
+  const defData: (string | number)[][] = [
+    defHeaders,
+    ...defEntries.map((e) => [
+      ...(multiLog ? [logTitle(e)] : []),
+      e.dso ?? "",
+      e.photoName ?? "",
+      e.photoNumber ?? "",
+      e.photoEndNumber ?? "",
+      e.category ?? "",
+      e.description ?? "",
+      e.location ?? "",
+      e.fua ? "yes" : "no",
+    ]),
+  ];
+  const defSheet = XLSX.utils.aoa_to_sheet(defData);
+  defSheet["!cols"] = [
+    ...(multiLog ? [{ wch: 30 }] : []),
+    { wch: 6 }, { wch: 30 }, { wch: 10 }, { wch: 14 }, { wch: 22 }, { wch: 50 }, { wch: 18 }, { wch: 6 },
+  ];
+  XLSX.utils.book_append_sheet(wb, defSheet, "Defects");
+
+  XLSX.writeFile(wb, `${structureId}-photo-log.xlsx`);
+}
+
 // ── Import ────────────────────────────────────────────────────────────────────
 
 export type XlsxParsedRow = ParsedPhotoRow & {
