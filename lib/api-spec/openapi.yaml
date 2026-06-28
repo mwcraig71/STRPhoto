@@ -773,6 +773,9 @@ components:
           type: ["string", "null"]
         photoUrl:
           type: ["string", "null"]
+        photoName:
+          type: ["string", "null"]
+          description: "Computed filename — {structureId}_{inventory|defect}_{0001}.jpg — sequential per type within the log, ordered by sortOrder"
         gpsLat:
           type: ["number", "null"]
           description: GPS latitude at shutter time (decimal degrees)

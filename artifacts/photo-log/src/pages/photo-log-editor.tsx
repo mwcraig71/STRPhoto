@@ -453,9 +453,14 @@ function SortableRow({
                   </div>
                 )}
               </div>
-              <div className="shrink-0">
+              <div className="shrink-0 flex flex-col items-center gap-0.5">
                 {inputMethod === "device" ? (
-                  <DeviceCameraCell photoUrl={entry.photoUrl} onSavePhotoUrl={(path) => handleUpdate("photoUrl", path)} />
+                  <>
+                    <DeviceCameraCell photoUrl={entry.photoUrl} onSavePhotoUrl={(path) => handleUpdate("photoUrl", path)} />
+                    {entry.photoName && (
+                      <span className="text-[9px] font-mono text-muted-foreground text-center leading-tight break-all w-20">{entry.photoName}</span>
+                    )}
+                  </>
                 ) : (
                   <div className="w-20">
                     <PhotoNumCell value={entry.photoNumber || ""} onSave={(v) => handleUpdate("photoNumber", v)} onAutoFill={onAutoFillPhotoNum ? () => onAutoFillPhotoNum(entry.id) : undefined} />
@@ -520,7 +525,12 @@ function SortableRow({
       </TableCell>
       <TableCell className="hidden sm:table-cell p-1 w-24">
         {inputMethod === "device" ? (
-          <DeviceCameraCell photoUrl={entry.photoUrl} onSavePhotoUrl={(path) => handleUpdate("photoUrl", path)} />
+          <div className="flex flex-col items-center gap-0.5">
+            <DeviceCameraCell photoUrl={entry.photoUrl} onSavePhotoUrl={(path) => handleUpdate("photoUrl", path)} />
+            {entry.photoName && (
+              <span className="text-[9px] font-mono text-muted-foreground text-center leading-tight break-all w-20">{entry.photoName}</span>
+            )}
+          </div>
         ) : (
           <PhotoNumCell value={entry.photoNumber || ""} onSave={(v) => handleUpdate("photoNumber", v)} onAutoFill={onAutoFillPhotoNum ? () => onAutoFillPhotoNum(entry.id) : undefined} />
         )}

@@ -168,6 +168,11 @@ export interface PhotoEntry {
   /** @nullable */
   photoUrl?: string | null;
   /**
+   * Computed filename — {structureId}_{inventory|defect}_{0001}.jpg — sequential per type within the log, ordered by sortOrder
+   * @nullable
+   */
+  photoName?: string | null;
+  /**
    * GPS latitude at shutter time (decimal degrees)
    * @nullable
    */

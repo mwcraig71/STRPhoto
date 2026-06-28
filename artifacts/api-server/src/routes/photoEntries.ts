@@ -27,13 +27,32 @@ router.get(
       return;
     }
 
+    const [log] = await db
+      .select()
+      .from(photoLogsTable)
+      .where(eq(photoLogsTable.id, params.data.logId));
+
     const entries = await db
       .select()
       .from(photoEntriesTable)
       .where(eq(photoEntriesTable.logId, params.data.logId))
       .orderBy(asc(photoEntriesTable.sortOrder));
 
-    res.json(ListPhotoEntriesResponse.parse(serializeDates(entries)));
+    // Build sequential photo names: {structureId}_{inventory|defect}_{0001}.jpg
+    // Numbers restart at 0001 for each entry type, ordered by sortOrder.
+    const rawStructId = (log?.structureId ?? "").trim();
+    const structId = rawStructId
+      ? rawStructId.replace(/[^a-zA-Z0-9\-_]/g, "_").replace(/^_+|_+$/, "")
+      : "UNKNOWN";
+    const counters: Record<string, number> = {};
+    const withNames = entries.map((e) => {
+      const type = e.entryType ?? "inventory";
+      counters[type] = (counters[type] ?? 0) + 1;
+      const photoName = `${structId}_${type}_${String(counters[type]).padStart(4, "0")}.jpg`;
+      return { ...serializeDates(e), photoName };
+    });
+
+    res.json(ListPhotoEntriesResponse.parse(withNames));
   },
 );
 

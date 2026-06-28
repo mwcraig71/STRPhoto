@@ -241,6 +241,12 @@ export const GetPhotoLogResponse = zod.object({
       reportFlag: zod.boolean().nullish(),
       photoPrefix: zod.string().nullish(),
       photoUrl: zod.string().nullish(),
+      photoName: zod
+        .string()
+        .nullish()
+        .describe(
+          "Computed filename — {structureId}_{inventory|defect}_{0001}.jpg — sequential per type within the log, ordered by sortOrder",
+        ),
       gpsLat: zod
         .number()
         .nullish()
@@ -372,6 +378,12 @@ export const ListPhotoEntriesResponseItem = zod.object({
   reportFlag: zod.boolean().nullish(),
   photoPrefix: zod.string().nullish(),
   photoUrl: zod.string().nullish(),
+  photoName: zod
+    .string()
+    .nullish()
+    .describe(
+      "Computed filename — {structureId}_{inventory|defect}_{0001}.jpg — sequential per type within the log, ordered by sortOrder",
+    ),
   gpsLat: zod
     .number()
     .nullish()
@@ -479,6 +491,12 @@ export const UpdatePhotoEntryResponse = zod.object({
   reportFlag: zod.boolean().nullish(),
   photoPrefix: zod.string().nullish(),
   photoUrl: zod.string().nullish(),
+  photoName: zod
+    .string()
+    .nullish()
+    .describe(
+      "Computed filename — {structureId}_{inventory|defect}_{0001}.jpg — sequential per type within the log, ordered by sortOrder",
+    ),
   gpsLat: zod
     .number()
     .nullish()
@@ -546,6 +564,12 @@ export const ReorderPhotoEntriesResponseItem = zod.object({
   reportFlag: zod.boolean().nullish(),
   photoPrefix: zod.string().nullish(),
   photoUrl: zod.string().nullish(),
+  photoName: zod
+    .string()
+    .nullish()
+    .describe(
+      "Computed filename — {structureId}_{inventory|defect}_{0001}.jpg — sequential per type within the log, ordered by sortOrder",
+    ),
   gpsLat: zod
     .number()
     .nullish()

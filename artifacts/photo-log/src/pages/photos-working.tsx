@@ -1763,11 +1763,16 @@ function LogEntries({ log, pendingAssign, onAssigned }: {
             </TableCell>
             <TableCell className="p-2 text-sm text-muted-foreground w-36">{entry.looking || entry.location || ""}</TableCell>
             <TableCell className="p-2 w-24">
-              {entry.photoUrl
-                ? <a href={`/api/storage${entry.photoUrl}`} target="_blank" rel="noopener noreferrer"
+              {entry.photoUrl ? (
+                <div className="flex flex-col gap-0.5">
+                  <a href={`/api/storage${entry.photoUrl}`} target="_blank" rel="noopener noreferrer"
                     className="text-xs text-primary hover:underline flex items-center gap-1"
                     onClick={(e) => e.stopPropagation()}>View <ExternalLink className="h-3 w-3" /></a>
-                : isTarget
+                  {entry.photoName && (
+                    <span className="text-[10px] font-mono text-muted-foreground leading-tight">{entry.photoName}</span>
+                  )}
+                </div>
+              ) : isTarget
                 ? <span className="text-xs text-primary font-medium animate-pulse">Click to assign</span>
                 : <span className="text-xs text-muted-foreground">No photo</span>
               }
@@ -2760,7 +2765,7 @@ function FlatEntriesTable({
                   for (const entry of oversizedEntries) {
                     try {
                       const { objectPath, fileSize: newSize } = await resizePhoto(
-                        { previewUrl: `/api/storage${entry.photoUrl}`, fileSize: sizeMap[`${entry._log.id}-${entry.id}`], fileName: entry.photoUrl.split("/").pop() ?? "photo.jpg" },
+                        { previewUrl: `/api/storage${entry.photoUrl}`, fileSize: sizeMap[`${entry._log.id}-${entry.id}`], fileName: entry.photoName ?? entry.photoUrl.split("/").pop() ?? "photo.jpg" },
                         maxBytes,
                       );
                       await new Promise<void>((resolve) =>
@@ -2997,8 +3002,8 @@ function FlatEntriesTable({
                         />
                       </div>
                     </TableCell>
-                    <TableCell className="p-2 w-28 font-mono text-xs text-muted-foreground">
-                      {formatPhotoName(entry.photoNumber, entry._log?.photoPrefix, entry._log?.photoPad) ?? "—"}
+                    <TableCell className="p-2 w-36 font-mono text-xs text-muted-foreground">
+                      {entry.photoName ?? formatPhotoName(entry.photoNumber, entry._log?.photoPrefix, entry._log?.photoPad) ?? "—"}
                     </TableCell>
                     <TableCell className="p-2 text-center">
                       <EditableDso

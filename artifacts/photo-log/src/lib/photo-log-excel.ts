@@ -25,9 +25,10 @@ export function exportPhotoLogToXlsx(log: PhotoLog, entries: PhotoEntry[]): void
   // ── Sheet 2: Inventory ─────────────────────────────────────────────────────
   const invEntries = entries.filter((e) => (e.entryType ?? "inventory") === "inventory");
   const invData: (string | number)[][] = [
-    ["DSO", "Photo #", "Photo # (End)", "Category", "Description", "Looking", "Location", "Required"],
+    ["DSO", "Photo Name", "Photo #", "Photo # (End)", "Category", "Description", "Looking", "Location", "Required"],
     ...invEntries.map((e) => [
       e.dso ?? "",
+      e.photoName ?? "",
       e.photoNumber ?? "",
       e.photoEndNumber ?? "",
       e.category ?? "",
@@ -38,15 +39,16 @@ export function exportPhotoLogToXlsx(log: PhotoLog, entries: PhotoEntry[]): void
     ]),
   ];
   const invSheet = XLSX.utils.aoa_to_sheet(invData);
-  invSheet["!cols"] = [{ wch: 6 }, { wch: 10 }, { wch: 14 }, { wch: 22 }, { wch: 50 }, { wch: 18 }, { wch: 18 }, { wch: 9 }];
+  invSheet["!cols"] = [{ wch: 6 }, { wch: 30 }, { wch: 10 }, { wch: 14 }, { wch: 22 }, { wch: 50 }, { wch: 18 }, { wch: 18 }, { wch: 9 }];
   XLSX.utils.book_append_sheet(wb, invSheet, "Inventory");
 
   // ── Sheet 3: Defects ───────────────────────────────────────────────────────
   const defEntries = entries.filter((e) => e.entryType === "defect");
   const defData: (string | number)[][] = [
-    ["DSO", "Photo #", "Photo # (End)", "Category", "Description", "Location", "FUA"],
+    ["DSO", "Photo Name", "Photo #", "Photo # (End)", "Category", "Description", "Location", "FUA"],
     ...defEntries.map((e) => [
       e.dso ?? "",
+      e.photoName ?? "",
       e.photoNumber ?? "",
       e.photoEndNumber ?? "",
       e.category ?? "",
@@ -56,7 +58,7 @@ export function exportPhotoLogToXlsx(log: PhotoLog, entries: PhotoEntry[]): void
     ]),
   ];
   const defSheet = XLSX.utils.aoa_to_sheet(defData);
-  defSheet["!cols"] = [{ wch: 6 }, { wch: 10 }, { wch: 14 }, { wch: 22 }, { wch: 50 }, { wch: 18 }, { wch: 6 }];
+  defSheet["!cols"] = [{ wch: 6 }, { wch: 30 }, { wch: 10 }, { wch: 14 }, { wch: 22 }, { wch: 50 }, { wch: 18 }, { wch: 6 }];
   XLSX.utils.book_append_sheet(wb, defSheet, "Defects");
 
   const safeName = (log.title ?? "photo-log").replace(/[^a-z0-9_\-]/gi, "_").replace(/_+/g, "_");
