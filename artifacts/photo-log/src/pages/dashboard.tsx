@@ -95,11 +95,12 @@ export default function Dashboard() {
         const resp = await fetch(`/api/photo-logs/${log.id}/entries`);
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const entries = (await resp.json()) as PhotoEntry[];
-        const safeStruct = (log.structureId ?? `log${log.id}`)
+        const safeTitle = (log.title ?? `log${log.id}`)
           .replace(/[^a-zA-Z0-9\-_]/g, "_")
-          .replace(/_+/g, "_");
+          .replace(/_+/g, "_")
+          .replace(/^_+|_+$/g, "");
         const initials = (log.team ?? "").trim().replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
-        const filename = initials ? `${initials}_${safeStruct}` : safeStruct;
+        const filename = initials ? `${initials}_${safeTitle}` : safeTitle;
         exportPhotoLogToXlsx(log, entries, filename);
       } catch {
         failed++;
