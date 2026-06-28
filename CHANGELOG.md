@@ -954,3 +954,10 @@ Templates were previously stored in each device's localStorage, meaning differen
 - `handleReorderStaged` in the parent splices the reordered visible photos back into their original positions within the full `staged` array, preserving relative order of hidden/assigned photos
 - Drag activation requires 6px pointer movement so clicks (to assign a photo to a row) still work normally; uses `rectSortingStrategy` for the wrapping flex grid layout
 - `DndContext` sits above the flex container (not inside it), avoiding any invalid DOM nesting
+
+## Fix: "Tap to sync" banner now tappable on iOS
+
+- The entire SyncBanner was wrapped in an inert `<View>`, so only the tiny refresh icon on the right was tappable — the banner text area was not interactive
+- When there are pending changes and the device is online, the whole banner now renders as a `TouchableOpacity` that navigates to the sync screen
+- Offline and "syncing…" states remain as non-interactive `<View>` (no action to take)
+- Removed the separate icon-only `TouchableOpacity`; the refresh icon is now just an indicator inside the full-width tap target

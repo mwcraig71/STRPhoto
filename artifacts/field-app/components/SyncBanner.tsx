@@ -18,8 +18,10 @@ export function SyncBanner() {
       : colors.primary
     : "#475569";
 
-  return (
-    <View style={[styles.banner, { backgroundColor: bg }]}>
+  const canSync = isOnline && !isSyncing && pendingCount > 0;
+
+  const inner = (
+    <>
       {isSyncing ? (
         <ActivityIndicator size="small" color="#fff" />
       ) : (
@@ -32,11 +34,25 @@ export function SyncBanner() {
           ? "Syncing…"
           : `${pendingCount} pending — tap to sync`}
       </Text>
-      {isOnline && !isSyncing && pendingCount > 0 && (
-        <TouchableOpacity onPress={() => router.push("/sync")}>
-          <Feather name="refresh-cw" size={14} color="#fff" />
-        </TouchableOpacity>
-      )}
+      {canSync && <Feather name="refresh-cw" size={14} color="#fff" />}
+    </>
+  );
+
+  if (canSync) {
+    return (
+      <TouchableOpacity
+        style={[styles.banner, { backgroundColor: bg }]}
+        onPress={() => router.push("/sync")}
+        activeOpacity={0.8}
+      >
+        {inner}
+      </TouchableOpacity>
+    );
+  }
+
+  return (
+    <View style={[styles.banner, { backgroundColor: bg }]}>
+      {inner}
     </View>
   );
 }
