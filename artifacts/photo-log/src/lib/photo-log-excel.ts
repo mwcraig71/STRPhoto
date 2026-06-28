@@ -4,7 +4,7 @@ import type { ParsedPhotoRow } from "./pdf-import";
 
 // ── Export ────────────────────────────────────────────────────────────────────
 
-export function exportPhotoLogToXlsx(log: PhotoLog, entries: PhotoEntry[]): void {
+export function exportPhotoLogToXlsx(log: PhotoLog, entries: PhotoEntry[], filenameOverride?: string): void {
   const wb = XLSX.utils.book_new();
 
   // ── Sheet 1: Info ──────────────────────────────────────────────────────────
@@ -61,7 +61,7 @@ export function exportPhotoLogToXlsx(log: PhotoLog, entries: PhotoEntry[]): void
   defSheet["!cols"] = [{ wch: 6 }, { wch: 30 }, { wch: 10 }, { wch: 14 }, { wch: 22 }, { wch: 50 }, { wch: 18 }, { wch: 6 }];
   XLSX.utils.book_append_sheet(wb, defSheet, "Defects");
 
-  const safeName = (log.title ?? "photo-log").replace(/[^a-z0-9_\-]/gi, "_").replace(/_+/g, "_");
+  const safeName = filenameOverride ?? (log.title ?? "photo-log").replace(/[^a-z0-9_\-]/gi, "_").replace(/_+/g, "_");
   XLSX.writeFile(wb, `${safeName}.xlsx`);
 }
 

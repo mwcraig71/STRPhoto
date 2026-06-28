@@ -2,10 +2,12 @@ import { useState, useMemo } from "react";
 import { useLocation } from "wouter";
 import { Link } from "wouter";
 import { useListPhotoLogs, useCreatePhotoLog, useCreatePhotoEntry, useDeletePhotoLog, useUpdatePhotoLog, getListPhotoLogsQueryKey, getListPhotoEntriesQueryKey, getGetPhotoLogQueryKey } from "@workspace/api-client-react";
+import type { PhotoEntry, PhotoLog } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { enqueue, makeTempId, makeOpId, isTempId } from "@/lib/offline-queue";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -16,7 +18,8 @@ import { useTemplates } from "@/lib/use-templates";
 import { getTemplateEntries, getTemplateList } from "@/lib/template-store";
 import type { NcTemplateEntry } from "@/lib/template-store";
 import { applyStationsAhead } from "@/lib/nc-template";
-import { Trash2, Plus, WifiOff, Archive as ArchiveIcon, ArrowUpDown, Images, RefreshCw } from "lucide-react";
+import { exportPhotoLogToXlsx } from "@/lib/photo-log-excel";
+import { Trash2, Plus, WifiOff, Archive as ArchiveIcon, ArrowUpDown, Images, RefreshCw, FileDown, Loader2 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { useToast } from "@/hooks/use-toast";
 
@@ -42,6 +45,63 @@ export default function Dashboard() {
   const archiveLog = useUpdatePhotoLog();
 
   const [sortBy, setSortBy] = useState<"date-asc" | "date-desc" | "state-asc" | "state-desc">("date-asc");
+
+  // ── Bulk export ─────────────────────────────────────────────────────────────
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [exportInitials, setExportInitials] = useState("");
+  const [isExporting, setIsExporting] = useState(false);
+
+  const eligibleLogs = useMemo(
+    () => sortedLogs.filter((l) => !isTempId(l.id)) as (PhotoLog & { id: number })[],
+    [sortedLogs],
+  );
+  const allSelected = eligibleLogs.length > 0 && eligibleLogs.every((l) => selectedIds.has(l.id));
+  const someSelected = eligibleLogs.some((l) => selectedIds.has(l.id));
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(eligibleLogs.map((l) => l.id)));
+    }
+  };
+
+  const handleBulkExport = async () => {
+    const logsToExport = eligibleLogs.filter((l) => selectedIds.has(l.id));
+    if (logsToExport.length === 0) return;
+    setIsExporting(true);
+    const initials = exportInitials.trim().toUpperCase().replace(/[^A-Z0-9]/g, "") || "XX";
+    let failed = 0;
+    for (const log of logsToExport) {
+      try {
+        const resp = await fetch(`/api/photo-logs/${log.id}/entries`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const entries = (await resp.json()) as PhotoEntry[];
+        const safeStruct = (log.structureId ?? `log${log.id}`)
+          .replace(/[^a-zA-Z0-9\-_]/g, "_")
+          .replace(/_+/g, "_");
+        exportPhotoLogToXlsx(log, entries, `${initials}_${safeStruct}`);
+      } catch {
+        failed++;
+        toast({ title: `Failed to export "${log.title ?? log.id}"`, variant: "destructive" });
+      }
+    }
+    setIsExporting(false);
+    setExportDialogOpen(false);
+    setSelectedIds(new Set());
+    if (!failed) {
+      toast({ title: `${logsToExport.length} log${logsToExport.length > 1 ? "s" : ""} exported` });
+    }
+  };
 
   // Templates are fetched globally — use the server list if available,
   // otherwise fall back to the localStorage cache.
@@ -305,7 +365,7 @@ export default function Dashboard() {
           New Log
         </Button>
       {/* Sort controls */}
-      <div className="flex items-center gap-2 mb-2">
+      <div className="flex items-center gap-2 mb-2 flex-wrap">
         <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
         <span className="text-sm text-muted-foreground">Sort by</span>
         <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
@@ -319,6 +379,17 @@ export default function Dashboard() {
             <SelectItem value="state-desc">Template (Z → A)</SelectItem>
           </SelectContent>
         </Select>
+        {someSelected && (
+          <Button
+            variant="default"
+            size="sm"
+            className="h-8 gap-1.5"
+            onClick={() => setExportDialogOpen(true)}
+          >
+            <FileDown className="h-3.5 w-3.5" />
+            Export {selectedIds.size} selected
+          </Button>
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -336,6 +407,14 @@ export default function Dashboard() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10 pl-3">
+                  <Checkbox
+                    checked={allSelected}
+                    onCheckedChange={toggleSelectAll}
+                    aria-label="Select all logs"
+                    disabled={eligibleLogs.length === 0}
+                  />
+                </TableHead>
                 <TableHead className="w-28">Open</TableHead>
                 <TableHead className="w-24">Photos</TableHead>
                 <TableHead>Title</TableHead>
@@ -348,24 +427,36 @@ export default function Dashboard() {
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center h-24">Loading logs...</TableCell>
+                  <TableCell colSpan={8} className="text-center h-24">Loading logs...</TableCell>
                 </TableRow>
               ) : sortedLogs.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center h-24 text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center h-24 text-muted-foreground">
                     No photo logs found. Create one to start.
                   </TableCell>
                 </TableRow>
               ) : (
-                sortedLogs.map((log) => (
-                  <TableRow key={log.id} data-testid={`row-log-${log.id}`}>
+                sortedLogs.map((log) => {
+                  const isReal = !isTempId(log.id);
+                  const isChecked = isReal && selectedIds.has(log.id as number);
+                  return (
+                  <TableRow key={log.id} data-testid={`row-log-${log.id}`} data-state={isChecked ? "selected" : undefined}>
+                    <TableCell className="pl-3">
+                      {isReal && (
+                        <Checkbox
+                          checked={isChecked}
+                          onCheckedChange={() => toggleSelect(log.id as number)}
+                          aria-label={`Select ${log.title || "log"}`}
+                        />
+                      )}
+                    </TableCell>
                     <TableCell>
                       <Link href={`/logs/${log.id}`} className="text-primary hover:underline text-sm font-medium">
                         Open Log
                       </Link>
                     </TableCell>
                     <TableCell>
-                      {!isTempId(log.id) && (
+                      {isReal && (
                         <Link
                           href={`/photos/${encodeURIComponent(log.structureId || `__noid_${log.id}`)}`}
                           className="inline-flex items-center gap-1 text-sm text-primary hover:underline font-medium"
@@ -378,7 +469,7 @@ export default function Dashboard() {
                     </TableCell>
                     <TableCell className="font-medium">
                       {log.title || "Untitled"}
-                      {isTempId(log.id) && (
+                      {!isReal && (
                         <span className="ml-2 inline-flex items-center gap-1 text-xs text-amber-600 font-normal">
                           <WifiOff className="h-3 w-3" /> offline
                         </span>
@@ -388,7 +479,7 @@ export default function Dashboard() {
                     <TableCell>{log.date ? format(new Date(log.date + "T00:00:00"), "MMM d, yyyy") : "-"}</TableCell>
                     <TableCell>{log.team || "-"}</TableCell>
                     <TableCell className="text-right">
-                      {!isTempId(log.id) && (
+                      {isReal && (
                         <span className="inline-flex items-center justify-end gap-1">
                           <button
                             onClick={() => handleArchive(log.id, log.title || "Untitled")}
@@ -399,7 +490,7 @@ export default function Dashboard() {
                             <ArchiveIcon className="h-4 w-4" />
                           </button>
                           <button
-                            onClick={() => setDeleteTarget({ id: log.id, title: log.title || "Untitled" })}
+                            onClick={() => setDeleteTarget({ id: log.id as number, title: log.title || "Untitled" })}
                             className="text-muted-foreground hover:text-destructive transition-colors p-1 rounded"
                             title="Delete log"
                             data-testid={`button-delete-${log.id}`}
@@ -410,12 +501,49 @@ export default function Dashboard() {
                       )}
                     </TableCell>
                   </TableRow>
-                ))
+                  );
+                })
               )}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
+
+      {/* Bulk export dialog */}
+      <Dialog open={exportDialogOpen} onOpenChange={(o) => { if (!o) setExportDialogOpen(false); }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Export {selectedIds.size} Photo Log{selectedIds.size !== 1 ? "s" : ""}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Each file will be saved as <span className="font-mono text-foreground">INITIALS_StructureID.xlsx</span>.
+          </p>
+          <div className="flex flex-col gap-1.5 mt-1">
+            <Label htmlFor="export-initials">Team Leader Initials</Label>
+            <Input
+              id="export-initials"
+              placeholder="e.g. JB"
+              value={exportInitials}
+              onChange={(e) => setExportInitials(e.target.value.toUpperCase())}
+              maxLength={6}
+              autoFocus
+              onKeyDown={(e) => { if (e.key === "Enter" && !isExporting) handleBulkExport(); }}
+            />
+          </div>
+          <DialogFooter className="mt-2">
+            <Button variant="outline" onClick={() => setExportDialogOpen(false)} disabled={isExporting}>
+              Cancel
+            </Button>
+            <Button onClick={handleBulkExport} disabled={isExporting || !exportInitials.trim()}>
+              {isExporting ? (
+                <><Loader2 className="h-4 w-4 animate-spin mr-1" /> Exporting…</>
+              ) : (
+                <><FileDown className="h-4 w-4 mr-1" /> Export</>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Delete confirmation dialog */}
       <Dialog open={!!deleteTarget} onOpenChange={(o) => { if (!o) setDeleteTarget(null); }}>
