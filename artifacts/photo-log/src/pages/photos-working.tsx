@@ -44,6 +44,7 @@ import {
   arrayMove,
   SortableContext,
   verticalListSortingStrategy,
+  rectSortingStrategy,
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -1025,8 +1026,38 @@ function findSimilarPairs(photos: StagedPhoto[]): [StagedPhoto, StagedPhoto][] {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Sortable thumbnail card (used in DropZone thumbnail strip)
+// ─────────────────────────────────────────────────────────────────────────────
+function SortableThumbnail({
+  photo,
+  children,
+}: {
+  photo: StagedPhoto;
+  children: React.ReactNode;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: photo.id });
+  return (
+    <div
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.4 : 1,
+        zIndex: isDragging ? 10 : undefined,
+      }}
+      className="flex flex-col items-center gap-1 w-20 touch-none"
+      {...attributes}
+      {...listeners}
+    >
+      {children}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 function DropZone({
-  staged, onFiles, onAssign, onRemove, onAutoSelect, onCropRequest,
+  staged, onFiles, onAssign, onRemove, onReorder, onAutoSelect, onCropRequest,
   onStampDates, onDownloadAll, onClearSession, onUploadAll,
   showHidden, onToggleShowHidden, stampingProgress, downloadingAll,
   pendingAssign, requirements, onRequirementsChange, resizingIds, onResizeRequest,
@@ -1038,6 +1069,7 @@ function DropZone({
   onFiles: (files: File[]) => void;
   onAssign: (photo: StagedPhoto) => void;
   onRemove: (id: string) => void;
+  onReorder: (newVisibleIds: string[]) => void;
   onAutoSelect: () => void;
   onCropRequest: (photo: StagedPhoto) => void;
   onStampDates: () => void;
@@ -1065,6 +1097,9 @@ function DropZone({
   logPad?: number | null;
 }) {
   const [dragging, setDragging] = useState(false);
+  const thumbSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
+  );
   const [requirementsOpen, setRequirementsOpen] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -1372,105 +1407,122 @@ function DropZone({
           </div>
         )}
 
-        {/* Thumbnail strip */}
+        {/* Thumbnail strip — drag to reorder */}
         {visible.length > 0 && (
-          <div className="flex flex-wrap gap-2 max-h-[360px] overflow-y-auto pr-1">
-            {visible.map((photo) => {
-              const isPending = pendingAssign?.id === photo.id;
-              const canAssign = !photo.assigned && !photo.uploading && !photo.error && !!photo.objectPath;
-              return (
-                <div key={photo.id} className="flex flex-col items-center gap-1 w-20">
-                  <div
-                    className={`relative w-20 h-20 rounded overflow-hidden border-2 flex-shrink-0 transition-all
-                      ${photo.hidden ? "opacity-40" : ""}
-                      ${isPending ? "border-primary shadow-md shadow-primary/30" : canAssign ? "border-border cursor-pointer hover:border-primary/60" : "border-border"}`}
-                    onClick={() => canAssign && onAssign(photo)}
-                    title={isPending ? "Selected — click a log row to assign, or Crop/Deselect above" : canAssign ? "Click to assign to a log row" : undefined}
-                  >
-                    <img src={photo.previewUrl} alt={photo.fileName} className="w-full h-full object-cover" />
-                    {(photo.uploading || photo.analyzingQuality) && (
-                      <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                        <Loader2 className="h-4 w-4 text-white animate-spin" />
-                      </div>
-                    )}
-                    {!photo.objectPath && !photo.uploading && !photo.error && !photo.analyzingQuality && (
-                      <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                        <Upload className="h-4 w-4 text-white/80" />
-                      </div>
-                    )}
-                    {photo.assigned && !photo.uploading && (
-                      <div className="absolute inset-0 bg-green-500/20 flex items-center justify-center">
-                        <Check className="h-5 w-5 text-green-500 drop-shadow" />
-                      </div>
-                    )}
-                    {photo.error && (
-                      <div className="absolute inset-0 bg-destructive/20 flex items-center justify-center">
-                        <X className="h-4 w-4 text-destructive" />
-                      </div>
-                    )}
-                    {photo.stamped && (
-                      <div className="absolute top-0 left-0 bg-black/60 rounded-br px-0.5">
-                        <Clock className="h-2.5 w-2.5 text-orange-400" />
-                      </div>
-                    )}
-                    {photo.quality && !photo.uploading && (
-                      <QualityBadge q={photo.quality} />
-                    )}
-                    {maxFileSizeBytes && photo.fileSize != null && photo.fileSize > maxFileSizeBytes && (
-                      <div className="absolute bottom-0 right-0 bg-orange-500/90 rounded-tl px-1 py-0.5 leading-none">
-                        <span className="text-[8px] font-bold text-white">{formatBytes(photo.fileSize)}</span>
-                      </div>
-                    )}
-                    {resizingIds.has(photo.id) && (
-                      <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                        <Loader2 className="h-4 w-4 text-white animate-spin" />
-                      </div>
-                    )}
-                  </div>
-                  <span className="text-[9px] font-mono text-muted-foreground text-center leading-tight w-full truncate px-0.5" title={photo.fileName}>
-                    {photo.fileName}
-                  </span>
-                  {photo.preMatchLabel && !photo.assigned && (
-                    <span className="text-[8px] font-mono text-emerald-600 text-center leading-tight" title={`Will assign to: ${photo.preMatchLabel}`}>
-                      → {photo.preMatchLabel}
-                    </span>
-                  )}
-                  <div className="flex items-center gap-0.5">
-                    {canAssign && (
-                      <button
-                        onClick={() => onAssign(photo)}
-                        className={`p-0.5 rounded transition-colors ${isPending ? "bg-primary text-white" : "text-muted-foreground hover:text-primary hover:bg-primary/10"}`}
-                        title={isPending ? "Deselect" : "Select to assign"}
+          <DndContext
+            sensors={thumbSensors}
+            collisionDetection={closestCenter}
+            onDragEnd={(event: DragEndEvent) => {
+              const { active, over } = event;
+              if (over && active.id !== over.id) {
+                const oldIdx = visible.findIndex((p) => p.id === active.id);
+                const newIdx = visible.findIndex((p) => p.id === over.id);
+                if (oldIdx !== -1 && newIdx !== -1) {
+                  onReorder(arrayMove(visible, oldIdx, newIdx).map((p) => p.id));
+                }
+              }
+            }}
+          >
+            <SortableContext items={visible.map((p) => p.id)} strategy={rectSortingStrategy}>
+              <div className="flex flex-wrap gap-2 max-h-[360px] overflow-y-auto pr-1">
+                {visible.map((photo) => {
+                  const isPending = pendingAssign?.id === photo.id;
+                  const canAssign = !photo.assigned && !photo.uploading && !photo.error && !!photo.objectPath;
+                  return (
+                    <SortableThumbnail key={photo.id} photo={photo}>
+                      <div
+                        className={`relative w-20 h-20 rounded overflow-hidden border-2 flex-shrink-0 transition-all
+                          ${photo.hidden ? "opacity-40" : ""}
+                          ${isPending ? "border-primary shadow-md shadow-primary/30" : canAssign ? "border-border cursor-pointer hover:border-primary/60" : "border-border"}`}
+                        onClick={() => canAssign && onAssign(photo)}
+                        title={isPending ? "Selected — click a log row to assign, or Crop/Deselect above" : canAssign ? "Click to assign to a log row" : undefined}
                       >
-                        <ImageIcon className="h-3 w-3" />
-                      </button>
-                    )}
-                    {!photo.uploading && !photo.analyzingQuality && !photo.assigned && !photo.error && !!photo.objectPath && (
-                      <button onClick={() => onCropRequest(photo)}
-                        className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
-                        title="Crop">
-                        <Crop className="h-3 w-3" />
-                      </button>
-                    )}
-                    {maxFileSizeBytes && photo.fileSize != null && photo.fileSize > maxFileSizeBytes && !photo.uploading && !resizingIds.has(photo.id) && (
-                      <button onClick={() => onResizeRequest([photo])}
-                        className="p-0.5 rounded text-orange-500 hover:text-orange-600 hover:bg-orange-50 transition-colors"
-                        title={`Resize to under ${formatBytes(maxFileSizeBytes)}`}>
-                        <Minimize2 className="h-3 w-3" />
-                      </button>
-                    )}
-                    {!photo.uploading && (
-                      <button onClick={() => onRemove(photo.id)}
-                        className="p-0.5 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                        title="Remove">
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                        <img src={photo.previewUrl} alt={photo.fileName} className="w-full h-full object-cover" />
+                        {(photo.uploading || photo.analyzingQuality) && (
+                          <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                            <Loader2 className="h-4 w-4 text-white animate-spin" />
+                          </div>
+                        )}
+                        {!photo.objectPath && !photo.uploading && !photo.error && !photo.analyzingQuality && (
+                          <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                            <Upload className="h-4 w-4 text-white/80" />
+                          </div>
+                        )}
+                        {photo.assigned && !photo.uploading && (
+                          <div className="absolute inset-0 bg-green-500/20 flex items-center justify-center">
+                            <Check className="h-5 w-5 text-green-500 drop-shadow" />
+                          </div>
+                        )}
+                        {photo.error && (
+                          <div className="absolute inset-0 bg-destructive/20 flex items-center justify-center">
+                            <X className="h-4 w-4 text-destructive" />
+                          </div>
+                        )}
+                        {photo.stamped && (
+                          <div className="absolute top-0 left-0 bg-black/60 rounded-br px-0.5">
+                            <Clock className="h-2.5 w-2.5 text-orange-400" />
+                          </div>
+                        )}
+                        {photo.quality && !photo.uploading && (
+                          <QualityBadge q={photo.quality} />
+                        )}
+                        {maxFileSizeBytes && photo.fileSize != null && photo.fileSize > maxFileSizeBytes && (
+                          <div className="absolute bottom-0 right-0 bg-orange-500/90 rounded-tl px-1 py-0.5 leading-none">
+                            <span className="text-[8px] font-bold text-white">{formatBytes(photo.fileSize)}</span>
+                          </div>
+                        )}
+                        {resizingIds.has(photo.id) && (
+                          <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
+                            <Loader2 className="h-4 w-4 text-white animate-spin" />
+                          </div>
+                        )}
+                      </div>
+                      <span className="text-[9px] font-mono text-muted-foreground text-center leading-tight w-full truncate px-0.5" title={photo.fileName}>
+                        {photo.fileName}
+                      </span>
+                      {photo.preMatchLabel && !photo.assigned && (
+                        <span className="text-[8px] font-mono text-emerald-600 text-center leading-tight" title={`Will assign to: ${photo.preMatchLabel}`}>
+                          → {photo.preMatchLabel}
+                        </span>
+                      )}
+                      <div className="flex items-center gap-0.5">
+                        {canAssign && (
+                          <button
+                            onClick={() => onAssign(photo)}
+                            className={`p-0.5 rounded transition-colors ${isPending ? "bg-primary text-white" : "text-muted-foreground hover:text-primary hover:bg-primary/10"}`}
+                            title={isPending ? "Deselect" : "Select to assign"}
+                          >
+                            <ImageIcon className="h-3 w-3" />
+                          </button>
+                        )}
+                        {!photo.uploading && !photo.analyzingQuality && !photo.assigned && !photo.error && !!photo.objectPath && (
+                          <button onClick={() => onCropRequest(photo)}
+                            className="p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
+                            title="Crop">
+                            <Crop className="h-3 w-3" />
+                          </button>
+                        )}
+                        {maxFileSizeBytes && photo.fileSize != null && photo.fileSize > maxFileSizeBytes && !photo.uploading && !resizingIds.has(photo.id) && (
+                          <button onClick={() => onResizeRequest([photo])}
+                            className="p-0.5 rounded text-orange-500 hover:text-orange-600 hover:bg-orange-50 transition-colors"
+                            title={`Resize to under ${formatBytes(maxFileSizeBytes)}`}>
+                            <Minimize2 className="h-3 w-3" />
+                          </button>
+                        )}
+                        {!photo.uploading && (
+                          <button onClick={() => onRemove(photo.id)}
+                            className="p-0.5 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                            title="Remove">
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    </SortableThumbnail>
+                  );
+                })}
+              </div>
+            </SortableContext>
+          </DndContext>
         )}
       </CardContent>
     </Card>
@@ -4072,6 +4124,21 @@ export default function PhotosWorking() {
     if (pendingAssign?.id === id) setPendingAssign(null);
   };
 
+  const handleReorderStaged = (newVisibleIds: string[]) => {
+    setStaged((prev) => {
+      const visibleSet = new Set(newVisibleIds);
+      const visibleMap = new Map(prev.filter((p) => visibleSet.has(p.id)).map((p) => [p.id, p]));
+      const reordered = newVisibleIds.map((id) => visibleMap.get(id)!).filter(Boolean);
+      const visibleIndices = prev.reduce<number[]>((acc, p, i) => {
+        if (visibleSet.has(p.id)) acc.push(i);
+        return acc;
+      }, []);
+      const result = [...prev];
+      reordered.forEach((p, i) => { result[visibleIndices[i]] = p; });
+      return result;
+    });
+  };
+
   const handleCropped = (updates: CropUpdate[]) => {
     setStaged((prev) =>
       prev.map((p) => {
@@ -4124,6 +4191,7 @@ export default function PhotosWorking() {
           onFiles={handleFiles}
           onAssign={handleStagedClick}
           onRemove={handleRemoveStaged}
+          onReorder={handleReorderStaged}
           onAutoSelect={handleAutoSelect}
           onCropRequest={(photo) => setCropTarget(photo)}
           onStampDates={handleStampDates}

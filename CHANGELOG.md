@@ -946,3 +946,11 @@ Templates were previously stored in each device's localStorage, meaning differen
 - `SortableContext` is placed inside `<TableBody>` for correct dnd-kit wiring; `DndContext` sits outside the `<table>` element
 - On drag end: optimistic reorder via `queryClient.setQueryData`, then `useReorderPhotoEntries` persists new `sortOrder` to the server with `queryClient.invalidateQueries` on success
 - `FlatEntriesTable` renders `<LogEntries>` directly (not wrapped in Table/TableBody) when `activeLogs.length === 1`; multi-log view keeps the existing flat sorted table unchanged
+
+## Drag-and-drop reordering for staged photo thumbnails
+
+- Added `SortableThumbnail` component using `useSortable` from `@dnd-kit/sortable` — wraps each thumbnail card in the DropZone strip
+- Added `onReorder` prop to `DropZone`; on drag end, calls `onReorder(newVisibleIds)` with the reordered visible photo IDs
+- `handleReorderStaged` in the parent splices the reordered visible photos back into their original positions within the full `staged` array, preserving relative order of hidden/assigned photos
+- Drag activation requires 6px pointer movement so clicks (to assign a photo to a row) still work normally; uses `rectSortingStrategy` for the wrapping flex grid layout
+- `DndContext` sits above the flex container (not inside it), avoiding any invalid DOM nesting
