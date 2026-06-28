@@ -52,13 +52,6 @@ export default function Dashboard() {
   const [exportInitials, setExportInitials] = useState("");
   const [isExporting, setIsExporting] = useState(false);
 
-  const eligibleLogs = useMemo(
-    () => sortedLogs.filter((l) => !isTempId(l.id)) as (PhotoLog & { id: number })[],
-    [sortedLogs],
-  );
-  const allSelected = eligibleLogs.length > 0 && eligibleLogs.every((l) => selectedIds.has(l.id));
-  const someSelected = eligibleLogs.some((l) => selectedIds.has(l.id));
-
   const toggleSelect = (id: number) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -133,6 +126,13 @@ export default function Dashboard() {
       default: return copy; // date-asc = server order
     }
   }, [logs, sortBy]);
+
+  const eligibleLogs = useMemo(
+    () => sortedLogs.filter((l) => !isTempId(l.id)) as (PhotoLog & { id: number })[],
+    [sortedLogs],
+  );
+  const allSelected = eligibleLogs.length > 0 && eligibleLogs.every((l) => selectedIds.has(l.id));
+  const someSelected = eligibleLogs.some((l) => selectedIds.has(l.id));
 
   const handleArchive = (id: number, title: string) => {
     archiveLog.mutate(
