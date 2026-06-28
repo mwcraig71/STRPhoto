@@ -123,6 +123,8 @@ export function exportPhotoLogToPDF(
 
     // Column headers
     const headers: string[] = [];
+    headers.push("DSO");
+    headers.push("Photo Name");
     if (isDefect && !hc?.defFua) headers.push(fuaLabel);
     headers.push("Photo #");
     if (!hc?.photoEnd) headers.push("End #");
@@ -152,6 +154,8 @@ export function exportPhotoLogToPDF(
 
       for (const e of items) {
         const row: string[] = [];
+        row.push(e.dso != null ? String(e.dso) : "");
+        row.push(e.photoName || "");
         if (isDefect && !hc?.defFua) row.push(e.fua ? "✓" : "");
         row.push(photoNumDisplay(e));
         if (!hc?.photoEnd) row.push(e.photoEndNumber || "");
@@ -167,13 +171,15 @@ export function exportPhotoLogToPDF(
     // Column widths
     const colStyles: Record<number, object> = {};
     let ci = 0;
+    colStyles[ci++] = { cellWidth: 28, halign: "center" };
+    colStyles[ci++] = { cellWidth: 72 };
     if (isDefect && !hc?.defFua) { colStyles[ci++] = { cellWidth: 26, halign: "center" }; }
-    colStyles[ci++] = { cellWidth: 48, halign: "center" };
-    if (!hc?.photoEnd) colStyles[ci++] = { cellWidth: 40, halign: "center" };
-    if (isDefect) colStyles[ci++] = { cellWidth: 90 };
-    if (!isNC && !(isDefect ? hc?.defLocation : hc?.invLocation)) colStyles[ci++] = { cellWidth: 80 };
+    colStyles[ci++] = { cellWidth: 40, halign: "center" };
+    if (!hc?.photoEnd) colStyles[ci++] = { cellWidth: 36, halign: "center" };
+    if (isDefect) colStyles[ci++] = { cellWidth: 80 };
+    if (!isNC && !(isDefect ? hc?.defLocation : hc?.invLocation)) colStyles[ci++] = { cellWidth: 68 };
     colStyles[ci++] = { cellWidth: "auto" };
-    if (!(isDefect ? hc?.defLooking : hc?.invLooking)) colStyles[ci++] = { cellWidth: 76 };
+    if (!(isDefect ? hc?.defLooking : hc?.invLooking)) colStyles[ci++] = { cellWidth: 64 };
     if (!isDefect) colStyles[ci++] = { cellWidth: 24, halign: "center" };
 
     autoTable(doc, {

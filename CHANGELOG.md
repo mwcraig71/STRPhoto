@@ -971,3 +971,9 @@ Templates were previously stored in each device's localStorage, meaning differen
 - Clicking a sort column header (DSO or Category) clears `localOrder` and restores computed sort
 - On drag end: `localOrder` is updated optimistically; for each log whose entries changed relative order, `useReorderPhotoEntries` persists new `sortOrder` values — cross-log reordering is reflected locally in the session
 - `DndContext` sits outside `<Table>` (correct nesting); `SortableContext` wraps the `pagedEntries.map` inside `<TableBody>`; colSpan values updated from 8/9 → 9/10 to account for the new handle column
+
+## PDF export: added DSO and Photo Name columns
+
+- Both the Inventory and Defect sections now include a **DSO** column (first) and a **Photo Name** column (second), matching the Excel export layout
+- Rows are ordered by `sortOrder` — the same sequence shown in the app — so DSO values appear in app display order
+- Column widths adjusted to accommodate the two new columns without overflowing letter-size portrait pages
