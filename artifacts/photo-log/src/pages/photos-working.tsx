@@ -12,6 +12,7 @@ import {
   useCreatePhotoEntry,
   useUpdatePhotoLog,
   useDeletePhotoLog,
+  useReorderPhotoEntries,
   getListPhotoEntriesQueryKey,
   getListPhotoLogsQueryKey,
 } from "@workspace/api-client-react";
@@ -25,12 +26,27 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   Upload, ImageIcon, ExternalLink, Loader2,
   X, Check, Eye, EyeOff, Crop, Clock, Download, Trash2, ArrowLeft, Minimize2, Pencil, FileText, AlertCircle,
-  Wand2, AlertTriangle, ChevronDown, FileSpreadsheet, Archive, CloudUpload,
+  Wand2, AlertTriangle, ChevronDown, FileSpreadsheet, Archive, CloudUpload, GripVertical,
 } from "lucide-react";
 import AppNav from "@/components/app-nav";
 import { format } from "date-fns";
 import { generatePhotoReport } from "@/lib/report-generator";
 import * as XLSX from "xlsx";
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  verticalListSortingStrategy,
+  useSortable,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -1661,7 +1677,74 @@ function PhotoCell({ entry, logId }: { entry: any; logId: number }) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Log entries (table rows for one log)
+// Sortable entry row (drag handle + all data cells)
+// ─────────────────────────────────────────────────────────────────────────────
+function SortableEntryRow({ entry, logId, pendingAssign, onRowClick }: {
+  entry: any;
+  logId: number;
+  pendingAssign: StagedPhoto | null;
+  onRowClick: (entry: any) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: entry.id });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 10 : 0,
+    opacity: isDragging ? 0.8 : 1,
+  };
+  const isTarget = !!pendingAssign && !entry.photoUrl;
+  return (
+    <TableRow
+      ref={setNodeRef}
+      style={style}
+      className={`transition-colors ${isTarget ? "bg-primary/10 hover:bg-primary/20 cursor-pointer ring-1 ring-inset ring-primary/30" : "hover:bg-muted/30"}`}
+      onClick={() => isTarget && onRowClick(entry)}
+      title={isTarget ? `Assign "${pendingAssign!.fileName}" to this row` : undefined}
+    >
+      <TableCell className="p-2 w-8 text-muted-foreground/40" onClick={(e) => e.stopPropagation()}>
+        <span
+          {...attributes}
+          {...listeners}
+          className="cursor-grab active:cursor-grabbing hover:text-muted-foreground transition-colors block p-0.5 rounded"
+          title="Drag to reorder"
+        >
+          <GripVertical className="h-4 w-4" />
+        </span>
+      </TableCell>
+      <TableCell className="p-2"><PhotoCell entry={entry} logId={logId} /></TableCell>
+      <TableCell className="p-2 font-mono text-sm text-muted-foreground w-20">{entry.photoNumber || "—"}</TableCell>
+      <TableCell className="p-2 text-sm font-medium w-32">{entry.category || ""}</TableCell>
+      <TableCell className="p-2 text-sm max-w-xs">
+        {entry.description || <span className="text-muted-foreground italic">No description</span>}
+      </TableCell>
+      <TableCell className="p-2 text-sm text-muted-foreground w-36">{entry.looking || entry.location || ""}</TableCell>
+      <TableCell className="p-2 w-24">
+        {entry.photoUrl ? (
+          <div className="flex flex-col gap-0.5">
+            <a
+              href={`/api/storage${entry.photoUrl}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-primary hover:underline flex items-center gap-1"
+              onClick={(e) => e.stopPropagation()}
+            >
+              View <ExternalLink className="h-3 w-3" />
+            </a>
+            {entry.photoName && (
+              <span className="text-[10px] font-mono text-muted-foreground leading-tight">{entry.photoName}</span>
+            )}
+          </div>
+        ) : isTarget
+          ? <span className="text-xs text-primary font-medium animate-pulse">Click to assign</span>
+          : <span className="text-xs text-muted-foreground">No photo</span>
+        }
+      </TableCell>
+    </TableRow>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Log entries (table rows for one log, with drag-and-drop reordering)
 // ─────────────────────────────────────────────────────────────────────────────
 function LogEntries({ log, pendingAssign, onAssigned }: {
   log: any;
@@ -1672,12 +1755,36 @@ function LogEntries({ log, pendingAssign, onAssigned }: {
   const updateEntry = useUpdatePhotoEntry();
   const updateLog = useUpdatePhotoLog();
   const deleteLog = useDeletePhotoLog();
+  const reorderEntries = useReorderPhotoEntries();
   const [confirmAction, setConfirmAction] = useState<"archive" | "delete" | null>(null);
   const [isActing, setIsActing] = useState(false);
 
   const { data: entries, isLoading } = useListPhotoEntries(log.id, {
     query: { enabled: true, queryKey: getListPhotoEntriesQueryKey(log.id) },
   });
+
+  const [orderedEntries, setOrderedEntries] = useState<any[]>([]);
+  useEffect(() => {
+    if (entries) setOrderedEntries(entries);
+  }, [entries]);
+
+  const sensors = useSensors(useSensor(PointerSensor));
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    setOrderedEntries((prev) => {
+      const oldIndex = prev.findIndex((e) => e.id === active.id);
+      const newIndex = prev.findIndex((e) => e.id === over.id);
+      const next = arrayMove(prev, oldIndex, newIndex);
+      queryClient.setQueryData(getListPhotoEntriesQueryKey(log.id), next);
+      reorderEntries.mutate(
+        { logId: log.id, data: { entries: next.map((e, i) => ({ id: e.id, sortOrder: i })) } },
+        { onSuccess: () => queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(log.id) }) }
+      );
+      return next;
+    });
+  };
 
   const handleRowClick = (entry: any) => {
     if (!pendingAssign?.objectPath) return;
@@ -1711,77 +1818,78 @@ function LogEntries({ log, pendingAssign, onAssigned }: {
 
   return (
     <>
-      <TableRow className="bg-primary/5 hover:bg-primary/5 pointer-events-none select-none">
-        <TableCell colSpan={6} className="py-1.5 px-3">
-          <div className="flex items-center gap-3">
-            <div className="flex flex-col gap-0 min-w-0">
-              <span className="text-sm font-bold font-mono text-foreground leading-tight">
-                {log.structureId || log.title || "Untitled"}
-              </span>
-              <span className="text-xs text-muted-foreground font-mono">Log #{log.id}</span>
-            </div>
-            {log.date && <span className="text-xs text-muted-foreground">{format(new Date(log.date + "T00:00:00"), "MMM d, yyyy")}</span>}
-            {log.state && <Badge variant="outline" className="text-xs py-0">{log.state}</Badge>}
-            <div className="ml-auto flex items-center gap-1 pointer-events-auto">
-              <Link href={`/logs/${log.id}`} className="flex items-center gap-1 text-xs text-primary hover:underline">
-                Open Log <ExternalLink className="h-3 w-3" />
-              </Link>
-              <Button
-                variant="ghost" size="sm"
-                className="h-6 gap-1 text-xs text-muted-foreground hover:text-foreground px-2"
-                onClick={() => setConfirmAction("archive")}
-              >
-                <Archive className="h-3 w-3" /> Archive
-              </Button>
-              <Button
-                variant="ghost" size="sm"
-                className="h-6 gap-1 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 px-2"
-                onClick={() => setConfirmAction("delete")}
-              >
-                <Trash2 className="h-3 w-3" /> Delete
-              </Button>
-            </div>
-          </div>
-        </TableCell>
-      </TableRow>
-      {isLoading ? (
-        <TableRow><TableCell colSpan={6} className="text-center py-4 text-muted-foreground">Loading entries…</TableCell></TableRow>
-      ) : !entries || entries.length === 0 ? (
-        <TableRow><TableCell colSpan={6} className="text-center py-3 text-muted-foreground italic text-sm">No entries in {log.title}</TableCell></TableRow>
-      ) : entries.map((entry) => {
-        const isTarget = !!pendingAssign && !entry.photoUrl;
-        return (
-          <TableRow key={entry.id}
-            className={`transition-colors ${isTarget ? "bg-primary/10 hover:bg-primary/20 cursor-pointer ring-1 ring-inset ring-primary/30" : "hover:bg-muted/30"}`}
-            onClick={() => isTarget && handleRowClick(entry)}
-            title={isTarget ? `Assign "${pendingAssign!.fileName}" to this row` : undefined}>
-            <TableCell className="p-2"><PhotoCell entry={entry} logId={log.id} /></TableCell>
-            <TableCell className="p-2 font-mono text-sm text-muted-foreground w-20">{entry.photoNumber || "—"}</TableCell>
-            <TableCell className="p-2 text-sm font-medium w-32">{entry.category || ""}</TableCell>
-            <TableCell className="p-2 text-sm max-w-xs">
-              {entry.description || <span className="text-muted-foreground italic">No description</span>}
-            </TableCell>
-            <TableCell className="p-2 text-sm text-muted-foreground w-36">{entry.looking || entry.location || ""}</TableCell>
-            <TableCell className="p-2 w-24">
-              {entry.photoUrl ? (
-                <div className="flex flex-col gap-0.5">
-                  <a href={`/api/storage${entry.photoUrl}`} target="_blank" rel="noopener noreferrer"
-                    className="text-xs text-primary hover:underline flex items-center gap-1"
-                    onClick={(e) => e.stopPropagation()}>View <ExternalLink className="h-3 w-3" /></a>
-                  {entry.photoName && (
-                    <span className="text-[10px] font-mono text-muted-foreground leading-tight">{entry.photoName}</span>
-                  )}
+      {/* DndContext wraps the whole table so its announcer div is not inside <tbody> */}
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <Table>
+          <TableHeader className="bg-card sticky top-0 z-10 shadow-sm">
+            <TableRow>
+              <TableHead className="w-8 px-2" title="Drag to reorder" />
+              <TableHead className="w-16">Photo</TableHead>
+              <TableHead className="w-20 font-mono text-xs">#</TableHead>
+              <TableHead className="w-32">Category</TableHead>
+              <TableHead>Description</TableHead>
+              <TableHead className="w-36">Direction</TableHead>
+              <TableHead className="w-24">Link / Name</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {/* Log metadata row */}
+            <TableRow className="bg-primary/5 hover:bg-primary/5 pointer-events-none select-none">
+              <TableCell colSpan={7} className="py-1.5 px-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex flex-col gap-0 min-w-0">
+                    <span className="text-sm font-bold font-mono text-foreground leading-tight">
+                      {log.structureId || log.title || "Untitled"}
+                    </span>
+                    <span className="text-xs text-muted-foreground font-mono">Log #{log.id}</span>
+                  </div>
+                  {log.date && <span className="text-xs text-muted-foreground">{format(new Date(log.date + "T00:00:00"), "MMM d, yyyy")}</span>}
+                  {log.state && <Badge variant="outline" className="text-xs py-0">{log.state}</Badge>}
+                  <div className="ml-auto flex items-center gap-1 pointer-events-auto">
+                    <Link href={`/logs/${log.id}`} className="flex items-center gap-1 text-xs text-primary hover:underline">
+                      Open Log <ExternalLink className="h-3 w-3" />
+                    </Link>
+                    <Button
+                      variant="ghost" size="sm"
+                      className="h-6 gap-1 text-xs text-muted-foreground hover:text-foreground px-2"
+                      onClick={() => setConfirmAction("archive")}
+                    >
+                      <Archive className="h-3 w-3" /> Archive
+                    </Button>
+                    <Button
+                      variant="ghost" size="sm"
+                      className="h-6 gap-1 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 px-2"
+                      onClick={() => setConfirmAction("delete")}
+                    >
+                      <Trash2 className="h-3 w-3" /> Delete
+                    </Button>
+                  </div>
                 </div>
-              ) : isTarget
-                ? <span className="text-xs text-primary font-medium animate-pulse">Click to assign</span>
-                : <span className="text-xs text-muted-foreground">No photo</span>
-              }
-            </TableCell>
-          </TableRow>
-        );
-      })}
+              </TableCell>
+            </TableRow>
+            {/* Entry rows */}
+            {isLoading ? (
+              <TableRow><TableCell colSpan={7} className="text-center py-4 text-muted-foreground">Loading entries…</TableCell></TableRow>
+            ) : orderedEntries.length === 0 ? (
+              <TableRow><TableCell colSpan={7} className="text-center py-3 text-muted-foreground italic text-sm">No entries in {log.title}</TableCell></TableRow>
+            ) : (
+              <SortableContext items={orderedEntries.map((e) => e.id)} strategy={verticalListSortingStrategy}>
+                {orderedEntries.map((entry) => (
+                  <SortableEntryRow
+                    key={entry.id}
+                    entry={entry}
+                    logId={log.id}
+                    pendingAssign={pendingAssign}
+                    onRowClick={handleRowClick}
+                  />
+                ))}
+              </SortableContext>
+            )}
+          </TableBody>
+        </Table>
+      </DndContext>
 
-      {/* ── Archive / Delete confirmation dialog ─────────────────────────── */}
+      {/* Archive / Delete confirmation — rendered outside the table to avoid invalid nesting */}
       <Dialog open={confirmAction !== null} onOpenChange={(open) => { if (!open && !isActing) setConfirmAction(null); }}>
         <DialogContent>
           <DialogHeader>
@@ -2871,6 +2979,12 @@ function FlatEntriesTable({
 
       {/* Table */}
       <div className="flex-1 overflow-auto">
+        {activeLogs.length === 1 ? (
+          /* ── Single-log view: drag-to-reorder (LogEntries owns its Table) ── */
+          <LogEntries log={activeLogs[0]} pendingAssign={pendingAssign} onAssigned={onAssigned} />
+        ) : (
+        /* ── Multi-log view: flat sorted table ──────────────────────── */
+        <>
         {entryTypeFilter === "defect" && (
           <datalist id="pw-defect-cats">
             {Array.from(defectCategoryDefaults.keys()).map((cat) => (
@@ -3047,6 +3161,8 @@ function FlatEntriesTable({
             )}
           </TableBody>
         </Table>
+        </>
+        )}
       </div>
 
       {/* Pagination footer */}

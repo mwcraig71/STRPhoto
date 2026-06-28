@@ -937,3 +937,12 @@ Templates were previously stored in each device's localStorage, meaning differen
 - Logs without a structure ID (e.g. synced from the phone without one set) link to `/photos/__noid_{id}` — the same key the photos-working page already uses
 - Resolves discoverability issue: after a phone sync, users can now click **Photos** on the new log row and immediately see their synced photo thumbnails in the working page
 - Increased table colSpan from 6 → 7 for loading/empty states
+
+## Drag-and-drop reordering in Photos Working single-log view
+
+- Added `GripVertical` drag handle column to the single-log entry table in `photos-working.tsx`
+- Created `SortableEntryRow` component using `useSortable` from `@dnd-kit/sortable` — mirrors the pattern in `photo-log-editor.tsx`
+- `LogEntries` component now owns its full `<Table>` (with `<TableHeader>`) and wraps it in `<DndContext>` so the accessibility announcer `<div>` never lands inside `<tbody>`
+- `SortableContext` is placed inside `<TableBody>` for correct dnd-kit wiring; `DndContext` sits outside the `<table>` element
+- On drag end: optimistic reorder via `queryClient.setQueryData`, then `useReorderPhotoEntries` persists new `sortOrder` to the server with `queryClient.invalidateQueries` on success
+- `FlatEntriesTable` renders `<LogEntries>` directly (not wrapped in Table/TableBody) when `activeLogs.length === 1`; multi-log view keeps the existing flat sorted table unchanged
