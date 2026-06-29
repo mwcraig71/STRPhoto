@@ -223,6 +223,9 @@ const templateUpdateSchema = z.object({
   hiddenColumns: z.object({
     invLooking: z.boolean().optional(),
     invLocation: z.boolean().optional(),
+    invRepairCategory: z.boolean().optional(),
+    invCommentStatus: z.boolean().optional(),
+    invReportFlag: z.boolean().optional(),
     defLooking: z.boolean().optional(),
     defLocation: z.boolean().optional(),
     defFua: z.boolean().optional(),

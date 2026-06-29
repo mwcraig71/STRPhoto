@@ -930,6 +930,12 @@ components:
           type: boolean
         invLocation:
           type: boolean
+        invRepairCategory:
+          type: boolean
+        invCommentStatus:
+          type: boolean
+        invReportFlag:
+          type: boolean
         defLooking:
           type: boolean
         defLocation:

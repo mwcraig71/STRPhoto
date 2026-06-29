@@ -623,6 +623,9 @@ export const ListTemplatesResponseItem = zod.object({
     .object({
       invLooking: zod.boolean().optional(),
       invLocation: zod.boolean().optional(),
+      invRepairCategory: zod.boolean().optional(),
+      invCommentStatus: zod.boolean().optional(),
+      invReportFlag: zod.boolean().optional(),
       defLooking: zod.boolean().optional(),
       defLocation: zod.boolean().optional(),
       defFua: zod.boolean().optional(),
@@ -701,6 +704,9 @@ export const UpdateTemplateBody = zod.object({
     .object({
       invLooking: zod.boolean().optional(),
       invLocation: zod.boolean().optional(),
+      invRepairCategory: zod.boolean().optional(),
+      invCommentStatus: zod.boolean().optional(),
+      invReportFlag: zod.boolean().optional(),
       defLooking: zod.boolean().optional(),
       defLocation: zod.boolean().optional(),
       defFua: zod.boolean().optional(),
@@ -738,6 +744,9 @@ export const UpdateTemplateResponse = zod.object({
     .object({
       invLooking: zod.boolean().optional(),
       invLocation: zod.boolean().optional(),
+      invRepairCategory: zod.boolean().optional(),
+      invCommentStatus: zod.boolean().optional(),
+      invReportFlag: zod.boolean().optional(),
       defLooking: zod.boolean().optional(),
       defLocation: zod.boolean().optional(),
       defFua: zod.boolean().optional(),
@@ -830,6 +839,9 @@ export const ReplaceTemplateEntriesResponse = zod.object({
     .object({
       invLooking: zod.boolean().optional(),
       invLocation: zod.boolean().optional(),
+      invRepairCategory: zod.boolean().optional(),
+      invCommentStatus: zod.boolean().optional(),
+      invReportFlag: zod.boolean().optional(),
       defLooking: zod.boolean().optional(),
       defLocation: zod.boolean().optional(),
       defFua: zod.boolean().optional(),

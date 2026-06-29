@@ -362,6 +362,9 @@ export interface PhotoLogSummary {
 export interface ColumnVisibility {
   invLooking?: boolean;
   invLocation?: boolean;
+  invRepairCategory?: boolean;
+  invCommentStatus?: boolean;
+  invReportFlag?: boolean;
   defLooking?: boolean;
   defLocation?: boolean;
   defFua?: boolean;
