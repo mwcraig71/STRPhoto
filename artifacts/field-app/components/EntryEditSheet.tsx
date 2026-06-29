@@ -3,7 +3,7 @@ import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { router } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { CameraResult, consumeCameraResult, hasCameraResult } from "@/lib/cameraResult";
 import { setCameraParams } from "@/lib/cameraParams";
 import {
@@ -81,6 +81,8 @@ export function EntryEditSheet({
   const [reportFlag, setReportFlag] = useState(false);
   const [localPhotoUri, setLocalPhotoUri] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const [showAddAnother, setShowAddAnother] = useState(false);
+  const pendingMultiPhotoRef = useRef<CameraResult | null>(null);
   const [photoFullscreen, setPhotoFullscreen] = useState(false);
   const [telemetry, setTelemetry] = useState<{
     gpsLat: number | null;
@@ -217,25 +219,18 @@ export function EntryEditSheet({
         });
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
-        // For defect entries, offer to add another photo of the same defect.
+        // For defect entries, reveal the inline "Add Another Photo" button.
         if (entry?.entry_type === "defect" && onAddAnotherPhoto) {
-          Alert.alert(
-            "Photo Saved",
-            "Add another photo of this same defect?",
-            [
-              { text: "Done", style: "cancel" },
-              {
-                text: "Add Another Photo",
-                onPress: () => onAddAnotherPhoto(result),
-              },
-            ]
-          );
+          pendingMultiPhotoRef.current = result;
+          setShowAddAnother(true);
         }
       }
     } else {
       rewriter.reset();
       // Clear telemetry so it cannot bleed into the next entry opened.
       setTelemetry(null);
+      setShowAddAnother(false);
+      pendingMultiPhotoRef.current = null;
     }
   }, [visible]);
 
@@ -730,6 +725,24 @@ export function EntryEditSheet({
             </View>
           )}
 
+          {/* Add Another Photo — shown for defect entries after a fresh camera shot */}
+          {showAddAnother && isDefect && onAddAnotherPhoto && (
+            <TouchableOpacity
+              style={[styles.addAnotherBtn, { borderColor: "#f59e0b", backgroundColor: "#f59e0b18" }]}
+              activeOpacity={0.75}
+              onPress={() => {
+                const r = pendingMultiPhotoRef.current;
+                if (!r) return;
+                pendingMultiPhotoRef.current = null;
+                setShowAddAnother(false);
+                onAddAnotherPhoto(r);
+              }}
+            >
+              <Feather name="camera" size={16} color="#f59e0b" />
+              <Text style={[styles.addAnotherBtnText, { color: "#f59e0b" }]}>Add Another Photo of This Defect</Text>
+            </TouchableOpacity>
+          )}
+
           {/* Delete / Duplicate */}
           <View style={styles.secondaryActions}>
             <TouchableOpacity
@@ -996,6 +1009,18 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   secondaryBtnText: { fontSize: 14, fontFamily: "Inter_500Medium" },
+  // Add Another Photo button (defect multi-photo)
+  addAnotherBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1.5,
+    borderRadius: 10,
+    paddingVertical: 13,
+    marginTop: 4,
+  },
+  addAnotherBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
   // Footer
   footer: {
     paddingHorizontal: 20,

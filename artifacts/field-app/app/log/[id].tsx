@@ -155,43 +155,12 @@ export default function LogDetailScreen() {
           });
           refresh();
 
-          // Offer multi-photo continuation for defect entries.
+          // No popup — if entry is a defect, open the edit sheet so the
+          // "Add Another Photo" button is visible there.
           const savedEntry = getEntry(entryId);
           if (savedEntry?.entry_type === "defect") {
-            Alert.alert(
-              "Photo Saved",
-              "Add another photo of this same defect?",
-              [
-                {
-                  text: "Done",
-                  style: "cancel",
-                  onPress: () => {
-                    multiPhotoGroupRef.current = null;
-                    multiPhotoNextSeqRef.current = 2;
-                  },
-                },
-                {
-                  text: "Add Another Photo",
-                  onPress: () => {
-                    const groupId = multiPhotoGroupRef.current ?? entryId;
-                    const nextSeq = multiPhotoNextSeqRef.current;
-                    // First "add another": stamp the original entry as seq 1.
-                    if (multiPhotoGroupRef.current === null) {
-                      setMultiPhotoGroup(entryId, entryId, 1);
-                      multiPhotoGroupRef.current = entryId;
-                    }
-                    multiPhotoNextSeqRef.current = nextSeq + 1;
-                    const clone = createMultiPhotoClone(groupId, groupId, nextSeq);
-                    if (clone) {
-                      pendingCameraEntryIdRef.current = clone.id;
-                      setCameraParams({ isFua: !!savedEntry.fua, templateId: log?.state ?? null });
-                      refresh();
-                      router.push("/camera");
-                    }
-                  },
-                },
-              ]
-            );
+            setEditing(savedEntry);
+            setSheetOpen(true);
           }
         }
         return;

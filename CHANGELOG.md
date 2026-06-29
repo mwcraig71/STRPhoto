@@ -4,6 +4,15 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-29 — Replace multi-photo popup with inline button in edit sheet
+
+### Field App
+- Removed the "Add Another Photo?" `Alert.alert()` popup from both the sheet path and the row-camera path.
+- **Edit sheet**: after a defect photo is taken and the sheet reopens, an amber "Add Another Photo of This Defect" button appears below the photo preview. Tapping it starts the clone+camera flow; ignoring it (just scrolling past) leaves the entry as-is. The button clears automatically when the sheet is closed.
+- **Row-camera path**: after saving a defect photo via the row camera icon, the edit sheet now opens automatically for that entry, where the "Add Another" button is visible — consistent with the sheet-first UX.
+
+---
+
 ## 2026-06-29 — Fix: "Looking" column missing from defect tab in Settings
 
 ### Web App (Settings)
