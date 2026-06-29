@@ -22,7 +22,7 @@ import { useColors } from "@/hooks/useColors";
 import { useLog } from "@/hooks/useLogs";
 import { LocalEntry, createEntry, updateEntry, duplicateEntry, deleteEntry, setLogComplete, getEntry, setMultiPhotoGroup, createMultiPhotoClone } from "@/lib/logsDb";
 import { getTemplateHiddenColumns, getTemplateFuaLabel } from "@/lib/categoriesDb";
-import { hasCameraResult, consumeCameraResult } from "@/lib/cameraResult";
+import { hasCameraResult, consumeCameraResult, CameraResult } from "@/lib/cameraResult";
 import { setCameraParams } from "@/lib/cameraParams";
 import { getDb } from "@/lib/db";
 import { enqueue } from "@/lib/syncQueue";
@@ -210,6 +210,64 @@ export default function LogDetailScreen() {
     setSheetOpen(false);
     router.push("/camera");
   }, []);
+
+  // Called by EntryEditSheet when a defect photo was just taken and the user
+  // wants to add another. Saves the photo to the entry immediately (bypassing
+  // the sheet save flow), creates a clone, and launches the camera for the clone.
+  const handleAddAnotherPhotoFromSheet = useCallback((result: CameraResult) => {
+    if (!editing || Platform.OS === "web") return;
+    const entryId = editing.id;
+
+    // Save the captured photo to the original entry now.
+    const db = getDb();
+    const existing = db.getFirstSync<{ looking: string | null; location: string | null }>(
+      `SELECT looking, location FROM photo_entries WHERE id = ?`, [entryId]
+    );
+    const setLooking = !!result.headingLabel && !existing?.looking?.trim();
+    const setLocation = !!result.location && !existing?.location?.trim();
+    let sql = `UPDATE photo_entries SET local_photo=?, dirty=1, updated_at=?,
+      gps_lat=?, gps_lon=?, gps_accuracy_ft=?, altitude_ft=?, heading_deg=?`;
+    const args: (string | number | null)[] = [
+      result.uri, now(),
+      result.gpsLat, result.gpsLon, result.gpsAccuracyFt,
+      result.altitudeFt, result.headingDeg,
+    ];
+    if (setLooking)  { sql += ", looking=?";  args.push(result.headingLabel); }
+    if (setLocation) { sql += ", location=?"; args.push(result.location); }
+    sql += " WHERE id=?";
+    args.push(entryId);
+    db.runSync(sql, args);
+    enqueue("upload_photo", {
+      entryLocalId: entryId,
+      localUri: result.uri,
+      gpsLat: result.gpsLat,
+      gpsLon: result.gpsLon,
+      gpsAccuracyFt: result.gpsAccuracyFt,
+      altitudeFt: result.altitudeFt,
+      headingDeg: result.headingDeg,
+    });
+
+    // Stamp original as seq 1 (first "add another" call).
+    const groupId = multiPhotoGroupRef.current ?? entryId;
+    const nextSeq = multiPhotoNextSeqRef.current;
+    if (multiPhotoGroupRef.current === null) {
+      setMultiPhotoGroup(entryId, entryId, 1);
+      multiPhotoGroupRef.current = entryId;
+    }
+    multiPhotoNextSeqRef.current = nextSeq + 1;
+
+    // Create the clone and open the camera for it.
+    const clone = createMultiPhotoClone(groupId, groupId, nextSeq);
+    if (clone) {
+      pendingCameraEntryIdRef.current = clone.id;
+      setCameraParams({ isFua: !!editing.fua, templateId: log?.state ?? null });
+      setSheetOpen(false);
+      setEditing(null);
+      refresh();
+      router.push("/camera");
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, log?.state, refresh]);
 
   // Opens the full camera screen directly from an entry row (without opening
   // the edit sheet). useFocusEffect will save the result to the entry on return.
@@ -517,6 +575,7 @@ export default function LogDetailScreen() {
         onDuplicate={handleDuplicate}
         onDelete={handleDelete}
         onOpenCamera={handleOpenCamera}
+        onAddAnotherPhoto={Platform.OS !== "web" ? handleAddAnotherPhotoFromSheet : undefined}
       />
     </View>
   );

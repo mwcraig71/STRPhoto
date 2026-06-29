@@ -4,7 +4,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { consumeCameraResult, hasCameraResult } from "@/lib/cameraResult";
+import { CameraResult, consumeCameraResult, hasCameraResult } from "@/lib/cameraResult";
 import { setCameraParams } from "@/lib/cameraParams";
 import {
   ActivityIndicator,
@@ -60,11 +60,13 @@ interface Props {
   onDuplicate: () => void;
   onDelete: () => void;
   onOpenCamera?: () => void;
+  /** Called when the user just took a photo for a defect entry and wants another. */
+  onAddAnotherPhoto?: (result: CameraResult) => void;
 }
 
 export function EntryEditSheet({
   visible, entry, templateId, hiddenColumns, fuaLabel,
-  onClose, onSave, onDuplicate, onDelete, onOpenCamera,
+  onClose, onSave, onDuplicate, onDelete, onOpenCamera, onAddAnotherPhoto,
 }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -214,6 +216,21 @@ export function EntryEditSheet({
           headingDeg: result.headingDeg,
         });
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+        // For defect entries, offer to add another photo of the same defect.
+        if (entry?.entry_type === "defect" && onAddAnotherPhoto) {
+          Alert.alert(
+            "Photo Saved",
+            "Add another photo of this same defect?",
+            [
+              { text: "Done", style: "cancel" },
+              {
+                text: "Add Another Photo",
+                onPress: () => onAddAnotherPhoto(result),
+              },
+            ]
+          );
+        }
       }
     } else {
       rewriter.reset();

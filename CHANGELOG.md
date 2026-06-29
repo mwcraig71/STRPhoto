@@ -4,6 +4,14 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-29 — Fix: multi-photo alert missing from edit-sheet camera path
+
+### Field App
+- **Root cause**: "Add Another Photo?" alert was only wired to the row-camera path (`pendingCameraEntryIdRef`). When the user opens the camera from *inside* the edit sheet (the normal path — tap entry → sheet opens → tap camera button), the `EntryEditSheet.useEffect` consumed the camera result silently with no alert.
+- **Fix**: Added `onAddAnotherPhoto` prop to `EntryEditSheet`. After consuming a camera result for a defect entry, the sheet now shows the same "Add Another Photo / Done" alert. If the user picks "Add Another", the parent (`log/[id].tsx`) immediately saves the photo to the DB and upload queue, stamps the multi-photo group, creates a clone entry, closes the sheet, and launches the camera for the clone. Subsequent clones continue through the existing row-camera path, which already handles the alert.
+
+---
+
 ## 2026-06-29 — Multi-photo defect entries in Field App
 
 ### Field App
