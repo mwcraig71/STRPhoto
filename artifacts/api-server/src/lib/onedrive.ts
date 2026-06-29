@@ -1,6 +1,6 @@
 import { ReplitConnectors } from "@replit/connectors-sdk";
 
-const ONEDRIVE_ROOT = "Bridge Monkey";
+export const DEFAULT_ONEDRIVE_ROOT = "Bridge Monkey";
 const GRAPH_BASE = "https://graph.microsoft.com/v1.0";
 
 /**
@@ -42,12 +42,13 @@ async function graphFetch(
  */
 export async function uploadToOneDrive(
   auth: Auth,
+  rootFolder: string,
   folderName: string,
   filename: string,
   buffer: Buffer,
   contentType: string
 ): Promise<void> {
-  const fullPath = `${ONEDRIVE_ROOT}/${folderName}/${filename}`.replace(/\/{2,}/g, "/");
+  const fullPath = `${rootFolder}/${folderName}/${filename}`.replace(/\/{2,}/g, "/");
   const encodedPath = fullPath.split("/").map(encodeURIComponent).join("/");
 
   if (buffer.length <= 4 * 1024 * 1024) {
@@ -99,10 +100,11 @@ export async function uploadToOneDrive(
  */
 export async function getOneDriveFolderUrl(
   auth: Auth,
+  rootFolder: string,
   folderName: string
 ): Promise<string | null> {
   try {
-    const fullPath = `${ONEDRIVE_ROOT}/${folderName}`.replace(/\/{2,}/g, "/");
+    const fullPath = `${rootFolder}/${folderName}`.replace(/\/{2,}/g, "/");
     const encodedPath = fullPath.split("/").map(encodeURIComponent).join("/");
     const res = await graphFetch(auth, `/me/drive/root:/${encodedPath}`);
     if (!res.ok) return null;

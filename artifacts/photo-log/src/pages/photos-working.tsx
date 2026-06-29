@@ -2632,6 +2632,7 @@ function FlatEntriesTable({
   // ── OneDrive Export ────────────────────────────────────────────────────────
   type OneDriveState =
     | { phase: "idle" }
+    | { phase: "configure" }
     | { phase: "signin" }
     | { phase: "exporting"; done: number; total: number; currentFile: string }
     | { phase: "done"; uploaded: number; failed: number; folderUrl: string | null }
@@ -2639,6 +2640,9 @@ function FlatEntriesTable({
   const [onedriveState, setOnedriveState] = useState<OneDriveState>({ phase: "idle" });
   const [msAccount, setMsAccount] = useState<AccountInfo | null>(null);
   const [msSigningIn, setMsSigningIn] = useState(false);
+  const [onedriveFolder, setOnedriveFolder] = useState<string>(
+    () => localStorage.getItem("onedrive_root_folder") ?? "Bridge Monkey"
+  );
 
   // Call initMsAuth on mount so it can process any pending iOS redirect result.
   // Do NOT restore cached accounts into state — users must sign in each time.
@@ -2653,7 +2657,7 @@ function FlatEntriesTable({
     }).catch(() => {});
   }, []);
 
-  const handleExportToOneDrive = useCallback(async (msAccessToken?: string) => {
+  const handleExportToOneDrive = useCallback(async (msAccessToken?: string, rootFolder?: string) => {
     // Collect unique assigned photos (entries where photoUrl is an object path)
     const seen = new Set<string>();
     const photoItems: { objectPath: string; filename: string; contentType: string }[] = [];
@@ -2715,6 +2719,7 @@ function FlatEntriesTable({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...(msAccessToken ? { msAccessToken } : {}),
+          ...(rootFolder ? { rootFolder } : {}),
           folderName,
           photos: photoItems,
           excel: { base64: excelBase64, filename: excelFilename },
@@ -3068,7 +3073,7 @@ function FlatEntriesTable({
               size="sm"
               variant="outline"
               className="h-7 gap-1.5 text-xs"
-              onClick={() => { void handleExportToOneDrive(); }}
+              onClick={() => { setOnedriveState({ phase: "configure" }); }}
               disabled={onedriveState.phase === "exporting"}
             >
               {onedriveState.phase === "exporting" ? (
@@ -3472,6 +3477,47 @@ function FlatEntriesTable({
             Export to OneDrive
           </DialogTitle>
         </DialogHeader>
+
+        {onedriveState.phase === "configure" && (() => {
+          const sid = activeLogs[0]?.structureId ?? "export";
+          const date = activeLogs[0]?.date ?? new Date().toISOString().split("T")[0];
+          const subfolder = `${sid}-${date}`;
+          return (
+            <div className="space-y-4 py-1">
+              <div className="space-y-2">
+                <label className="text-xs font-medium text-foreground">OneDrive folder</label>
+                <input
+                  type="text"
+                  value={onedriveFolder}
+                  onChange={(e) => setOnedriveFolder(e.target.value)}
+                  className="w-full h-8 text-sm border border-border rounded px-2 bg-background focus:outline-none focus:ring-1 focus:ring-primary/50"
+                  placeholder="Bridge Monkey"
+                  autoFocus
+                />
+                <p className="text-xs text-muted-foreground font-mono break-all">
+                  {onedriveFolder.trim() || "Bridge Monkey"} / {subfolder} / …
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" size="sm" onClick={() => setOnedriveState({ phase: "idle" })}>
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    const folder = onedriveFolder.trim() || "Bridge Monkey";
+                    setOnedriveFolder(folder);
+                    localStorage.setItem("onedrive_root_folder", folder);
+                    void handleExportToOneDrive(undefined, folder);
+                  }}
+                >
+                  <CloudUpload className="h-3.5 w-3.5 mr-1.5" />
+                  Upload
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
 
         {onedriveState.phase === "signin" && (
           <div className="space-y-4 py-1">
