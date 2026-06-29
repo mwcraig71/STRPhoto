@@ -309,7 +309,8 @@ export const PhotoEntryUpdateEntryType = {
 
 export interface PhotoEntryUpdate {
   sortOrder?: number;
-  dso?: number;
+  /** @nullable */
+  dso?: number | null;
   entryType?: PhotoEntryUpdateEntryType;
   photoNumber?: string;
   /** @nullable */

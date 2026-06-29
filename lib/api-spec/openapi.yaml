@@ -849,7 +849,7 @@ components:
         sortOrder:
           type: integer
         dso:
-          type: integer
+          type: ["integer", "null"]
         entryType:
           type: string
           enum: [inventory, defect]

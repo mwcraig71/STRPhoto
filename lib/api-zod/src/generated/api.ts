@@ -450,7 +450,7 @@ export const UpdatePhotoEntryParams = zod.object({
 
 export const UpdatePhotoEntryBody = zod.object({
   sortOrder: zod.number().optional(),
-  dso: zod.number().optional(),
+  dso: zod.number().nullish(),
   entryType: zod.enum(["inventory", "defect"]).optional(),
   photoNumber: zod.string().optional(),
   photoEndNumber: zod.string().nullish(),

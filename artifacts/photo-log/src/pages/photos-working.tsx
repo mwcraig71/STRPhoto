@@ -2788,7 +2788,7 @@ function FlatEntriesTable({
 
   const handleSaveDso = useCallback((entry: any, value: number | null) => {
     updateEntry.mutate(
-      { logId: entry._log.id, id: entry.id, data: { dso: value ?? undefined } },
+      { logId: entry._log.id, id: entry.id, data: { dso: value } },
       { onSuccess: () => { queryClient.invalidateQueries({ queryKey: getListPhotoEntriesQueryKey(entry._log.id) }); } }
     );
   }, [updateEntry, queryClient]);

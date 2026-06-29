@@ -9,7 +9,8 @@ import type { PhotoEntryUpdateEntryType } from "./photoEntryUpdateEntryType";
 
 export interface PhotoEntryUpdate {
   sortOrder?: number;
-  dso?: number;
+  /** @nullable */
+  dso?: number | null;
   entryType?: PhotoEntryUpdateEntryType;
   photoNumber?: string;
   /** @nullable */
