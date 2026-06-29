@@ -165,6 +165,9 @@ export function initDb(): void {
   try { _db!.execSync(`ALTER TABLE photo_entries ADD COLUMN gps_accuracy_ft REAL`); } catch {}
   try { _db!.execSync(`ALTER TABLE photo_entries ADD COLUMN altitude_ft REAL`); } catch {}
   try { _db!.execSync(`ALTER TABLE photo_entries ADD COLUMN heading_deg REAL`); } catch {}
+  // Photo entries — multi-photo grouping for defect entries
+  try { _db!.execSync(`ALTER TABLE photo_entries ADD COLUMN multi_photo_group TEXT`); } catch {}
+  try { _db!.execSync(`ALTER TABLE photo_entries ADD COLUMN multi_photo_seq INTEGER`); } catch {}
 
   // If the templates table is empty (newly created for existing users), clear the
   // stored fingerprint so pullTemplates() does a full re-write and populates it.

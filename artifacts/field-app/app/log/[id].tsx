@@ -20,7 +20,7 @@ import { SyncBanner } from "@/components/SyncBanner";
 import { useSyncContext } from "@/context/SyncContext";
 import { useColors } from "@/hooks/useColors";
 import { useLog } from "@/hooks/useLogs";
-import { LocalEntry, createEntry, updateEntry, duplicateEntry, deleteEntry, setLogComplete } from "@/lib/logsDb";
+import { LocalEntry, createEntry, updateEntry, duplicateEntry, deleteEntry, setLogComplete, getEntry, setMultiPhotoGroup, createMultiPhotoClone } from "@/lib/logsDb";
 import { getTemplateHiddenColumns, getTemplateFuaLabel } from "@/lib/categoriesDb";
 import { hasCameraResult, consumeCameraResult } from "@/lib/cameraResult";
 import { setCameraParams } from "@/lib/cameraParams";
@@ -45,6 +45,9 @@ export default function LogDetailScreen() {
   const hasAutoOpenedDefectRef = useRef(false);
   // Tracks which entry ID opened the camera directly from the row (not from the sheet).
   const pendingCameraEntryIdRef = useRef<string | null>(null);
+  // Multi-photo state: group ID (= original entry's local ID) and next clone seq number.
+  const multiPhotoGroupRef = useRef<string | null>(null);
+  const multiPhotoNextSeqRef = useRef<number>(2);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const filtered = useMemo(
@@ -151,6 +154,45 @@ export default function LogDetailScreen() {
             headingDeg: result.headingDeg,
           });
           refresh();
+
+          // Offer multi-photo continuation for defect entries.
+          const savedEntry = getEntry(entryId);
+          if (savedEntry?.entry_type === "defect") {
+            Alert.alert(
+              "Photo Saved",
+              "Add another photo of this same defect?",
+              [
+                {
+                  text: "Done",
+                  style: "cancel",
+                  onPress: () => {
+                    multiPhotoGroupRef.current = null;
+                    multiPhotoNextSeqRef.current = 2;
+                  },
+                },
+                {
+                  text: "Add Another Photo",
+                  onPress: () => {
+                    const groupId = multiPhotoGroupRef.current ?? entryId;
+                    const nextSeq = multiPhotoNextSeqRef.current;
+                    // First "add another": stamp the original entry as seq 1.
+                    if (multiPhotoGroupRef.current === null) {
+                      setMultiPhotoGroup(entryId, entryId, 1);
+                      multiPhotoGroupRef.current = entryId;
+                    }
+                    multiPhotoNextSeqRef.current = nextSeq + 1;
+                    const clone = createMultiPhotoClone(groupId, groupId, nextSeq);
+                    if (clone) {
+                      pendingCameraEntryIdRef.current = clone.id;
+                      setCameraParams({ isFua: !!savedEntry.fua, templateId: log?.state ?? null });
+                      refresh();
+                      router.push("/camera");
+                    }
+                  },
+                },
+              ]
+            );
+          }
         }
         return;
       }
@@ -191,6 +233,24 @@ export default function LogDetailScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [log?.state]
   );
+
+  // Build a map of entry ID → "X/Y" label for multi-photo defect groups.
+  const multiPhotoMap = useMemo(() => {
+    const groupCounts = new Map<string, number>();
+    for (const e of entries) {
+      if (e.multi_photo_group) {
+        groupCounts.set(e.multi_photo_group, (groupCounts.get(e.multi_photo_group) ?? 0) + 1);
+      }
+    }
+    const result = new Map<string, string>();
+    for (const e of entries) {
+      if (e.multi_photo_group && e.multi_photo_seq != null) {
+        const total = groupCounts.get(e.multi_photo_group) ?? 1;
+        if (total > 1) result.set(e.id, `${e.multi_photo_seq}/${total}`);
+      }
+    }
+    return result;
+  }, [entries]);
 
   const handleSave = useCallback((values: EntryEditValues) => {
     if (!editing) return;
@@ -410,6 +470,7 @@ export default function LogDetailScreen() {
             onRefresh={onRefresh}
             onEdit={openEditor}
             onOpenCamera={Platform.OS !== "web" ? handleOpenCameraForRow : undefined}
+            multiPhotoLabel={multiPhotoMap.get(item.id)}
           />
         )}
         renderSectionHeader={({ section }) => (

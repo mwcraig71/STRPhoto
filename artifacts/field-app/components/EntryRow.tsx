@@ -16,9 +16,11 @@ interface Props {
   onEdit?: (entry: LocalEntry) => void;
   /** Opens the full camera screen (with compass + location chips) for this entry. */
   onOpenCamera?: (entry: LocalEntry) => void;
+  /** "1/3", "2/3", etc. — shown when this entry is part of a multi-photo defect group. */
+  multiPhotoLabel?: string;
 }
 
-export function EntryRow({ entry, onRefresh, onEdit, onOpenCamera }: Props) {
+export function EntryRow({ entry, onRefresh, onEdit, onOpenCamera, multiPhotoLabel }: Props) {
   const colors = useColors();
   const [picking, setPicking] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -141,9 +143,17 @@ export function EntryRow({ entry, onRefresh, onEdit, onOpenCamera }: Props) {
       >
         <View style={[styles.dot, { backgroundColor: dotColor }]} />
         <View style={styles.info}>
-          {entry.dso != null && (
-            <Text style={[styles.dso, { color: colors.mutedForeground }]}>#{entry.dso}</Text>
-          )}
+          <View style={styles.dsoRow}>
+            {entry.dso != null && (
+              <Text style={[styles.dso, { color: colors.mutedForeground }]}>#{entry.dso}</Text>
+            )}
+            {multiPhotoLabel != null && (
+              <View style={[styles.multiPhotoBadge, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+                <Feather name="layers" size={9} color={colors.mutedForeground} style={{ marginRight: 2 }} />
+                <Text style={[styles.multiPhotoText, { color: colors.mutedForeground }]}>{multiPhotoLabel}</Text>
+              </View>
+            )}
+          </View>
           {entry.category ? (
             <Text style={[styles.category, { color: colors.foreground }]} numberOfLines={1}>
               {entry.category}
@@ -286,7 +296,17 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   info: { flex: 1, gap: 2 },
+  dsoRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
   dso: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  multiPhotoBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
+  multiPhotoText: { fontSize: 10, fontFamily: "Inter_500Medium" },
   category: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   desc: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
   req: { fontSize: 11, fontFamily: "Inter_600SemiBold" },

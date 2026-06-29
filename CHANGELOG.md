@@ -4,6 +4,16 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-29 — Multi-photo defect entries in Field App
+
+### Field App
+- **DB schema** — added `multi_photo_group TEXT` and `multi_photo_seq INTEGER` migration columns to `photo_entries` (local SQLite only; each device upgrades on next launch).
+- **`lib/logsDb.ts`** — added `multi_photo_group` / `multi_photo_seq` to `LocalEntry`; new `setMultiPhotoGroup(entryId, groupId, seq)` and `createMultiPhotoClone(sourceEntryId, groupId, seq)` functions. `createMultiPhotoClone` copies all metadata fields (category, description, location, looking, DSO, FUA, repair/comment/flag) but no photo, places the clone at end of sort order, and enqueues `create_entry` for sync.
+- **`app/log/[id].tsx`** — after saving a defect photo from the row-camera path, an Alert prompts "Add Another Photo" / "Done". Accepting launches the camera again with a cloned entry; each successive clone carries `multi_photo_group` (= original entry ID) and an incrementing `multi_photo_seq`. Entries are always cloned from the original, so all copies share the same metadata. A `multiPhotoMap` useMemo computes "X/Y" labels from the live `entries` list and passes them into each `EntryRow`.
+- **`components/EntryRow.tsx`** — new optional `multiPhotoLabel` prop renders a compact `⊞ X/Y` badge (layers icon + fraction) next to the DSO number when an entry is part of a multi-photo group.
+
+---
+
 ## 2026-06-29 — Word document export with per-template Word template management
 
 ### API Server

@@ -45,6 +45,8 @@ export interface LocalEntry {
   gps_accuracy_ft: number | null;
   altitude_ft: number | null;
   heading_deg: number | null;
+  multi_photo_group: string | null;
+  multi_photo_seq: number | null;
   synced: number;
   dirty: number;
   created_at: string;
@@ -363,6 +365,58 @@ export function duplicateEntry(entryId: string): LocalEntry | null {
     location: src.location,
     looking: src.looking,
   });
+}
+
+/** Mark an entry as the Nth photo in a multi-photo defect group. */
+export function setMultiPhotoGroup(entryId: string, groupId: string, seq: number): void {
+  if (Platform.OS === "web") return;
+  const db = getDb();
+  db.runSync(
+    `UPDATE photo_entries SET multi_photo_group=?, multi_photo_seq=?, dirty=1, updated_at=? WHERE id=?`,
+    [groupId, seq, now(), entryId]
+  );
+}
+
+/**
+ * Clone a defect entry for a multi-photo sequence — copies all metadata fields
+ * but no photo. The clone is placed at the end of the log and assigned the
+ * given group ID and sequence number.
+ */
+export function createMultiPhotoClone(
+  sourceEntryId: string,
+  groupId: string,
+  seq: number,
+): LocalEntry | null {
+  if (Platform.OS === "web") return null;
+  const db = getDb();
+  const src = getEntry(sourceEntryId);
+  if (!src) return null;
+  const ts = now();
+  const cloneId = localId();
+  const row = db.getFirstSync<{ m: number | null }>(
+    `SELECT MAX(sort_order) AS m FROM photo_entries WHERE log_id = ?`,
+    [src.log_id]
+  );
+  const sortOrder = (row?.m ?? 0) + 1;
+  db.runSync(
+    `INSERT INTO photo_entries
+      (id,server_id,log_id,sort_order,dso,entry_type,photo_number,
+       category,location,looking,description,
+       fua,is_required,repair_category,comment_status,report_flag,
+       photo_url,local_photo,multi_photo_group,multi_photo_seq,
+       synced,dirty,created_at,updated_at)
+     VALUES (?,NULL,?,?,?,?,NULL,?,?,?,?,?,?,?,?,?,NULL,NULL,?,?,0,1,?,?)`,
+    [
+      cloneId, src.log_id, sortOrder, src.dso ?? null, src.entry_type,
+      src.category ?? "", src.location ?? null, src.looking ?? null, src.description ?? "",
+      src.fua ?? 0, src.is_required ?? 0,
+      src.repair_category ?? null, src.comment_status ?? null, src.report_flag ?? 0,
+      groupId, seq,
+      ts, ts,
+    ]
+  );
+  enqueue("create_entry", { localEntryId: cloneId, localLogId: src.log_id });
+  return getEntry(cloneId);
 }
 
 export function updateEntry(
