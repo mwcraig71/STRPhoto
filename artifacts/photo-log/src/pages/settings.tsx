@@ -75,13 +75,14 @@ function entryToRow(e: TemplateEntry): NcTemplateEntry {
 
 // ── Sortable row ──────────────────────────────────────────────────────────────
 function SortableTemplateRow({
-  row, index, onUpdate, onDelete, activeTab,
+  row, index, onUpdate, onDelete, activeTab, hiddenColumns,
 }: {
   row: TaggedRow;
   index: number;
   onUpdate: (id: string, field: keyof NcTemplateEntry, value: any) => void;
   onDelete: (id: string) => void;
   activeTab: "inventory" | "defect";
+  hiddenColumns: ColumnVisibility;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: row._id });
   const style = {
@@ -134,59 +135,69 @@ function SortableTemplateRow({
       <TableRow ref={setNodeRef} style={style} className="group">
         {dragCell}
         {numCell}
-        <TableCell className="p-1 w-12 text-center">
-          <input
-            type="checkbox"
-            checked={!!row.fua}
-            onChange={(e) => onUpdate(row._id, "fua", e.target.checked)}
-            className="h-4 w-4 rounded accent-primary cursor-pointer"
-          />
-        </TableCell>
+        {!hiddenColumns.defFua && (
+          <TableCell className="p-1 w-12 text-center">
+            <input
+              type="checkbox"
+              checked={!!row.fua}
+              onChange={(e) => onUpdate(row._id, "fua", e.target.checked)}
+              className="h-4 w-4 rounded accent-primary cursor-pointer"
+            />
+          </TableCell>
+        )}
         {dsoCell}
         <TableCell className="p-1">
           <CategoryInput value={row.category} onCommit={(v) => onUpdate(row._id, "category", v)} />
         </TableCell>
-        <TableCell className="p-1">
-          <Input value={row.location ?? ""} onChange={(e) => onUpdate(row._id, "location", e.target.value)} className="h-7 text-sm" placeholder="Location…" />
-        </TableCell>
+        {!hiddenColumns.defLocation && (
+          <TableCell className="p-1">
+            <Input value={row.location ?? ""} onChange={(e) => onUpdate(row._id, "location", e.target.value)} className="h-7 text-sm" placeholder="Location…" />
+          </TableCell>
+        )}
         <TableCell className="p-1">
           <Input value={row.description} onChange={(e) => onUpdate(row._id, "description", e.target.value)} className="h-7 text-sm" placeholder="Description" />
         </TableCell>
-        <TableCell className="p-1 w-28">
-          <select
-            value={row.repairCategory ?? ""}
-            onChange={(e) => onUpdate(row._id, "repairCategory", e.target.value || undefined)}
-            className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-          >
-            <option value="">—</option>
-            <option value="CX">CX</option>
-            <option value="PX">PX</option>
-            <option value="FX">FX</option>
-          </select>
-        </TableCell>
-        <TableCell className="p-1 w-28">
-          <select
-            value={row.commentStatus ?? ""}
-            onChange={(e) => onUpdate(row._id, "commentStatus", e.target.value || undefined)}
-            className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-          >
-            <option value="">—</option>
-            <option value="New">New</option>
-            <option value="Updated">Updated</option>
-            <option value="No change">No change</option>
-          </select>
-        </TableCell>
-        <TableCell className="p-1 w-20">
-          <select
-            value={row.reportFlag == null ? "" : row.reportFlag ? "Yes" : "No"}
-            onChange={(e) => onUpdate(row._id, "reportFlag", e.target.value === "" ? undefined : e.target.value === "Yes")}
-            className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-          >
-            <option value="">—</option>
-            <option value="Yes">Yes</option>
-            <option value="No">No</option>
-          </select>
-        </TableCell>
+        {!hiddenColumns.defRepairCategory && (
+          <TableCell className="p-1 w-28">
+            <select
+              value={row.repairCategory ?? ""}
+              onChange={(e) => onUpdate(row._id, "repairCategory", e.target.value || undefined)}
+              className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              <option value="">—</option>
+              <option value="CX">CX</option>
+              <option value="PX">PX</option>
+              <option value="FX">FX</option>
+            </select>
+          </TableCell>
+        )}
+        {!hiddenColumns.defCommentStatus && (
+          <TableCell className="p-1 w-28">
+            <select
+              value={row.commentStatus ?? ""}
+              onChange={(e) => onUpdate(row._id, "commentStatus", e.target.value || undefined)}
+              className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              <option value="">—</option>
+              <option value="New">New</option>
+              <option value="Updated">Updated</option>
+              <option value="No change">No change</option>
+            </select>
+          </TableCell>
+        )}
+        {!hiddenColumns.defReportFlag && (
+          <TableCell className="p-1 w-20">
+            <select
+              value={row.reportFlag == null ? "" : row.reportFlag ? "Yes" : "No"}
+              onChange={(e) => onUpdate(row._id, "reportFlag", e.target.value === "" ? undefined : e.target.value === "Yes")}
+              className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              <option value="">—</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+            </select>
+          </TableCell>
+        )}
         {deleteCell}
       </TableRow>
     );
@@ -203,12 +214,16 @@ function SortableTemplateRow({
       <TableCell className="p-1">
         <Input value={row.description} onChange={(e) => onUpdate(row._id, "description", e.target.value)} className="h-7 text-sm" placeholder="Description" />
       </TableCell>
-      <TableCell className="p-1">
-        <Input value={row.looking ?? ""} onChange={(e) => onUpdate(row._id, "looking", e.target.value)} className="h-7 text-sm" placeholder="Looking…" />
-      </TableCell>
-      <TableCell className="p-1">
-        <Input value={row.location ?? ""} onChange={(e) => onUpdate(row._id, "location", e.target.value)} className="h-7 text-sm" placeholder="Location…" />
-      </TableCell>
+      {!hiddenColumns.invLooking && (
+        <TableCell className="p-1">
+          <Input value={row.looking ?? ""} onChange={(e) => onUpdate(row._id, "looking", e.target.value)} className="h-7 text-sm" placeholder="Looking…" />
+        </TableCell>
+      )}
+      {!hiddenColumns.invLocation && (
+        <TableCell className="p-1">
+          <Input value={row.location ?? ""} onChange={(e) => onUpdate(row._id, "location", e.target.value)} className="h-7 text-sm" placeholder="Location…" />
+        </TableCell>
+      )}
       <TableCell className="p-1 w-12 text-center">
         <input
           type="checkbox"
@@ -218,41 +233,47 @@ function SortableTemplateRow({
           title="Required — this photo must be taken"
         />
       </TableCell>
-      <TableCell className="p-1 w-28">
-        <select
-          value={row.repairCategory ?? ""}
-          onChange={(e) => onUpdate(row._id, "repairCategory", e.target.value || undefined)}
-          className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-        >
-          <option value="">—</option>
-          <option value="CX">CX</option>
-          <option value="PX">PX</option>
-          <option value="FX">FX</option>
-        </select>
-      </TableCell>
-      <TableCell className="p-1 w-28">
-        <select
-          value={row.commentStatus ?? ""}
-          onChange={(e) => onUpdate(row._id, "commentStatus", e.target.value || undefined)}
-          className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-        >
-          <option value="">—</option>
-          <option value="New">New</option>
-          <option value="Updated">Updated</option>
-          <option value="No change">No change</option>
-        </select>
-      </TableCell>
-      <TableCell className="p-1 w-20">
-        <select
-          value={row.reportFlag == null ? "" : row.reportFlag ? "Yes" : "No"}
-          onChange={(e) => onUpdate(row._id, "reportFlag", e.target.value === "" ? undefined : e.target.value === "Yes")}
-          className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-        >
+      {!hiddenColumns.invRepairCategory && (
+        <TableCell className="p-1 w-28">
+          <select
+            value={row.repairCategory ?? ""}
+            onChange={(e) => onUpdate(row._id, "repairCategory", e.target.value || undefined)}
+            className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
+            <option value="">—</option>
+            <option value="CX">CX</option>
+            <option value="PX">PX</option>
+            <option value="FX">FX</option>
+          </select>
+        </TableCell>
+      )}
+      {!hiddenColumns.invCommentStatus && (
+        <TableCell className="p-1 w-28">
+          <select
+            value={row.commentStatus ?? ""}
+            onChange={(e) => onUpdate(row._id, "commentStatus", e.target.value || undefined)}
+            className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
+            <option value="">—</option>
+            <option value="New">New</option>
+            <option value="Updated">Updated</option>
+            <option value="No change">No change</option>
+          </select>
+        </TableCell>
+      )}
+      {!hiddenColumns.invReportFlag && (
+        <TableCell className="p-1 w-20">
+          <select
+            value={row.reportFlag == null ? "" : row.reportFlag ? "Yes" : "No"}
+            onChange={(e) => onUpdate(row._id, "reportFlag", e.target.value === "" ? undefined : e.target.value === "Yes")}
+            className="h-7 w-full rounded-md border border-input bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+          >
           <option value="">—</option>
           <option value="Yes">Yes</option>
           <option value="No">No</option>
         </select>
-      </TableCell>
+        </TableCell>
+      )}
       {deleteCell}
     </TableRow>
   );
@@ -1105,49 +1126,51 @@ export default function Settings() {
                       <TableHead className="w-8 text-center text-xs">#</TableHead>
                       {activeTab === "defect" ? (
                         <>
-                          <TableHead className="w-12 text-center text-xs group/fua">
-                            {fuaLabelEditing ? (
-                              <input
-                                value={fuaLabelDraft}
-                                autoFocus
-                                onChange={(e) => setFuaLabelDraft(e.target.value)}
-                                onBlur={commitFuaLabel}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") commitFuaLabel();
-                                  if (e.key === "Escape") setFuaLabelEditing(false);
-                                }}
-                                className="w-full text-xs text-center bg-transparent border-b border-primary outline-none font-medium"
-                              />
-                            ) : (
-                              <button
-                                onClick={() => { setFuaLabelEditing(true); setFuaLabelDraft(fuaLabel); }}
-                                className="flex items-center gap-1 mx-auto text-xs font-medium hover:text-foreground transition-colors"
-                                title="Click to rename this column"
-                              >
-                                {fuaLabel}
-                                <Pencil className="h-2.5 w-2.5 opacity-0 group-hover/fua:opacity-60" />
-                              </button>
-                            )}
-                          </TableHead>
+                          {!hiddenColumns.defFua && (
+                            <TableHead className="w-12 text-center text-xs group/fua">
+                              {fuaLabelEditing ? (
+                                <input
+                                  value={fuaLabelDraft}
+                                  autoFocus
+                                  onChange={(e) => setFuaLabelDraft(e.target.value)}
+                                  onBlur={commitFuaLabel}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") commitFuaLabel();
+                                    if (e.key === "Escape") setFuaLabelEditing(false);
+                                  }}
+                                  className="w-full text-xs text-center bg-transparent border-b border-primary outline-none font-medium"
+                                />
+                              ) : (
+                                <button
+                                  onClick={() => { setFuaLabelEditing(true); setFuaLabelDraft(fuaLabel); }}
+                                  className="flex items-center gap-1 mx-auto text-xs font-medium hover:text-foreground transition-colors"
+                                  title="Click to rename this column"
+                                >
+                                  {fuaLabel}
+                                  <Pencil className="h-2.5 w-2.5 opacity-0 group-hover/fua:opacity-60" />
+                                </button>
+                              )}
+                            </TableHead>
+                          )}
                           <TableHead className="w-20 text-center">DSO</TableHead>
                           <TableHead className="w-36">Category</TableHead>
-                          <TableHead className="w-36">Location</TableHead>
+                          {!hiddenColumns.defLocation && <TableHead className="w-36">Location</TableHead>}
                           <TableHead className="w-52">Description</TableHead>
-                          <TableHead className="w-28 text-center text-xs">Repair Cat.</TableHead>
-                          <TableHead className="w-28 text-center text-xs">Comment Status</TableHead>
-                          <TableHead className="w-12 text-center text-xs">Report Flag</TableHead>
+                          {!hiddenColumns.defRepairCategory && <TableHead className="w-28 text-center text-xs">Repair Cat.</TableHead>}
+                          {!hiddenColumns.defCommentStatus && <TableHead className="w-28 text-center text-xs">Comment Status</TableHead>}
+                          {!hiddenColumns.defReportFlag && <TableHead className="w-12 text-center text-xs">Report Flag</TableHead>}
                         </>
                       ) : (
                         <>
                           <TableHead className="w-20 text-center">DSO</TableHead>
                           <TableHead className="w-44">Category</TableHead>
                           <TableHead>Description</TableHead>
-                          <TableHead className="w-40">Looking</TableHead>
-                          <TableHead className="w-40">Location</TableHead>
+                          {!hiddenColumns.invLooking && <TableHead className="w-40">Looking</TableHead>}
+                          {!hiddenColumns.invLocation && <TableHead className="w-40">Location</TableHead>}
                           <TableHead className="w-12 text-center text-xs">Req</TableHead>
-                          <TableHead className="w-28 text-center text-xs">Repair Cat.</TableHead>
-                          <TableHead className="w-28 text-center text-xs">Comment Status</TableHead>
-                          <TableHead className="w-20 text-center text-xs">Report Flag</TableHead>
+                          {!hiddenColumns.invRepairCategory && <TableHead className="w-28 text-center text-xs">Repair Cat.</TableHead>}
+                          {!hiddenColumns.invCommentStatus && <TableHead className="w-28 text-center text-xs">Comment Status</TableHead>}
+                          {!hiddenColumns.invReportFlag && <TableHead className="w-20 text-center text-xs">Report Flag</TableHead>}
                         </>
                       )}
                       <TableHead className="w-10" />
@@ -1156,7 +1179,10 @@ export default function Settings() {
                   <TableBody>
                     {filteredRows.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={activeTab === "defect" ? 11 : 12} className="text-center py-10 text-muted-foreground italic text-sm">
+                        <TableCell colSpan={activeTab === "defect"
+                            ? 6 + (hiddenColumns.defFua ? 0 : 1) + (hiddenColumns.defLocation ? 0 : 1) + (hiddenColumns.defRepairCategory ? 0 : 1) + (hiddenColumns.defCommentStatus ? 0 : 1) + (hiddenColumns.defReportFlag ? 0 : 1)
+                            : 7 + (hiddenColumns.invLooking ? 0 : 1) + (hiddenColumns.invLocation ? 0 : 1) + (hiddenColumns.invRepairCategory ? 0 : 1) + (hiddenColumns.invCommentStatus ? 0 : 1) + (hiddenColumns.invReportFlag ? 0 : 1)
+                          } className="text-center py-10 text-muted-foreground italic text-sm">
                           {activeTab === "inventory"
                             ? "No inventory rows — click \"Add Inventory Row\" to get started."
                             : "No defect rows — click \"Add Defect Row\" to document defect photo slots."}
@@ -1184,7 +1210,10 @@ export default function Settings() {
                             return (
                               <React.Fragment key={`grp-${category}`}>
                                 <TableRow className="bg-muted/50 hover:bg-muted/70 select-none border-t-2 border-border/40 group/hdr">
-                                  <TableCell colSpan={activeTab === "defect" ? 11 : 12} className="py-1.5 px-2">
+                                  <TableCell colSpan={activeTab === "defect"
+                                      ? 6 + (hiddenColumns.defFua ? 0 : 1) + (hiddenColumns.defLocation ? 0 : 1) + (hiddenColumns.defRepairCategory ? 0 : 1) + (hiddenColumns.defCommentStatus ? 0 : 1) + (hiddenColumns.defReportFlag ? 0 : 1)
+                                      : 7 + (hiddenColumns.invLooking ? 0 : 1) + (hiddenColumns.invLocation ? 0 : 1) + (hiddenColumns.invRepairCategory ? 0 : 1) + (hiddenColumns.invCommentStatus ? 0 : 1) + (hiddenColumns.invReportFlag ? 0 : 1)
+                                    } className="py-1.5 px-2">
                                     <div className="flex items-center gap-2">
                                       <button
                                         onClick={() => toggleGroup(category)}
@@ -1241,6 +1270,7 @@ export default function Settings() {
                                       key={row._id}
                                       row={row}
                                       index={idx}
+                                      hiddenColumns={hiddenColumns}
                                       onUpdate={updateRow}
                                       onDelete={deleteRow}
                                       activeTab={activeTab}

@@ -995,3 +995,10 @@ Templates were previously stored in each device's localStorage, meaning differen
 - All mutations fire in parallel (Promise.all) then affected log caches are invalidated in one pass
 - Button shows a spinner and is disabled while running
 - After auto-numbering, individual DSO cells remain click-to-edit — users can change any value or clear it to blank (blank = excluded from Photo Log export)
+
+## [Unreleased]
+
+### Fixed
+- Settings template table now respects "Hide columns" toggles — hiding a column removes both the header and every row cell for that column immediately
+- Applies to all hideable columns on both Defect tab (FUA, Location, Repair Cat, Comment Status, Report Flag) and Inventory tab (Looking, Location, Repair Cat, Comment Status, Report Flag)
+- colSpan on category group headers and empty-state rows now computed dynamically to match the visible column count
