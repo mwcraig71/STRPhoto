@@ -2446,7 +2446,6 @@ function FlatEntriesTable({
   };
 
   const toggleSort = (col: SortCol) => {
-    setPage(1);
     setLocalOrder(null);
     if (sortCol === col) setSortDir((d) => d === "asc" ? "desc" : "asc");
     else { setSortCol(col); setSortDir("asc"); }
@@ -2866,8 +2865,8 @@ function FlatEntriesTable({
     exportStructurePhotoLogToPDF(activeLogs, dsoEntries, sid, { fuaLabel });
   }, [activeLogs, dsoEntries, fuaLabel]);
 
-  const [pageSize, setPageSize] = useState<number | null>(25);
-  const [page, setPage] = useState(1);
+  const pageSize: number | null = null;
+  const page = 1;
 
   const pagedEntries = useMemo(() => {
     if (pageSize == null) return displayEntries;
@@ -2932,7 +2931,7 @@ function FlatEntriesTable({
           return (
             <button
               key={tab}
-              onClick={() => { setEntryTypeFilter(tab); setPage(1); }}
+              onClick={() => { setEntryTypeFilter(tab); }}
               className={`flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
                 isActive
                   ? "border-primary text-primary"
@@ -2957,34 +2956,20 @@ function FlatEntriesTable({
           <span className="text-xs text-muted-foreground">Filter:</span>
           <select
             value={filterCategory}
-            onChange={(e) => { setFilterCategory(e.target.value); setPage(1); }}
+            onChange={(e) => { setFilterCategory(e.target.value); }}
             className="h-7 text-xs border border-border rounded px-2 bg-background focus:outline-none focus:ring-1 focus:ring-primary/50"
           >
             <option value="">All categories</option>
             {categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
           {filterCategory && (
-            <button onClick={() => { setFilterCategory(""); setPage(1); }}
+            <button onClick={() => { setFilterCategory(""); }}
               className="text-xs text-muted-foreground hover:text-foreground transition-colors">
               <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
         <div className="flex items-center gap-2 ml-auto">
-          {/* Rows per page */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs text-muted-foreground">Rows:</span>
-            <select
-              value={pageSize ?? "all"}
-              onChange={(e) => { setPageSize(e.target.value === "all" ? null : parseInt(e.target.value, 10)); setPage(1); }}
-              className="h-7 text-xs border border-border rounded px-2 bg-background focus:outline-none focus:ring-1 focus:ring-primary/50"
-            >
-              <option value="10">10</option>
-              <option value="25">25</option>
-              <option value="50">50</option>
-              <option value="all">All</option>
-            </select>
-          </div>
           {/* Generate Report button */}
           {(() => {
             const withPhotos = allEntries.filter((e) => e.photoUrl);
@@ -3150,7 +3135,7 @@ function FlatEntriesTable({
             {filterLogId != null && (
               <button
                 className="text-xs text-muted-foreground hover:text-foreground transition-colors underline"
-                onClick={() => { setFilterLogId(null); setPage(1); }}
+                onClick={() => { setFilterLogId(null); }}
               >
                 All
               </button>
@@ -3163,7 +3148,7 @@ function FlatEntriesTable({
               return (
                 <span key={log.id} className="inline-flex items-center gap-0.5">
                   <button
-                    onClick={() => { setFilterLogId(isActive ? null : log.id); setPage(1); }}
+                    onClick={() => { setFilterLogId(isActive ? null : log.id); }}
                     className={`inline-flex items-center gap-1 text-xs rounded px-2 py-0.5 border transition-colors ${
                       isActive
                         ? "bg-primary text-primary-foreground border-primary"
@@ -3410,43 +3395,12 @@ function FlatEntriesTable({
         )}
       </div>
 
-      {/* Pagination footer */}
-      {(totalPages > 1 || pageSize != null) && (
-        <div className="flex items-center justify-between px-3 py-2 border-t bg-muted/10 flex-shrink-0">
+      {/* Entry count footer */}
+      {allEntries.length > 0 && (
+        <div className="flex items-center px-3 py-2 border-t bg-muted/10 flex-shrink-0">
           <span className="text-xs text-muted-foreground">
-            {pageSize == null
-              ? `All ${allEntries.length} ${allEntries.length === 1 ? "entry" : "entries"}`
-              : `${allEntries.length === 0 ? 0 : (page - 1) * pageSize + 1}–${Math.min(page * pageSize, allEntries.length)} of ${allEntries.length}`}
+            {`${allEntries.length} ${allEntries.length === 1 ? "entry" : "entries"}`}
           </span>
-          {totalPages > 1 && (
-            <div className="flex items-center gap-0.5">
-              <button
-                className="h-7 w-7 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 disabled:pointer-events-none transition-colors"
-                disabled={page === 1}
-                onClick={() => setPage(1)}
-                title="First page"
-              >«</button>
-              <button
-                className="h-7 w-7 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 disabled:pointer-events-none transition-colors"
-                disabled={page === 1}
-                onClick={() => setPage((p) => p - 1)}
-                title="Previous page"
-              >‹</button>
-              <span className="px-2 text-xs text-muted-foreground tabular-nums">{page} / {totalPages}</span>
-              <button
-                className="h-7 w-7 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 disabled:pointer-events-none transition-colors"
-                disabled={page === totalPages}
-                onClick={() => setPage((p) => p + 1)}
-                title="Next page"
-              >›</button>
-              <button
-                className="h-7 w-7 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 disabled:pointer-events-none transition-colors"
-                disabled={page === totalPages}
-                onClick={() => setPage(totalPages)}
-                title="Last page"
-              >»</button>
-            </div>
-          )}
         </div>
       )}
       {/* ── Archive / Delete log confirmation dialog ──────────────────────── */}
