@@ -4,6 +4,14 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-29 — Fix: hiddenColumns / fuaLabel changes never syncing to mobile
+
+### Field App
+- **Root cause**: `templatesFingerprint()` only hashed `template_id + entry count + latest entry updatedAt`. Toggling "Looking" (or any other column) in web Settings changes only the template-level `hiddenColumns` JSON — zero entry rows are touched — so the fingerprint stayed identical, `pullTemplates()` returned early on every app open, and the device kept the old visibility settings forever.
+- **Fix**: Include `hiddenColumns` and `fuaLabel` in each template's fingerprint token. Any Settings change now produces a different fingerprint on next app launch/sync, which falls through to the full `upsertTemplate` write and picks up the new column visibility.
+
+---
+
 ## 2026-06-29 — Fix: multi-photo alert missing from edit-sheet camera path
 
 ### Field App

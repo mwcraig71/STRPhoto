@@ -94,7 +94,11 @@ function templatesFingerprint(templates: any[]): string {
         (m: string, e: any) => ((e.updatedAt ?? "") > m ? (e.updatedAt ?? "") : m),
         ""
       );
-      return `${tpl.id}:${entries.length}:${latest}`;
+      // Include template-level fields so changes to hiddenColumns or fuaLabel
+      // invalidate the fingerprint and trigger a re-sync on next app open.
+      const hc = tpl.hiddenColumns ? JSON.stringify(tpl.hiddenColumns) : "";
+      const fua = tpl.fuaLabel ?? "";
+      return `${tpl.id}:${entries.length}:${latest}:${hc}:${fua}`;
     })
     .sort()
     .join("|");
