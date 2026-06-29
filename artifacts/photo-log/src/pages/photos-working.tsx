@@ -2640,9 +2640,17 @@ function FlatEntriesTable({
   const [msAccount, setMsAccount] = useState<AccountInfo | null>(null);
   const [msSigningIn, setMsSigningIn] = useState(false);
 
-  // Pre-warm MSAL and restore cached account on mount.
+  // Call initMsAuth on mount so it can process any pending iOS redirect result.
+  // Do NOT restore cached accounts into state — users must sign in each time.
   useEffect(() => {
-    initMsAuth().then((account) => { if (account) setMsAccount(account); }).catch(() => {});
+    initMsAuth().then((account) => {
+      // Only capture an account if it came from a fresh iOS redirect result
+      // (handleRedirectPromise returned something). We infer this by checking
+      // whether the page still has an OAuth hash fragment.
+      const hasRedirectHash = /[?&]code=|[?&]state=/.test(window.location.search) ||
+        window.location.hash.includes("code=");
+      if (account && hasRedirectHash) setMsAccount(account);
+    }).catch(() => {});
   }, []);
 
   const handleExportToOneDrive = useCallback(async (msAccessToken?: string) => {
@@ -3453,7 +3461,15 @@ function FlatEntriesTable({
     {/* OneDrive export progress / result dialog */}
     <Dialog
       open={onedriveState.phase !== "idle"}
-      onOpenChange={(open) => { if (!open && onedriveState.phase !== "exporting") setOnedriveState({ phase: "idle" }); }}
+      onOpenChange={(open) => {
+        if (!open && onedriveState.phase !== "exporting") {
+          setOnedriveState({ phase: "idle" });
+          if (msAccount) {
+            msSignOut(msAccount).catch(() => {});
+            setMsAccount(null);
+          }
+        }
+      }}
     >
       <DialogContent className="max-w-sm">
         <DialogHeader>

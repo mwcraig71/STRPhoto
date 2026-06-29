@@ -102,7 +102,7 @@ export async function msSignIn(): Promise<AccountInfo> {
     // loginRedirect() navigates away — this line is never reached.
     return new Promise<AccountInfo>(() => {});
   }
-  const result = await pca.loginPopup({ scopes: SCOPES });
+  const result = await pca.loginPopup({ scopes: SCOPES, prompt: "login" });
   return result.account;
 }
 
