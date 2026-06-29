@@ -3068,13 +3068,7 @@ function FlatEntriesTable({
               size="sm"
               variant="outline"
               className="h-7 gap-1.5 text-xs"
-              onClick={() => {
-                if (MS_AUTH_ENABLED) {
-                  setOnedriveState({ phase: "signin" });
-                } else {
-                  void handleExportToOneDrive();
-                }
-              }}
+              onClick={() => { void handleExportToOneDrive(); }}
               disabled={onedriveState.phase === "exporting"}
             >
               {onedriveState.phase === "exporting" ? (
