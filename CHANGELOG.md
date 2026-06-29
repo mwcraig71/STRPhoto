@@ -4,6 +4,16 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-29 — Fix: "Looking" column missing from defect tab in Settings
+
+### Web App (Settings)
+- The defect template entry table was missing the "Looking" column entirely — it existed for inventory rows but was never added for defect rows when the `defLooking` hide/show control was added.
+- Added `{!hiddenColumns.defLooking && <TableHead>Looking</TableHead>}` to the defect table header (after Location).
+- Added `{!hiddenColumns.defLooking && <TableCell><Input looking /></TableCell>}` to the defect row component (after Location).
+- Fixed both `colSpan` calculations for the defect tab (empty-state row and group header row) to include `defLooking` so the table stays aligned when the column is visible.
+
+---
+
 ## 2026-06-29 — Fix: hiddenColumns / fuaLabel changes never syncing to mobile
 
 ### Field App

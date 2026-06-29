@@ -157,6 +157,11 @@ function SortableTemplateRow({
             <Input value={row.location ?? ""} onChange={(e) => onUpdate(row._id, "location", e.target.value)} className="h-7 text-sm" placeholder="Location…" />
           </TableCell>
         )}
+        {!hiddenColumns.defLooking && (
+          <TableCell className="p-1">
+            <Input value={row.looking ?? ""} onChange={(e) => onUpdate(row._id, "looking", e.target.value)} className="h-7 text-sm" placeholder="Looking…" />
+          </TableCell>
+        )}
         <TableCell className="p-1">
           <Input value={row.description} onChange={(e) => onUpdate(row._id, "description", e.target.value)} className="h-7 text-sm" placeholder="Description" />
         </TableCell>
@@ -1276,6 +1281,7 @@ export default function Settings() {
                           <TableHead className="w-20 text-center">DSO</TableHead>
                           <TableHead className="w-36">Category</TableHead>
                           {!hiddenColumns.defLocation && <TableHead className="w-36">Location</TableHead>}
+                          {!hiddenColumns.defLooking && <TableHead className="w-40">Looking</TableHead>}
                           <TableHead className="w-52">Description</TableHead>
                           {!hiddenColumns.defRepairCategory && <TableHead className="w-28 text-center text-xs">Repair Cat.</TableHead>}
                           {!hiddenColumns.defCommentStatus && <TableHead className="w-28 text-center text-xs">Comment Status</TableHead>}
@@ -1301,7 +1307,7 @@ export default function Settings() {
                     {filteredRows.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={activeTab === "defect"
-                            ? 6 + (hiddenColumns.defFua ? 0 : 1) + (hiddenColumns.defLocation ? 0 : 1) + (hiddenColumns.defRepairCategory ? 0 : 1) + (hiddenColumns.defCommentStatus ? 0 : 1) + (hiddenColumns.defReportFlag ? 0 : 1)
+                            ? 6 + (hiddenColumns.defFua ? 0 : 1) + (hiddenColumns.defLocation ? 0 : 1) + (hiddenColumns.defLooking ? 0 : 1) + (hiddenColumns.defRepairCategory ? 0 : 1) + (hiddenColumns.defCommentStatus ? 0 : 1) + (hiddenColumns.defReportFlag ? 0 : 1)
                             : 7 + (hiddenColumns.invLooking ? 0 : 1) + (hiddenColumns.invLocation ? 0 : 1) + (hiddenColumns.invRepairCategory ? 0 : 1) + (hiddenColumns.invCommentStatus ? 0 : 1) + (hiddenColumns.invReportFlag ? 0 : 1)
                           } className="text-center py-10 text-muted-foreground italic text-sm">
                           {activeTab === "inventory"
@@ -1332,7 +1338,7 @@ export default function Settings() {
                               <React.Fragment key={`grp-${category}`}>
                                 <TableRow className="bg-muted/50 hover:bg-muted/70 select-none border-t-2 border-border/40 group/hdr">
                                   <TableCell colSpan={activeTab === "defect"
-                                      ? 6 + (hiddenColumns.defFua ? 0 : 1) + (hiddenColumns.defLocation ? 0 : 1) + (hiddenColumns.defRepairCategory ? 0 : 1) + (hiddenColumns.defCommentStatus ? 0 : 1) + (hiddenColumns.defReportFlag ? 0 : 1)
+                                      ? 6 + (hiddenColumns.defFua ? 0 : 1) + (hiddenColumns.defLocation ? 0 : 1) + (hiddenColumns.defLooking ? 0 : 1) + (hiddenColumns.defRepairCategory ? 0 : 1) + (hiddenColumns.defCommentStatus ? 0 : 1) + (hiddenColumns.defReportFlag ? 0 : 1)
                                       : 7 + (hiddenColumns.invLooking ? 0 : 1) + (hiddenColumns.invLocation ? 0 : 1) + (hiddenColumns.invRepairCategory ? 0 : 1) + (hiddenColumns.invCommentStatus ? 0 : 1) + (hiddenColumns.invReportFlag ? 0 : 1)
                                     } className="py-1.5 px-2">
                                     <div className="flex items-center gap-2">
