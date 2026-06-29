@@ -4,6 +4,20 @@ All changes to Bridge Photo Log are recorded here in reverse-chronological order
 
 ---
 
+## 2026-06-29 — Word document export with per-template Word template management
+
+### API Server
+- Added `word_template_base64` column to `photo_log_templates` (Drizzle schema + DB push).
+- Three new endpoints: `GET /api/templates/:id/word-template` (fetch base64 + filename), `PUT /api/templates/:id/word-template` (upload), `DELETE /api/templates/:id/word-template` (clear).
+- Template list and get-with-entries responses now include `hasWordTemplate: boolean`; the raw base64 is never exposed in those responses.
+
+### Photo Log (web)
+- **`src/lib/word-export.ts`** — new utility: `buildSampleDocxBase64()` builds a minimal valid .docx from raw OOXML using PizZip; `downloadSampleWordTemplate()` downloads it; `exportPhotoLogWord(templateBase64, data, filename)` fills any .docx via docxtemplater and triggers a browser download.
+- **Settings → Word Template section**: per-template "Download sample .docx", "Upload .docx template", and "Clear template" controls; status badge shows whether a custom template is active.
+- **Photos Working → Photo Log dropdown**: added "Photo Log Word" item; auto-fetches the custom template if `hasWordTemplate` is set, falls back to the built-in sample; maps all DSO entries (dso, entryType, photoRange, category, description, looking, location, fua, repairCategory, commentStatus, reportFlag, logTitle, logDate) into the docxtemplater data object.
+
+---
+
 ## 2026-06-20 — Fix sync bugs found during field testing
 
 ### Field App

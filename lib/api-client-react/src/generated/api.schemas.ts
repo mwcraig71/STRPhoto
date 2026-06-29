@@ -359,6 +359,19 @@ export interface PhotoLogSummary {
   photoNumberRange?: string | null;
 }
 
+export interface WordTemplateUpload {
+  base64: string;
+}
+
+export interface WordTemplateStatus {
+  hasWordTemplate: boolean;
+}
+
+export interface WordTemplateDownload {
+  base64: string;
+  filename: string;
+}
+
 export interface ColumnVisibility {
   invLooking?: boolean;
   invLocation?: boolean;
@@ -457,6 +470,8 @@ export interface Template {
   requiredAspectRatio?: string | null;
   /** Whether a date/time stamp must be applied to photos for this agency */
   dateStampRequired?: boolean;
+  /** Whether a custom Word (.docx) template has been uploaded for this template */
+  hasWordTemplate: boolean;
   entries: TemplateEntry[];
 }
 

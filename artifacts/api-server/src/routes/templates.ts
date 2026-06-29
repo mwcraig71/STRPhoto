@@ -208,7 +208,8 @@ async function getTemplateWithEntries(id: string) {
     .from(templateEntriesTable)
     .where(eq(templateEntriesTable.templateId, id))
     .orderBy(asc(templateEntriesTable.sortOrder));
-  return { ...tpl, entries };
+  const { wordTemplateBase64, ...rest } = tpl;
+  return { ...rest, hasWordTemplate: !!wordTemplateBase64, entries };
 }
 
 // ── Input schemas ─────────────────────────────────────────────────────────────
@@ -286,10 +287,14 @@ router.get("/templates", async (req, res) => {
     entriesByTemplate.set(e.templateId, arr);
   }
 
-  const result = templates.map((t) => ({
-    ...t,
-    entries: entriesByTemplate.get(t.id) ?? [],
-  }));
+  const result = templates.map((t) => {
+    const { wordTemplateBase64, ...rest } = t;
+    return {
+      ...rest,
+      hasWordTemplate: !!wordTemplateBase64,
+      entries: entriesByTemplate.get(t.id) ?? [],
+    };
+  });
 
   res.json(result);
 });
@@ -405,6 +410,54 @@ router.delete("/templates/:id", async (req, res) => {
   }
 
   await db.delete(photoLogTemplatesTable).where(eq(photoLogTemplatesTable.id, id));
+  res.status(204).send();
+});
+
+// GET /api/templates/:id/word-template
+router.get("/templates/:id/word-template", async (req, res) => {
+  const { id } = req.params;
+  const row = await db
+    .select({ wordTemplateBase64: photoLogTemplatesTable.wordTemplateBase64, name: photoLogTemplatesTable.name })
+    .from(photoLogTemplatesTable)
+    .where(eq(photoLogTemplatesTable.id, id))
+    .then((r) => r[0]);
+  if (!row) { res.status(404).json({ error: "Template not found" }); return; }
+  if (!row.wordTemplateBase64) { res.status(404).json({ error: "No word template uploaded" }); return; }
+  const safeName = row.name.replace(/[^a-z0-9_-]/gi, "-").toLowerCase();
+  res.json({ base64: row.wordTemplateBase64, filename: `${safeName}-word-template.docx` });
+});
+
+// PUT /api/templates/:id/word-template
+router.put("/templates/:id/word-template", async (req, res) => {
+  const { id } = req.params;
+  const parsed = z.object({ base64: z.string().min(1) }).safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Invalid input" }); return; }
+  const existing = await db
+    .select({ id: photoLogTemplatesTable.id })
+    .from(photoLogTemplatesTable)
+    .where(eq(photoLogTemplatesTable.id, id))
+    .then((r) => r[0]);
+  if (!existing) { res.status(404).json({ error: "Template not found" }); return; }
+  await db
+    .update(photoLogTemplatesTable)
+    .set({ wordTemplateBase64: parsed.data.base64, updatedAt: new Date() })
+    .where(eq(photoLogTemplatesTable.id, id));
+  res.json({ hasWordTemplate: true });
+});
+
+// DELETE /api/templates/:id/word-template
+router.delete("/templates/:id/word-template", async (req, res) => {
+  const { id } = req.params;
+  const existing = await db
+    .select({ id: photoLogTemplatesTable.id })
+    .from(photoLogTemplatesTable)
+    .where(eq(photoLogTemplatesTable.id, id))
+    .then((r) => r[0]);
+  if (!existing) { res.status(404).json({ error: "Template not found" }); return; }
+  await db
+    .update(photoLogTemplatesTable)
+    .set({ wordTemplateBase64: null, updatedAt: new Date() })
+    .where(eq(photoLogTemplatesTable.id, id));
   res.status(204).send();
 });
 

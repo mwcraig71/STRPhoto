@@ -30,5 +30,7 @@ export interface Template {
   requiredAspectRatio?: string | null;
   /** Whether a date/time stamp must be applied to photos for this agency */
   dateStampRequired?: boolean;
+  /** Whether a custom Word (.docx) template has been uploaded for this template */
+  hasWordTemplate: boolean;
   entries: TemplateEntry[];
 }

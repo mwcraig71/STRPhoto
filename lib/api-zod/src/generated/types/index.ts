@@ -39,3 +39,6 @@ export * from "./templateEntryInput";
 export * from "./templateEntryInputEntryType";
 export * from "./templateInput";
 export * from "./templateUpdate";
+export * from "./wordTemplateDownload";
+export * from "./wordTemplateStatus";
+export * from "./wordTemplateUpload";

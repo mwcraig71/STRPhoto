@@ -24,6 +24,7 @@ export const photoLogTemplatesTable = pgTable("photo_log_templates", {
   maxPhotoSizeKb: integer("max_photo_size_kb"),
   requiredAspectRatio: text("required_aspect_ratio"),
   dateStampRequired: boolean("date_stamp_required").notNull().default(false),
+  wordTemplateBase64: text("word_template_base64"),
   version: integer("version").notNull().default(1),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),

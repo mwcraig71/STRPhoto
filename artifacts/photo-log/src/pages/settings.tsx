@@ -13,7 +13,10 @@ import {
   useDeleteTemplate,
   useReplaceTemplateEntries,
   getListTemplatesQueryKey,
+  useUploadWordTemplate,
+  useDeleteWordTemplate,
 } from "@workspace/api-client-react";
+import { downloadSampleWordTemplate } from "@/lib/word-export";
 import type { Template, TemplateEntry } from "@workspace/api-client-react";
 import { useTemplates } from "@/lib/use-templates";
 import type { ColumnVisibility } from "@/lib/template-store";
@@ -289,6 +292,118 @@ function CategoryInput({ value, onCommit }: { value: string; onCommit: (v: strin
       className="h-7 text-sm"
       placeholder="Category"
     />
+  );
+}
+
+// ── Word Template Section ──────────────────────────────────────────────────────
+function WordTemplateSection({
+  selectedId,
+  selectedTemplate,
+}: {
+  selectedId: string | null;
+  selectedTemplate: Template | null;
+}) {
+  const queryClient = useQueryClient();
+  const uploadMut = useUploadWordTemplate();
+  const deleteMut = useDeleteWordTemplate();
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const hasTemplate = !!selectedTemplate?.hasWordTemplate;
+
+  const handleUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedId) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = (reader.result as string).split(",")[1];
+      uploadMut.mutate(
+        { id: selectedId, data: { base64 } },
+        {
+          onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: getListTemplatesQueryKey() });
+          },
+        }
+      );
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
+  const handleClear = () => {
+    if (!selectedId) return;
+    deleteMut.mutate(
+      { id: selectedId },
+      {
+        onSuccess: () => {
+          queryClient.invalidateQueries({ queryKey: getListTemplatesQueryKey() });
+        },
+      }
+    );
+  };
+
+  if (!selectedId || !selectedTemplate) return null;
+
+  return (
+    <div className="flex flex-col gap-2 border rounded-md p-3">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium">Word Template</span>
+        <span className="text-xs text-muted-foreground">
+          {hasTemplate ? "Custom template uploaded" : "Using built-in sample template"}
+        </span>
+      </div>
+      <span className="text-xs text-muted-foreground">
+        Upload a .docx file with <code className="font-mono bg-muted px-0.5 rounded">{"{variable}"}</code> placeholders.
+        Download the sample to see all available variables.
+      </span>
+      <div className="flex items-center gap-2 flex-wrap">
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 gap-1.5 text-xs"
+          onClick={() => downloadSampleWordTemplate(selectedTemplate.name)}
+        >
+          <Download className="h-3.5 w-3.5" />
+          Download sample .docx
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 gap-1.5 text-xs"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={uploadMut.isPending}
+        >
+          {uploadMut.isPending ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Upload className="h-3.5 w-3.5" />
+          )}
+          {hasTemplate ? "Replace template" : "Upload .docx template"}
+        </Button>
+        {hasTemplate && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 gap-1.5 text-xs text-destructive hover:text-destructive"
+            onClick={handleClear}
+            disabled={deleteMut.isPending}
+          >
+            {deleteMut.isPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <X className="h-3.5 w-3.5" />
+            )}
+            Clear template
+          </Button>
+        )}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          className="hidden"
+          onChange={handleUpload}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -1116,6 +1231,12 @@ export default function Settings() {
                 These presets drive the Photos Working corrections (crop, resize, stamp). Field crews also shrink photos to the max size at sync time.
               </span>
             </div>
+
+            {/* Word Template */}
+            <WordTemplateSection
+              selectedId={selectedId}
+              selectedTemplate={selectedTemplate ?? null}
+            />
 
             <div className="overflow-x-auto">
               <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>

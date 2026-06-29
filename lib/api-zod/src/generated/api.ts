@@ -658,6 +658,11 @@ export const ListTemplatesResponseItem = zod.object({
     .describe(
       "Whether a date\/time stamp must be applied to photos for this agency",
     ),
+  hasWordTemplate: zod
+    .boolean()
+    .describe(
+      "Whether a custom Word (.docx) template has been uploaded for this template",
+    ),
   entries: zod.array(
     zod.object({
       id: zod.number(),
@@ -779,6 +784,11 @@ export const UpdateTemplateResponse = zod.object({
     .describe(
       "Whether a date\/time stamp must be applied to photos for this agency",
     ),
+  hasWordTemplate: zod
+    .boolean()
+    .describe(
+      "Whether a custom Word (.docx) template has been uploaded for this template",
+    ),
   entries: zod.array(
     zod.object({
       id: zod.number(),
@@ -803,6 +813,40 @@ export const UpdateTemplateResponse = zod.object({
  * @summary Delete a template
  */
 export const DeleteTemplateParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+/**
+ * @summary Download the Word (.docx) template for this template
+ */
+export const GetWordTemplateParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetWordTemplateResponse = zod.object({
+  base64: zod.string(),
+  filename: zod.string(),
+});
+
+/**
+ * @summary Upload a Word (.docx) template for this template
+ */
+export const UploadWordTemplateParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const UploadWordTemplateBody = zod.object({
+  base64: zod.string(),
+});
+
+export const UploadWordTemplateResponse = zod.object({
+  hasWordTemplate: zod.boolean(),
+});
+
+/**
+ * @summary Remove the Word (.docx) template for this template
+ */
+export const DeleteWordTemplateParams = zod.object({
   id: zod.coerce.string(),
 });
 
@@ -873,6 +917,11 @@ export const ReplaceTemplateEntriesResponse = zod.object({
     .optional()
     .describe(
       "Whether a date\/time stamp must be applied to photos for this agency",
+    ),
+  hasWordTemplate: zod
+    .boolean()
+    .describe(
+      "Whether a custom Word (.docx) template has been uploaded for this template",
     ),
   entries: zod.array(
     zod.object({

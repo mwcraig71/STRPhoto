@@ -449,6 +449,67 @@ paths:
         "404":
           description: Not found
 
+  /templates/{id}/word-template:
+    get:
+      operationId: getWordTemplate
+      tags: [templates]
+      summary: Download the Word (.docx) template for this template
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The .docx file as base64 JSON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WordTemplateDownload"
+        "404":
+          description: Not found or no word template uploaded
+    put:
+      operationId: uploadWordTemplate
+      tags: [templates]
+      summary: Upload a Word (.docx) template for this template
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WordTemplateUpload"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WordTemplateStatus"
+        "404":
+          description: Not found
+    delete:
+      operationId: deleteWordTemplate
+      tags: [templates]
+      summary: Remove the Word (.docx) template for this template
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+
   /templates/{id}/entries:
     put:
       operationId: replaceTemplateEntries
@@ -923,6 +984,29 @@ components:
         photoNumberRange:
           type: ["string", "null"]
 
+    WordTemplateUpload:
+      type: object
+      required: [base64]
+      properties:
+        base64:
+          type: string
+
+    WordTemplateStatus:
+      type: object
+      required: [hasWordTemplate]
+      properties:
+        hasWordTemplate:
+          type: boolean
+
+    WordTemplateDownload:
+      type: object
+      required: [base64, filename]
+      properties:
+        base64:
+          type: string
+        filename:
+          type: string
+
     ColumnVisibility:
       type: object
       properties:
@@ -1023,7 +1107,7 @@ components:
 
     Template:
       type: object
-      required: [id, name, isBuiltin, sortOrder, version, entries]
+      required: [id, name, isBuiltin, sortOrder, version, entries, hasWordTemplate]
       properties:
         id:
           type: string
@@ -1049,6 +1133,9 @@ components:
         dateStampRequired:
           type: boolean
           description: Whether a date/time stamp must be applied to photos for this agency
+        hasWordTemplate:
+          type: boolean
+          description: Whether a custom Word (.docx) template has been uploaded for this template
         entries:
           type: array
           items:

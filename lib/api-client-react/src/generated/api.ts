@@ -35,6 +35,9 @@ import type {
   TemplateEntriesInput,
   TemplateInput,
   TemplateUpdate,
+  WordTemplateDownload,
+  WordTemplateStatus,
+  WordTemplateUpload,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -1827,6 +1830,264 @@ export const useDeleteTemplate = <
   TContext
 > => {
   return useMutation(getDeleteTemplateMutationOptions(options));
+};
+
+/**
+ * @summary Download the Word (.docx) template for this template
+ */
+export const getGetWordTemplateUrl = (id: string) => {
+  return `/api/templates/${id}/word-template`;
+};
+
+export const getWordTemplate = async (
+  id: string,
+  options?: RequestInit,
+): Promise<WordTemplateDownload> => {
+  return customFetch<WordTemplateDownload>(getGetWordTemplateUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetWordTemplateQueryKey = (id: string) => {
+  return [`/api/templates/${id}/word-template`] as const;
+};
+
+export const getGetWordTemplateQueryOptions = <
+  TData = Awaited<ReturnType<typeof getWordTemplate>>,
+  TError = ErrorType<void>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getWordTemplate>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetWordTemplateQueryKey(id);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getWordTemplate>>> = ({
+    signal,
+  }) => getWordTemplate(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getWordTemplate>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetWordTemplateQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getWordTemplate>>
+>;
+export type GetWordTemplateQueryError = ErrorType<void>;
+
+/**
+ * @summary Download the Word (.docx) template for this template
+ */
+
+export function useGetWordTemplate<
+  TData = Awaited<ReturnType<typeof getWordTemplate>>,
+  TError = ErrorType<void>,
+>(
+  id: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getWordTemplate>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetWordTemplateQueryOptions(id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Upload a Word (.docx) template for this template
+ */
+export const getUploadWordTemplateUrl = (id: string) => {
+  return `/api/templates/${id}/word-template`;
+};
+
+export const uploadWordTemplate = async (
+  id: string,
+  wordTemplateUpload: WordTemplateUpload,
+  options?: RequestInit,
+): Promise<WordTemplateStatus> => {
+  return customFetch<WordTemplateStatus>(getUploadWordTemplateUrl(id), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(wordTemplateUpload),
+  });
+};
+
+export const getUploadWordTemplateMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadWordTemplate>>,
+    TError,
+    { id: string; data: BodyType<WordTemplateUpload> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof uploadWordTemplate>>,
+  TError,
+  { id: string; data: BodyType<WordTemplateUpload> },
+  TContext
+> => {
+  const mutationKey = ["uploadWordTemplate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof uploadWordTemplate>>,
+    { id: string; data: BodyType<WordTemplateUpload> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return uploadWordTemplate(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UploadWordTemplateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof uploadWordTemplate>>
+>;
+export type UploadWordTemplateMutationBody = BodyType<WordTemplateUpload>;
+export type UploadWordTemplateMutationError = ErrorType<void>;
+
+/**
+ * @summary Upload a Word (.docx) template for this template
+ */
+export const useUploadWordTemplate = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadWordTemplate>>,
+    TError,
+    { id: string; data: BodyType<WordTemplateUpload> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof uploadWordTemplate>>,
+  TError,
+  { id: string; data: BodyType<WordTemplateUpload> },
+  TContext
+> => {
+  return useMutation(getUploadWordTemplateMutationOptions(options));
+};
+
+/**
+ * @summary Remove the Word (.docx) template for this template
+ */
+export const getDeleteWordTemplateUrl = (id: string) => {
+  return `/api/templates/${id}/word-template`;
+};
+
+export const deleteWordTemplate = async (
+  id: string,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteWordTemplateUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteWordTemplateMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteWordTemplate>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteWordTemplate>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["deleteWordTemplate"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteWordTemplate>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteWordTemplate(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteWordTemplateMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteWordTemplate>>
+>;
+
+export type DeleteWordTemplateMutationError = ErrorType<void>;
+
+/**
+ * @summary Remove the Word (.docx) template for this template
+ */
+export const useDeleteWordTemplate = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteWordTemplate>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteWordTemplate>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getDeleteWordTemplateMutationOptions(options));
 };
 
 /**

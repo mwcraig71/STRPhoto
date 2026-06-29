@@ -15,7 +15,9 @@ import {
   useReorderPhotoEntries,
   getListPhotoEntriesQueryKey,
   getListPhotoLogsQueryKey,
+  getWordTemplate,
 } from "@workspace/api-client-react";
+import { exportPhotoLogWord, type WordExportData } from "@/lib/word-export";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -2878,6 +2880,56 @@ function FlatEntriesTable({
     exportStructurePhotoLogToPDF(activeLogs, dsoEntries, sid, { fuaLabel });
   }, [activeLogs, dsoEntries, fuaLabel]);
 
+  const handleExportPhotoLogWord = useCallback(async () => {
+    const log = activeLogs[0];
+    if (!log) return;
+    const sid = log.structureId ?? "export";
+    const templateId = log.state as string | undefined;
+    const tplMeta = getTemplateList().find((t) => t.id === templateId);
+
+    let templateBase64: string | null = null;
+    if (tplMeta?.hasWordTemplate && templateId) {
+      try {
+        const res = await getWordTemplate(templateId);
+        templateBase64 = res.base64;
+      } catch {
+        // fall through to sample template
+      }
+    }
+
+    const data: WordExportData = {
+      title: log.title ?? "",
+      structureId: log.structureId ?? "",
+      state: log.state ?? "",
+      team: log.team ?? "",
+      date: log.date ?? "",
+      exportDate: new Date().toLocaleDateString(),
+      entries: dsoEntries.map((e) => ({
+        dso: e.dso?.toString() ?? "",
+        entryType: e.entryType === "inventory" ? "Inventory" : "Defect",
+        photoNumber: e.photoNumber ?? "",
+        photoEndNumber: e.photoEndNumber ?? "",
+        photoRange: e.photoNumber
+          ? e.photoEndNumber
+            ? `${e.photoNumber}–${e.photoEndNumber}`
+            : String(e.photoNumber)
+          : "",
+        category: e.category ?? "",
+        description: e.description ?? "",
+        looking: e.looking ?? "",
+        location: e.location ?? "",
+        fua: e.fua === true ? "Yes" : e.fua === false ? "No" : "",
+        repairCategory: e.repairCategory ?? "",
+        commentStatus: e.commentStatus ?? "",
+        reportFlag: e.reportFlag === true ? "Yes" : e.reportFlag === false ? "No" : "",
+        logTitle: (e as any)._log?.title ?? log.title ?? "",
+        logDate: (e as any)._log?.date ?? log.date ?? "",
+      })),
+    };
+
+    exportPhotoLogWord(templateBase64, data, `photo-log-${sid}.docx`);
+  }, [activeLogs, dsoEntries]);
+
   const pageSize: number | null = null;
   const page = 1;
 
@@ -3063,6 +3115,13 @@ function FlatEntriesTable({
                 >
                   <FileText className="h-3.5 w-3.5 mr-2" />
                   {dsoEntries.length > 0 ? `Photo Log PDF (${dsoEntries.length})` : "Photo Log PDF (no DSO entries)"}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => { void handleExportPhotoLogWord(); }}
+                  disabled={dsoEntries.length === 0}
+                >
+                  <FileText className="h-3.5 w-3.5 mr-2" />
+                  {dsoEntries.length > 0 ? `Photo Log Word (${dsoEntries.length})` : "Photo Log Word (no DSO entries)"}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
