@@ -7,6 +7,7 @@ import {
   setIsAudioActiveAsync,
 } from "expo-audio";
 import * as FileSystem from "expo-file-system/legacy";
+import { authHeaders } from "@/lib/auth";
 
 export type VoiceState = "idle" | "requesting" | "recording" | "transcribing" | "error";
 
@@ -114,7 +115,7 @@ export function useVoiceTranscribe(onTranscript: (text: string) => void) {
 
       const res = await fetch(`${BASE}/api/transcribe`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
         body: JSON.stringify({ audio }),
       });
 

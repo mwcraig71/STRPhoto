@@ -1,8 +1,12 @@
-import { get, set } from "idb-keyval";
+import { get, update } from "idb-keyval";
 import type { PhotoLogInput, PhotoEntryInput } from "@workspace/api-client-react";
 import type { NcTemplateEntry } from "./template-store";
 
 const QUEUE_KEY = "offline-ops-v1";
+
+/** Ops that keep getting rejected by the server stop retrying after this many
+ *  attempts so a poison op can't hammer the API every 30 s forever. */
+export const MAX_OP_ATTEMPTS = 10;
 
 export interface PendingCreateLog {
   opId: string;
@@ -15,6 +19,8 @@ export interface PendingCreateLog {
    * templateId alone because templates can change or be deleted before sync. */
   templateEntries?: NcTemplateEntry[];
   createdAt: number;
+  attempts?: number;
+  lastError?: string;
 }
 
 export interface PendingCreateEntry {
@@ -24,31 +30,55 @@ export interface PendingCreateEntry {
   logId: number;
   entryData: PhotoEntryInput;
   createdAt: number;
+  attempts?: number;
+  lastError?: string;
 }
 
 export type PendingOp = PendingCreateLog | PendingCreateEntry;
 
-async function load(): Promise<PendingOp[]> {
-  return (await get<PendingOp[]>(QUEUE_KEY)) ?? [];
-}
-
-async function save(ops: PendingOp[]): Promise<void> {
-  await set(QUEUE_KEY, ops);
+function notifyChanged(): void {
   window.dispatchEvent(new CustomEvent("offline-queue-changed"));
 }
 
+/**
+ * All queue mutations go through idb-keyval's `update`, which performs an
+ * atomic read-modify-write inside a single IndexedDB transaction. The old
+ * separate load() → save() pattern had a lost-update race: an enqueue landing
+ * while the sync loop was dequeuing could be silently overwritten.
+ */
+async function mutate(fn: (ops: PendingOp[]) => PendingOp[]): Promise<void> {
+  await update<PendingOp[]>(QUEUE_KEY, (ops) => fn(ops ?? []));
+  notifyChanged();
+}
+
 export async function enqueue(op: PendingOp): Promise<void> {
-  const ops = await load();
-  await save([...ops, op]);
+  await mutate((ops) => [...ops, op]);
 }
 
 export async function dequeue(opId: string): Promise<void> {
-  const ops = await load();
-  await save(ops.filter((o) => o.opId !== opId));
+  await mutate((ops) => ops.filter((o) => o.opId !== opId));
+}
+
+/** Record a failed attempt against an op (server rejected it). */
+export async function markAttempt(opId: string, error: string): Promise<void> {
+  await mutate((ops) =>
+    ops.map((o) =>
+      o.opId === opId
+        ? { ...o, attempts: (o.attempts ?? 0) + 1, lastError: error }
+        : o,
+    ),
+  );
 }
 
 export async function getPendingOps(): Promise<PendingOp[]> {
-  return load();
+  return (await get<PendingOp[]>(QUEUE_KEY)) ?? [];
+}
+
+/** Ops still eligible for sync (under the retry cap). */
+export async function getSyncableOps(): Promise<PendingOp[]> {
+  return (await getPendingOps()).filter(
+    (o) => (o.attempts ?? 0) < MAX_OP_ATTEMPTS,
+  );
 }
 
 export function makeTempId(): number {

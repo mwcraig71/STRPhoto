@@ -10,9 +10,17 @@ import {
 } from "@workspace/api-client-react";
 import {
   getPendingOps,
+  getSyncableOps,
   dequeue,
+  markAttempt,
   isTempId,
 } from "./offline-queue";
+
+/** True when the failure means "we're offline" (retry later, don't count it)
+ *  rather than "the server rejected this op" (count toward the retry cap). */
+function isTransportError(err: unknown): boolean {
+  return !(err instanceof Error && err.name === "ApiError");
+}
 import { getTemplateEntries } from "./template-store";
 
 // ── Module-level sync-active state so any component can subscribe ─────────────
@@ -41,7 +49,8 @@ export function useOfflineSync(): void {
 
   const sync = useCallback(async () => {
     if (isSyncing.current) return;
-    const ops = await getPendingOps();
+    // Only ops under the retry cap — permanently rejected ops stop retrying.
+    const ops = await getSyncableOps();
     if (ops.length === 0) return;
     isSyncing.current = true;
     setSyncActive(true);
@@ -55,8 +64,9 @@ export function useOfflineSync(): void {
 
     try {
       for (const op of ops) {
+        try {
         if (op.type === "createLog") {
-          const realLog = await createPhotoLog({ data: op.logData });
+          const realLog = await createPhotoLog(op.logData);
           logIdMap.set(op.tempId, realLog.id);
 
           // Use embedded entries snapshot if available, otherwise fall back
@@ -66,19 +76,16 @@ export function useOfflineSync(): void {
 
           for (let i = 0; i < entries.length; i++) {
             const t = entries[i];
-            await createPhotoEntry({
-              logId: realLog.id,
-              data: {
-                sortOrder: i + 1,
-                dso: t.sortOrder ?? (i + 1),
-                entryType: t.entryType ?? "inventory",
-                category: t.category ?? undefined,
-                description: t.description ?? undefined,
-                looking: t.looking ?? undefined,
-                location: t.location ?? undefined,
-                fua: t.fua ?? undefined,
-                isRequired: t.isRequired ?? undefined,
-              },
+            await createPhotoEntry(realLog.id, {
+              sortOrder: i + 1,
+              dso: t.sortOrder ?? (i + 1),
+              entryType: t.entryType ?? "inventory",
+              category: t.category ?? undefined,
+              description: t.description ?? undefined,
+              looking: t.looking ?? undefined,
+              location: t.location ?? undefined,
+              fua: t.fua ?? undefined,
+              isRequired: t.isRequired ?? undefined,
             });
           }
           await dequeue(op.opId);
@@ -101,13 +108,22 @@ export function useOfflineSync(): void {
               // run), skip for now — it will be processed in order next time.
               continue;
             }
-            await createPhotoEntry({ logId: realLogId, data: op.entryData });
+            await createPhotoEntry(realLogId, op.entryData);
             await dequeue(op.opId);
           } else {
             // Real logId — entry added to an already-synced log while offline.
-            await createPhotoEntry({ logId: op.logId, data: op.entryData });
+            await createPhotoEntry(op.logId, op.entryData);
             await dequeue(op.opId);
           }
+        }
+        } catch (err) {
+          // Truly offline → abort the pass; every remaining op would fail the
+          // same way and we don't want to burn their retry budgets.
+          if (isTransportError(err)) throw err;
+          // Server rejected the op (4xx/5xx) → count the attempt and move on
+          // so one poison op doesn't block the rest of the queue.
+          console.warn("[offline-sync] Op rejected by server:", op.opId, err);
+          await markAttempt(op.opId, err instanceof Error ? err.message : String(err));
         }
       }
 

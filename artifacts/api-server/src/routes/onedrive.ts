@@ -1,6 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { z } from "zod/v4";
-import { ReplitConnectors } from "@replit/connectors-sdk";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { uploadToOneDrive, getOneDriveFolderUrl, DEFAULT_ONEDRIVE_ROOT } from "../lib/onedrive";
 
@@ -9,9 +8,10 @@ const objectStorageService = new ObjectStorageService();
 
 const ExportRequestSchema = z.object({
   /** Microsoft OAuth access token from the user's sign-in.
-   *  When present, files upload to that user's own OneDrive.
-   *  When absent, falls back to the Replit-connector account. */
-  msAccessToken: z.string().optional(),
+   *  Required — files always upload to the signed-in user's own OneDrive.
+   *  (The old fallback to the developer's Replit-connector OneDrive was a
+   *  security hole and has been removed.) */
+  msAccessToken: z.string().min(1),
   rootFolder: z.string().optional(),
   folderName: z.string().min(1),
   photos: z.array(
@@ -47,6 +47,7 @@ router.post("/onedrive/export", async (req: Request, res: Response): Promise<voi
     return;
   }
   const { msAccessToken, rootFolder, folderName, photos, excel } = parsed.data;
+
   const effectiveRoot = rootFolder?.trim() || DEFAULT_ONEDRIVE_ROOT;
 
   res.setHeader("Content-Type", "text/event-stream");
@@ -57,10 +58,8 @@ router.post("/onedrive/export", async (req: Request, res: Response): Promise<voi
   const send = (data: object) => res.write(`data: ${JSON.stringify(data)}\n\n`);
 
   try {
-    // When the user signed in via Microsoft OAuth, use their token directly
-    // so files land in their own OneDrive. Otherwise fall back to the
-    // Replit connector (developer account).
-    const auth = msAccessToken ?? new ReplitConnectors();
+    // The user's own Microsoft OAuth token — exports land in their OneDrive.
+    const auth = msAccessToken;
     const total = photos.length + (excel ? 1 : 0);
     let done = 0;
     let failed = 0;

@@ -33,6 +33,7 @@ import { recordRecentCategory } from "@/lib/categoriesDb";
 import { getDb } from "@/lib/db";
 import { enqueue } from "@/lib/syncQueue";
 import { now } from "@/lib/localId";
+import { authHeadersSync } from "@/lib/auth";
 
 const REPAIR_CATEGORIES = ["CX", "PX", "FX"] as const;
 const COMMENT_STATUSES = ["New", "Updated", "No change"] as const;
@@ -318,7 +319,7 @@ export function EntryEditSheet({
   const photoSrc = localPhotoUri
     ? { uri: localPhotoUri }
     : entry?.photo_url
-    ? { uri: `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/storage${entry.photo_url}` }
+    ? { uri: `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/storage${entry.photo_url}`, headers: authHeadersSync() }
     : null;
   const isPendingUpload = !!localPhotoUri && !entry?.photo_url;
 

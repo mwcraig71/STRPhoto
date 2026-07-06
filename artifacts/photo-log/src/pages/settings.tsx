@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { logout as logoutSession } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -905,12 +906,23 @@ export default function Settings() {
       <AppNav />
 
       <main className="flex-1 p-6 max-w-[1400px] mx-auto w-full">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold">Settings</h1>
-          <p className="text-muted-foreground mt-1">
-            Customize the photo log entry templates used when creating new logs.
-            Changes are shared across all devices.
-          </p>
+        <div className="mb-6 flex items-start justify-between flex-wrap gap-3">
+          <div>
+            <h1 className="text-2xl font-bold">Settings</h1>
+            <p className="text-muted-foreground mt-1">
+              Customize the photo log entry templates used when creating new logs.
+              Changes are shared across all devices.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={async () => {
+              await logoutSession();
+              window.dispatchEvent(new Event("app:unauthorized"));
+            }}
+          >
+            Sign Out
+          </Button>
         </div>
 
         <Card className="flex flex-col overflow-hidden">

@@ -15,9 +15,14 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { DbProvider } from "@/context/DbContext";
 import { SyncProvider } from "@/context/SyncContext";
-import { setBaseUrl } from "@workspace/api-client-react";
+import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { LoginScreen } from "@/components/LoginScreen";
+import { getToken } from "@/lib/auth";
+import { setBaseUrl, setAuthTokenGetter } from "@workspace/api-client-react";
 
 setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
+// Every generated-client call carries the stored bearer token.
+setAuthTokenGetter(getToken);
 
 SplashScreen.preventAutoHideAsync();
 
@@ -32,6 +37,15 @@ function RootLayoutNav() {
       <Stack.Screen name="log/[id]" options={{ headerShown: false }} />
     </Stack>
   );
+}
+
+/** Blocks the app behind sign-in. A stored token counts as signed in even
+ *  when offline — the server re-validates on every sync. */
+function AuthGate({ children }: { children: React.ReactNode }) {
+  const { ready, signedIn } = useAuth();
+  if (!ready) return null;
+  if (!signedIn) return <LoginScreen />;
+  return <>{children}</>;
 }
 
 export default function RootLayout() {
@@ -56,11 +70,15 @@ export default function RootLayout() {
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
           <GestureHandlerRootView style={{ flex: 1 }}>
-            <DbProvider>
-              <SyncProvider>
-                <RootLayoutNav />
-              </SyncProvider>
-            </DbProvider>
+            <AuthProvider>
+              <AuthGate>
+                <DbProvider>
+                  <SyncProvider>
+                    <RootLayoutNav />
+                  </SyncProvider>
+                </DbProvider>
+              </AuthGate>
+            </AuthProvider>
           </GestureHandlerRootView>
         </QueryClientProvider>
       </ErrorBoundary>

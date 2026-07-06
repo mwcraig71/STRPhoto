@@ -15,6 +15,31 @@ import {
   ReorderPhotoEntriesResponse,
 } from "@workspace/api-zod";
 import { serializeDates } from "../lib/serialize";
+import { ObjectStorageService } from "../lib/objectStorage";
+import { teamSharedAclPolicy } from "../lib/objectAcl";
+
+const objectStorageService = new ObjectStorageService();
+
+/**
+ * Stamp the team-shared ACL policy (owner = uploading user) onto a photo
+ * object the moment its path is attached to an entry. Best-effort: an ACL
+ * write failure must not fail the entry save, but it is logged.
+ */
+async function trySetPhotoAcl(
+  photoUrl: string | null | undefined,
+  userId: number | undefined,
+  log: { warn: (obj: unknown, msg: string) => void },
+): Promise<void> {
+  if (!photoUrl || !userId) return;
+  try {
+    await objectStorageService.trySetObjectEntityAclPolicy(
+      photoUrl,
+      teamSharedAclPolicy(userId),
+    );
+  } catch (err) {
+    log.warn({ err, photoUrl }, "Failed to set ACL policy on photo");
+  }
+}
 
 const router: IRouter = Router();
 
@@ -42,7 +67,7 @@ router.get(
     // Numbers restart at 0001 for each entry type, ordered by sortOrder.
     const rawStructId = (log?.structureId ?? "").trim();
     const structId = rawStructId
-      ? rawStructId.replace(/[^a-zA-Z0-9\-_]/g, "_").replace(/^_+|_+$/, "")
+      ? rawStructId.replace(/[^a-zA-Z0-9\-_]/g, "_").replace(/^_+|_+$/g, "")
       : "UNKNOWN";
     const counters: Record<string, number> = {};
     const withNames = entries.map((e) => {
@@ -72,17 +97,20 @@ router.post(
       return;
     }
 
-    for (const item of parsed.data.entries) {
-      await db
-        .update(photoEntriesTable)
-        .set({ sortOrder: item.sortOrder, updatedAt: new Date() })
-        .where(
-          and(
-            eq(photoEntriesTable.id, item.id),
-            eq(photoEntriesTable.logId, params.data.logId),
-          ),
-        );
-    }
+    // All-or-nothing: a failure mid-loop must not leave the log half-reordered.
+    await db.transaction(async (tx) => {
+      for (const item of parsed.data.entries) {
+        await tx
+          .update(photoEntriesTable)
+          .set({ sortOrder: item.sortOrder, updatedAt: new Date() })
+          .where(
+            and(
+              eq(photoEntriesTable.id, item.id),
+              eq(photoEntriesTable.logId, params.data.logId),
+            ),
+          );
+      }
+    });
 
     const allEntries = await db
       .select()
@@ -141,6 +169,8 @@ router.post(
       })
       .returning();
 
+    await trySetPhotoAcl(parsed.data.photoUrl, req.user?.id, req.log);
+
     res.status(201).json(serializeDates(entry));
   },
 );
@@ -176,6 +206,8 @@ router.patch(
       res.status(404).json({ error: "Photo entry not found" });
       return;
     }
+
+    await trySetPhotoAcl(parsed.data.photoUrl, req.user?.id, req.log);
 
     res.json(UpdatePhotoEntryResponse.parse(serializeDates(entry)));
   },

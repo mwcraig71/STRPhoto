@@ -9,6 +9,16 @@ import OfflineBanner from "@/components/offline-banner";
 import { useOfflineSync } from "@/lib/use-offline-sync";
 import { useTemplates } from "@/lib/use-templates";
 
+import { useEffect, useState } from "react";
+import { setUnauthorizedHandler } from "@workspace/api-client-react";
+import LoginPage from "./pages/login";
+import { checkSession } from "@/lib/auth";
+
+// Any generated-client call that gets a 401 flips the app to the login screen.
+setUnauthorizedHandler(() => {
+  window.dispatchEvent(new Event("app:unauthorized"));
+});
+
 import Dashboard from "./pages/dashboard";
 import PhotoLogEditor from "./pages/photo-log-editor";
 import FileRename from "./pages/file-rename";
@@ -39,6 +49,35 @@ function SyncManager() {
   return null;
 }
 
+/**
+ * Gate the whole app behind sign-in. A network failure during the check
+ * counts as signed in so offline mode keeps working — the server re-checks
+ * every request once connectivity returns, and any 401 flips us back here.
+ */
+function AuthGate({ children }: { children: React.ReactNode }) {
+  const [state, setState] = useState<"checking" | "in" | "out">("checking");
+
+  useEffect(() => {
+    let cancelled = false;
+    checkSession().then((result) => {
+      if (!cancelled) setState(result === "out" ? "out" : "in");
+    });
+
+    // Any API response anywhere in the app that comes back 401 flips to the
+    // login screen (e.g. cookie expired mid-session).
+    const onUnauthorized = () => setState("out");
+    window.addEventListener("app:unauthorized", onUnauthorized);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("app:unauthorized", onUnauthorized);
+    };
+  }, []);
+
+  if (state === "checking") return null;
+  if (state === "out") return <LoginPage onLogin={() => setState("in")} />;
+  return <>{children}</>;
+}
+
 function Router() {
   return (
     <Switch>
@@ -66,9 +105,11 @@ function App() {
     >
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router />
-          <SyncManager />
-          <OfflineBanner />
+          <AuthGate>
+            <Router />
+            <SyncManager />
+            <OfflineBanner />
+          </AuthGate>
         </WouterRouter>
         <Toaster />
       </TooltipProvider>

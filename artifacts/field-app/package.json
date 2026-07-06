@@ -64,6 +64,7 @@
     "expo-media-library": "~18.2.1",
     "expo-sensors": "~15.0.8",
     "expo-sqlite": "^16.0.10",
-    "react-native-view-shot": "^5.1.0"
+    "react-native-view-shot": "^5.1.0",
+    "expo-secure-store": "~15.0.8"
   }
 }

@@ -9,6 +9,7 @@ import { LocalEntry, deleteEntry } from "@/lib/logsDb";
 import { getDb } from "@/lib/db";
 import { enqueue, hasPendingRewrite } from "@/lib/syncQueue";
 import { now } from "@/lib/localId";
+import { authHeadersSync } from "@/lib/auth";
 
 interface Props {
   entry: LocalEntry;
@@ -66,7 +67,7 @@ export function EntryRow({ entry, onRefresh, onEdit, onOpenCamera, multiPhotoLab
   const photoSrc = entry.local_photo
     ? { uri: entry.local_photo }
     : entry.photo_url
-    ? { uri: `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/storage${entry.photo_url}` }
+    ? { uri: `https://${process.env.EXPO_PUBLIC_DOMAIN}/api/storage${entry.photo_url}`, headers: authHeadersSync() }
     : null;
 
   const saveLocalPhoto = (uri: string) => {

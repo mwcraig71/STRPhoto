@@ -4,6 +4,7 @@ import { getPendingOps, dequeue, markAttempt } from "./syncQueue";
 import { upsertLogFromServer, upsertEntryFromServer, getLog, getEntry } from "./logsDb";
 import { upsertTemplateCategoriesForType, upsertTemplateEntries, upsertTemplate, getAvailableTemplates } from "./categoriesDb";
 import { localId, now } from "./localId";
+import { authHeaders } from "./auth";
 
 const TEMPLATES_FINGERPRINT_KEY = "templates_fingerprint";
 
@@ -24,11 +25,27 @@ function normalizeTemplateId(id: string | null | undefined): string {
   return (id ?? "").toUpperCase().replace(/[\s-]+/g, "");
 }
 
+/** Ops that keep failing stop retrying after this many attempts; the user
+ *  can clear the counter with "retry from scratch" (resetQueueAttempts). */
+const MAX_SYNC_ATTEMPTS = 8;
+
+export class AuthError extends Error {
+  constructor() {
+    super("Session expired — please sign in again");
+    this.name = "AuthError";
+  }
+}
+
 async function apiFetch(path: string, opts?: RequestInit) {
   const res = await fetch(`${BASE}${path}`, {
     ...opts,
-    headers: { "Content-Type": "application/json", ...(opts?.headers ?? {}) },
+    headers: {
+      "Content-Type": "application/json",
+      ...(await authHeaders()),
+      ...(opts?.headers ?? {}),
+    },
   });
+  if (res.status === 401) throw new AuthError();
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
   if (res.status === 204) return null;
   return res.json();
@@ -225,6 +242,13 @@ export async function flushQueue(opts?: SyncOptions): Promise<{ flushed: number;
   const maxKbMap = opts?.reduceSize ? await fetchTemplateMaxKbMap() : new Map<string, number>();
 
   for (const op of ops) {
+    // Retry cap: an op that has failed MAX_SYNC_ATTEMPTS times is skipped
+    // until the user resets the queue, so one poison op can't burn data
+    // and battery on every sync forever.
+    if (op.attempts >= MAX_SYNC_ATTEMPTS) {
+      errors++;
+      continue;
+    }
     try {
       if (op.op_type === "create_log") {
         const { localId: lId, ...data } = op.payload as any;
@@ -283,13 +307,19 @@ export async function flushQueue(opts?: SyncOptions): Promise<{ flushed: number;
         const log = getLog(logRow.log_id);
         const logServId = log?.server_id;
         if (!logServId) { continue; }
+        // Snapshot updated_at before the network call so a local edit made
+        // while the PATCH is in flight keeps its dirty flag (no lost update).
+        const preUpdateRow = db.getFirstSync<{ updated_at: string }>(
+          `SELECT updated_at FROM photo_entries WHERE server_id=?`,
+          [serverId]
+        );
         await apiFetch(`/api/photo-logs/${logServId}/entries/${serverId}`, {
           method: "PATCH",
           body: JSON.stringify(data),
         });
         db.runSync(
-          `UPDATE photo_entries SET dirty=0, synced=1 WHERE server_id=?`,
-          [serverId]
+          `UPDATE photo_entries SET dirty=0, synced=1 WHERE server_id=? AND updated_at=?`,
+          [serverId, preUpdateRow?.updated_at ?? ""]
         );
         dequeue(op.id);
         flushed++;
@@ -313,6 +343,7 @@ export async function flushQueue(opts?: SyncOptions): Promise<{ flushed: number;
         );
         if (entry?.server_id && entry?.log_id) {
           const log = getLog(entry.log_id);
+          const prePatchUpdatedAt: string = entry.updated_at;
           if (log?.server_id) {
             const patchBody: Record<string, unknown> = { photoUrl: uploadRes };
             if (entry.gps_lat != null) patchBody.gpsLat = entry.gps_lat;
@@ -324,9 +355,11 @@ export async function flushQueue(opts?: SyncOptions): Promise<{ flushed: number;
               method: "PATCH",
               body: JSON.stringify(patchBody),
             });
+            // Guarded clear: skip if the inspector edited the entry while
+            // the PATCH was in flight, so that edit stays queued as dirty.
             db.runSync(
-              `UPDATE photo_entries SET dirty=0, synced=1 WHERE id=?`,
-              [entryLocalId]
+              `UPDATE photo_entries SET dirty=0, synced=1 WHERE id=? AND updated_at=?`,
+              [entryLocalId, prePatchUpdatedAt]
             );
           }
         }
@@ -347,9 +380,10 @@ export async function flushQueue(opts?: SyncOptions): Promise<{ flushed: number;
         });
         const rewritten: string = ((res as any)?.rewritten ?? "").trim();
         if (rewritten) {
+          const rewriteStamp = now();
           db.runSync(
             `UPDATE photo_entries SET description=?, dirty=1, updated_at=? WHERE id=?`,
-            [rewritten, now(), entryLocalId]
+            [rewritten, rewriteStamp, entryLocalId]
           );
           // Patch the server inline (same pass) so no deferred op can be
           // reordered after a later manual edit by the inspector.
@@ -369,9 +403,10 @@ export async function flushQueue(opts?: SyncOptions): Promise<{ flushed: number;
                   }),
                 }
               );
+              // Guarded clear: only if no edit landed after our rewrite stamp.
               db.runSync(
-                `UPDATE photo_entries SET dirty=0, synced=1 WHERE id=?`,
-                [entryLocalId]
+                `UPDATE photo_entries SET dirty=0, synced=1 WHERE id=? AND updated_at=?`,
+                [entryLocalId, rewriteStamp]
               );
             }
           }
@@ -382,6 +417,9 @@ export async function flushQueue(opts?: SyncOptions): Promise<{ flushed: number;
         dequeue(op.id);
       }
     } catch (err) {
+      // A 401 means the token is dead — every remaining op would fail the
+      // same way. Stop the pass and surface it instead of burning attempts.
+      if (err instanceof AuthError) throw err;
       markAttempt(op.id, String(err));
       errors++;
     }
@@ -443,7 +481,7 @@ async function uploadPhoto(localUri: string, targetKb?: number): Promise<string 
     // 2. Request a presigned upload URL from our API
     const urlRes = await fetch(`${BASE}/api/storage/uploads/request-url`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(await authHeaders()) },
       body: JSON.stringify({ name: fileName, size: fileSize, contentType: "image/jpeg" }),
     });
     if (!urlRes.ok) return null;

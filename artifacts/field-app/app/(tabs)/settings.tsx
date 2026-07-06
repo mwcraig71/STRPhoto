@@ -25,6 +25,7 @@ import { useCameraSettings } from "@/hooks/useCameraSettings";
 import { DescriptionShortcut, LocationShortcut } from "@/lib/shortcutsDb";
 import { CameraLocation } from "@/lib/cameraLocationsDb";
 import { CustomCategory, clearAllRecentCategories } from "@/lib/categoriesDb";
+import { useAuth } from "@/context/AuthContext";
 
 type AnyShortcut = DescriptionShortcut | LocationShortcut;
 
@@ -57,6 +58,7 @@ function emptyCatEdit(): CatEditState {
 export default function SettingsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { user, signOut } = useAuth();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const desc = useDescriptionShortcuts();
@@ -629,6 +631,32 @@ export default function SettingsScreen() {
             <Text style={[styles.feedbackBtnText, { color: colors.primaryForeground }]}>
               Open Feedback Form
             </Text>
+          </TouchableOpacity>
+        </View>
+        <View style={{ marginTop: 32, paddingHorizontal: 16 }}>
+          <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 13, color: colors.mutedForeground, marginBottom: 8 }}>
+            ACCOUNT
+          </Text>
+          {user ? (
+            <Text style={{ fontFamily: "Inter_400Regular", fontSize: 14, color: colors.foreground, marginBottom: 12 }}>
+              Signed in as {user.name || user.email}
+            </Text>
+          ) : null}
+          <TouchableOpacity
+            onPress={() => {
+              Alert.alert(
+                "Sign Out",
+                "Unsynced changes stay on this device. Sign out?",
+                [
+                  { text: "Cancel", style: "cancel" },
+                  { text: "Sign Out", style: "destructive", onPress: () => { signOut(); } },
+                ],
+              );
+            }}
+            style={{ borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 10, paddingVertical: 12, alignItems: "center" }}
+            activeOpacity={0.7}
+          >
+            <Text style={{ fontFamily: "Inter_600SemiBold", fontSize: 15, color: "#ff6b6b" }}>Sign Out</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>

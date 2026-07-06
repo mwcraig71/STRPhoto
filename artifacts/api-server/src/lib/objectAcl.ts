@@ -1,16 +1,14 @@
 import { File } from "@google-cloud/storage";
+import { eq, and } from "drizzle-orm";
+import { db, usersTable } from "@workspace/db";
 
 const ACL_POLICY_METADATA_KEY = "custom:aclPolicy";
 
-// Can be flexibly defined according to the use case.
-//
-// Examples:
-// - USER_LIST: the users from a list stored in the database;
-// - EMAIL_DOMAIN: the users whose email is in a specific domain;
-// - GROUP_MEMBER: the users who are members of a specific group;
-// - SUBSCRIBER: the users who are subscribers of a specific service / content
-//   creator.
-export enum ObjectAccessGroupType {}
+// Access group types used by this app.
+export enum ObjectAccessGroupType {
+  // Any active user account — Strinteg field data is shared team-wide.
+  TEAM_MEMBER = "TEAM_MEMBER",
+}
 
 export interface ObjectAccessGroup {
   type: ObjectAccessGroupType;
@@ -55,16 +53,47 @@ abstract class BaseObjectAccessGroup implements ObjectAccessGroup {
   public abstract hasMember(userId: string): Promise<boolean>;
 }
 
+/** Membership = an active account in the users table. */
+class TeamMemberAccessGroup extends BaseObjectAccessGroup {
+  constructor(id: string) {
+    super(ObjectAccessGroupType.TEAM_MEMBER, id);
+  }
+
+  async hasMember(userId: string): Promise<boolean> {
+    const numericId = Number(userId);
+    if (!Number.isInteger(numericId)) return false;
+    const [user] = await db
+      .select({ id: usersTable.id })
+      .from(usersTable)
+      .where(and(eq(usersTable.id, numericId), eq(usersTable.active, true)));
+    return Boolean(user);
+  }
+}
+
 function createObjectAccessGroup(
   group: ObjectAccessGroup,
 ): BaseObjectAccessGroup {
   switch (group.type) {
-    // Implement per access group type, e.g.:
-    // case "USER_LIST":
-    //   return new UserListAccessGroup(group.id);
+    case ObjectAccessGroupType.TEAM_MEMBER:
+      return new TeamMemberAccessGroup(group.id);
     default:
       throw new Error(`Unknown access group type: ${group.type}`);
   }
+}
+
+/** The standard policy applied to uploaded photos: private, owned by the
+ *  uploading user, readable/writable by any active team member. */
+export function teamSharedAclPolicy(ownerUserId: number): ObjectAclPolicy {
+  return {
+    owner: String(ownerUserId),
+    visibility: "private",
+    aclRules: [
+      {
+        group: { type: ObjectAccessGroupType.TEAM_MEMBER, id: "strinteg" },
+        permission: ObjectPermission.WRITE,
+      },
+    ],
+  };
 }
 
 export async function setObjectAclPolicy(
@@ -104,8 +133,13 @@ export async function canAccessObject({
   requestedPermission: ObjectPermission;
 }): Promise<boolean> {
   const aclPolicy = await getObjectAclPolicy(objectFile);
+
+  // Legacy objects uploaded before ACLs were wired have no policy. They are
+  // all team photos, so grant access to any authenticated team member — but
+  // never to anonymous requests.
   if (!aclPolicy) {
-    return false;
+    if (!userId) return false;
+    return new TeamMemberAccessGroup("strinteg").hasMember(userId);
   }
 
   if (

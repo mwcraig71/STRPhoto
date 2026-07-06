@@ -1,17 +1,12 @@
-import { ReplitConnectors } from "@replit/connectors-sdk";
-
 export const DEFAULT_ONEDRIVE_ROOT = "Bridge Monkey";
 const GRAPH_BASE = "https://graph.microsoft.com/v1.0";
 
 /**
- * Auth can be either:
- *   - A ReplitConnectors instance  → requests proxied through the Replit
- *     connector (useful as a server-side fallback / developer account).
- *   - A string                     → Microsoft OAuth access token obtained
- *     from the user's own sign-in; used directly as a Bearer token on the
- *     Graph API.
+ * Auth is the Microsoft OAuth access token obtained from the user's own
+ * sign-in, used directly as a Bearer token on the Graph API. The previous
+ * ReplitConnectors fallback (developer account) has been removed.
  */
-type Auth = ReplitConnectors | string;
+type Auth = string;
 
 async function graphFetch(
   auth: Auth,
@@ -22,18 +17,14 @@ async function graphFetch(
     body?: string | Buffer | Uint8Array;
   }
 ): Promise<Response> {
-  if (typeof auth === "string") {
-    return fetch(`${GRAPH_BASE}${graphPath}`, {
-      method: options?.method ?? "GET",
-      headers: {
-        Authorization: `Bearer ${auth}`,
-        ...options?.headers,
-      },
-      body: options?.body,
-    });
-  } else {
-    return auth.proxy("onedrive", `/v1.0${graphPath}`, options as Parameters<typeof auth.proxy>[2]);
-  }
+  return fetch(`${GRAPH_BASE}${graphPath}`, {
+    method: options?.method ?? "GET",
+    headers: {
+      Authorization: `Bearer ${auth}`,
+      ...options?.headers,
+    },
+    body: options?.body,
+  });
 }
 
 /**
