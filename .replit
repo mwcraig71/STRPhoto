@@ -47,3 +47,5 @@ channel = "stable-25_05"
 
 [userenv.shared]
 JWT_SECRET = "6f9920791f8843addafbc34deb2d3874d26a7a0ec5452100e371e7f0841495ba"
+ADMIN_EMAIL = "michael.craig@strinteg.com"
+ADMIN_PASSWORD = "Password"
