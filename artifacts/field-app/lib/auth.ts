@@ -65,13 +65,20 @@ export async function getStoredUser(): Promise<AuthUser | null> {
 }
 
 export async function login(email: string, password: string): Promise<AuthUser> {
-  const res = await fetch(`${BASE}/api/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: email.trim(), password }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim(), password }),
+    });
+  } catch {
+    throw new Error(
+      "Could not reach the server. Check that you are connected to the internet and try again."
+    );
+  }
   if (!res.ok) {
-    let message = "Login failed";
+    let message = "Login failed. Please try again.";
     try {
       const body = (await res.json()) as { error?: string };
       if (body.error) message = body.error;
