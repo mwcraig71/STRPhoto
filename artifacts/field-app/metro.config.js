@@ -1,4 +1,7 @@
 const { getDefaultConfig } = require("expo/metro-config");
+const {
+  wrapWithReanimatedMetroConfig,
+} = require("react-native-reanimated/metro-config");
 
 const config = getDefaultConfig(__dirname);
 
@@ -25,4 +28,7 @@ config.resolver.blockList = [
   /\/node_modules\/\.pnpm\/.*_tmp_\d+\//,
 ];
 
-module.exports = config;
+// Reanimated 4 needs its module initialized before anything touches its
+// globals; without this wrapper, "property is not writable" TypeErrors occur
+// (e.g. in ReanimatedSwipeable) when experimentalImportSupport is off.
+module.exports = wrapWithReanimatedMetroConfig(config);
