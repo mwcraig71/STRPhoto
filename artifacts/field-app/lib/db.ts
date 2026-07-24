@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import type { SQLiteDatabase } from "expo-sqlite";
+import { beacon } from "@/lib/startupTrace";
 
 let _db: SQLiteDatabase | null = null;
 
@@ -23,9 +24,11 @@ export function initDb(): void {
   if (Platform.OS === "web") return;
   if (_db) return;
   console.log("[trace] 6. initDb: opening bridge_field.db");
+  beacon("6-initdb-opening");
   const SQLite = require("expo-sqlite");
   _db = SQLite.openDatabaseSync("bridge_field.db");
   console.log("[trace] 7. initDb: database opened, running schema");
+  beacon("7-initdb-opened");
   _db!.execSync(`
     PRAGMA journal_mode = WAL;
 
@@ -219,4 +222,5 @@ export function initDb(): void {
     }
   }
   console.log("[trace] 8. initDb complete");
+  beacon("8-initdb-complete");
 }
