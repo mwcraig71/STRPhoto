@@ -22,8 +22,10 @@ export function setMetaValue(key: string, value: string): void {
 export function initDb(): void {
   if (Platform.OS === "web") return;
   if (_db) return;
+  console.log("[trace] 6. initDb: opening bridge_field.db");
   const SQLite = require("expo-sqlite");
   _db = SQLite.openDatabaseSync("bridge_field.db");
+  console.log("[trace] 7. initDb: database opened, running schema");
   _db!.execSync(`
     PRAGMA journal_mode = WAL;
 
@@ -216,4 +218,5 @@ export function initDb(): void {
       );
     }
   }
+  console.log("[trace] 8. initDb complete");
 }

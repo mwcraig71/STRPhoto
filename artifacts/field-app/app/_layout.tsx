@@ -1,3 +1,4 @@
+import "@/lib/startupTrace";
 import { Feather } from "@expo/vector-icons";
 import {
   Inter_400Regular,
@@ -20,11 +21,13 @@ import { LoginScreen } from "@/components/LoginScreen";
 import { getToken } from "@/lib/auth";
 import { setBaseUrl, setAuthTokenGetter } from "@workspace/api-client-react";
 
+console.log("[trace] 3. _layout module init");
 setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
 // Every generated-client call carries the stored bearer token.
 setAuthTokenGetter(getToken);
 
 SplashScreen.preventAutoHideAsync();
+console.log("[trace] 4. _layout module init done");
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -49,6 +52,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
 }
 
 export default function RootLayout() {
+  console.log("[trace] 5. RootLayout rendering");
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
