@@ -294,6 +294,7 @@ export default function LogDetailScreen() {
       repair_category: values.repair_category || null,
       comment_status: values.comment_status || null,
       report_flag: values.report_flag,
+      photo_number: values.photo_number || null,
     });
     refresh();
   }, [editing, refresh]);
@@ -328,9 +329,9 @@ export default function LogDetailScreen() {
       return;
     }
 
-    // Check for any inventory entry without a photo
+    // Check for any inventory entry without a photo or an external image number
     const missing = entries.filter(
-      (e) => e.entry_type === "inventory" && !e.photo_url && !e.local_photo
+      (e) => e.entry_type === "inventory" && !e.photo_url && !e.local_photo && !e.photo_number?.trim()
     );
 
     const doComplete = () => { setLogComplete(id, true); refresh(); };
@@ -357,7 +358,7 @@ export default function LogDetailScreen() {
 
     Alert.alert(
       `${missing.length} Inventor${missing.length === 1 ? "y Entry" : "y Entries"} Without a Photo`,
-      `The following inventory entries don't have a photo yet:\n\n${lines}\n\nYou can go back and add photos, or mark complete anyway.`,
+      `The following inventory entries don't have a photo or image number yet:\n\n${lines}\n\nYou can go back and add photos, or mark complete anyway.`,
       [
         { text: "Go Back", style: "cancel" },
         {
@@ -379,11 +380,11 @@ export default function LogDetailScreen() {
 
   const invCount = entries.filter((e) => e.entry_type === "inventory").length;
   const defCount = entries.filter((e) => e.entry_type === "defect").length;
-  const withPhoto = entries.filter((e) => e.local_photo || e.photo_url).length;
+  const withPhoto = entries.filter((e) => e.local_photo || e.photo_url || e.photo_number?.trim()).length;
   const needsSync = !!log.dirty && !log.synced;
   const isComplete = !!log.field_complete;
   const missingCount = entries.filter(
-    (e) => e.entry_type === "inventory" && !e.photo_url && !e.local_photo
+    (e) => e.entry_type === "inventory" && !e.photo_url && !e.local_photo && !e.photo_number?.trim()
   ).length;
 
   return (

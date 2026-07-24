@@ -154,6 +154,12 @@ export function EntryRow({ entry, onRefresh, onEdit, onOpenCamera, multiPhotoLab
                 <Text style={[styles.multiPhotoText, { color: colors.mutedForeground }]}>{multiPhotoLabel}</Text>
               </View>
             )}
+            {!hasPhoto && !!entry.photo_number?.trim() && (
+              <View style={[styles.multiPhotoBadge, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+                <Feather name="hash" size={9} color={colors.mutedForeground} style={{ marginRight: 2 }} />
+                <Text style={[styles.multiPhotoText, { color: colors.mutedForeground }]}>Image {entry.photo_number.trim()}</Text>
+              </View>
+            )}
           </View>
           {entry.category ? (
             <Text style={[styles.category, { color: colors.foreground }]} numberOfLines={1}>

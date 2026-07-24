@@ -64,6 +64,7 @@ function entryToInput(e: {
   repair_category?: string | null;
   comment_status?: string | null;
   report_flag?: number | null;
+  photo_number?: string | null;
 }): Record<string, unknown> {
   const body: Record<string, unknown> = {
     sortOrder: e.sort_order,
@@ -79,6 +80,7 @@ function entryToInput(e: {
   if (e.dso != null) body.dso = e.dso;
   if (e.location != null) body.location = e.location;
   if (e.looking != null) body.looking = e.looking;
+  if (e.photo_number?.trim()) body.photoNumber = e.photo_number.trim();
   return body;
 }
 

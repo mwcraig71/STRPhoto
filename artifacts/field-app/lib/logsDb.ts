@@ -432,6 +432,7 @@ export function updateEntry(
     repair_category?: string | null;
     comment_status?: string | null;
     report_flag?: boolean;
+    photo_number?: string | null;
   },
 ): void {
   if (Platform.OS === "web") return;
@@ -449,10 +450,11 @@ export function updateEntry(
     repair_category: data.repair_category !== undefined ? (data.repair_category ?? null) : (e.repair_category ?? null),
     comment_status: data.comment_status !== undefined ? (data.comment_status ?? null) : (e.comment_status ?? null),
     report_flag: data.report_flag !== undefined ? (data.report_flag ? 1 : 0) : (e.report_flag ?? 0),
+    photo_number: data.photo_number !== undefined ? (data.photo_number?.trim() || null) : (e.photo_number ?? null),
   };
   db.runSync(
-    `UPDATE photo_entries SET category=?,description=?,location=?,looking=?,dso=?,is_required=?,fua=?,repair_category=?,comment_status=?,report_flag=?,dirty=1,updated_at=? WHERE id=?`,
-    [next.category, next.description, next.location, next.looking, next.dso, next.is_required, next.fua, next.repair_category, next.comment_status, next.report_flag, now(), entryId]
+    `UPDATE photo_entries SET category=?,description=?,location=?,looking=?,dso=?,is_required=?,fua=?,repair_category=?,comment_status=?,report_flag=?,photo_number=?,dirty=1,updated_at=? WHERE id=?`,
+    [next.category, next.description, next.location, next.looking, next.dso, next.is_required, next.fua, next.repair_category, next.comment_status, next.report_flag, next.photo_number, now(), entryId]
   );
   if (e.server_id != null) {
     const body: Record<string, unknown> = {
@@ -466,6 +468,7 @@ export function updateEntry(
       repairCategory: next.repair_category ?? "",
       commentStatus: next.comment_status ?? "",
       reportFlag: !!next.report_flag,
+      photoNumber: next.photo_number ?? "",
     };
     if (next.dso != null) body.dso = next.dso;
     enqueue("update_entry", body);

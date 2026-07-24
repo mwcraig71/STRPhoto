@@ -4,4 +4,5 @@
 - [Deployment system deps](deployment-system-deps.md) — ffmpeg & other base binaries exist in dev but NOT in autoscale deploy; prefer removing the dep (OpenAI STT accepts m4a natively) over declaring it.
 - [expo-audio iOS session order](expo-audio-ios-session.md) — setAudioModeAsync({allowsRecording:true}) must come before prepareToRecordAsync; record() returns void not Promise.
 - [Offline-first create & false-offline iframe](offline-create-false-offline.md) — never pre-gate create on navigator.onLine; networkMode "always" + queue only on TypeError, toast on ApiError; refetch dialogs to beat persisted cache.
+- [SDK 54 importSupport vs Reanimated](sdk54-import-support-reanimated.md) — keep experimentalImportSupport:false in metro.config (Hermes crash fix); it breaks reanimated worklets, so use legacy Swipeable + core Animated.
 - [Monorepo-wide node_modules missing](monorepo-install-recovery.md) — when all workflows fail with "vite/esbuild not found", pnpm install of ~1500 pkgs exceeds single tool-call timeouts; retry foreground repeatedly (store cache persists), watch for firewall-blocked CVE packages.

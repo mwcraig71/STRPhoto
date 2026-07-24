@@ -16,6 +16,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -48,6 +49,7 @@ export interface EntryEditValues {
   repair_category: string;
   comment_status: string;
   report_flag: boolean;
+  photo_number: string;
 }
 
 interface Props {
@@ -81,6 +83,8 @@ export function EntryEditSheet({
   const [commentStatus, setCommentStatus] = useState("");
   const [reportFlag, setReportFlag] = useState(false);
   const [localPhotoUri, setLocalPhotoUri] = useState<string | null>(null);
+  const [photoNumber, setPhotoNumber] = useState("");
+  const [showImageNumber, setShowImageNumber] = useState(false);
   const [picking, setPicking] = useState(false);
   const [showAddAnother, setShowAddAnother] = useState(false);
   const pendingMultiPhotoRef = useRef<CameraResult | null>(null);
@@ -131,6 +135,8 @@ export function EntryEditSheet({
       setCommentStatus(entry.comment_status ?? "");
       setReportFlag(!!entry.report_flag);
       setLocalPhotoUri(entry.local_photo ?? null);
+      setPhotoNumber(entry.photo_number ?? "");
+      setShowImageNumber(!!entry.photo_number?.trim());
       // Always clear stale telemetry when switching to a different entry.
       // Fresh telemetry is only populated from a new camera result.
       setTelemetry(null);
@@ -280,6 +286,7 @@ export function EntryEditSheet({
       repair_category: repairCategory,
       comment_status: commentStatus,
       report_flag: reportFlag,
+      photo_number: photoNumber.trim(),
     });
     onClose();
   };
@@ -723,7 +730,38 @@ export function EntryEditSheet({
                   <Text style={[styles.photoPickerBtnText, { color: colors.foreground }]}>Camera</Text>
                 </TouchableOpacity>
               )}
+              <TouchableOpacity
+                style={[styles.photoPickerBtn, { borderColor: showImageNumber ? colors.primary : colors.border }]}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setShowImageNumber((v) => {
+                    if (v) setPhotoNumber("");
+                    return !v;
+                  });
+                }}
+                disabled={picking}
+                activeOpacity={0.7}
+              >
+                <Feather name="hash" size={20} color={showImageNumber ? colors.primary : colors.mutedForeground} />
+                <Text style={[styles.photoPickerBtnText, { color: colors.foreground }]}>Image #</Text>
+              </TouchableOpacity>
             </View>
+          )}
+
+          {/* Image number — for photos taken on an external camera. */}
+          {showImageNumber && (
+            <>
+              <Text style={labelStyle}>Image Number (external camera)</Text>
+              <TextInput
+                style={inputStyle}
+                value={photoNumber}
+                onChangeText={setPhotoNumber}
+                placeholder="e.g. 0142"
+                placeholderTextColor={colors.mutedForeground}
+                autoCapitalize="characters"
+                autoCorrect={false}
+              />
+            </>
           )}
 
           {/* Add Another Photo — shown for defect entries after a fresh camera shot */}
