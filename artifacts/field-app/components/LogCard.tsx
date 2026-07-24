@@ -1,9 +1,8 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import React, { useRef } from "react";
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import ReanimatedSwipeable, { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
-import Animated, { SharedValue, useAnimatedStyle, interpolate } from "react-native-reanimated";
+import { Alert, Animated, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Swipeable } from "react-native-gesture-handler";
 import { useColors } from "@/hooks/useColors";
 import { LocalLog } from "@/lib/logsDb";
 import { getTemplateName } from "@/lib/categoriesDb";
@@ -14,35 +13,9 @@ interface Props {
   onDelete?: () => void;
 }
 
-function DeleteAction({
-  dragX,
-  onDelete,
-}: {
-  dragX: SharedValue<number>;
-  onDelete: () => void;
-}) {
-  const colors = useColors();
-  const animStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(dragX.value, [-80, -40], [1, 0], "clamp"),
-  }));
-
-  return (
-    <Animated.View style={[styles.deleteAction, animStyle]}>
-      <TouchableOpacity
-        style={[styles.deleteBtn, { backgroundColor: colors.destructive }]}
-        onPress={onDelete}
-        activeOpacity={0.8}
-      >
-        <Feather name="trash-2" size={20} color="#fff" />
-        <Text style={styles.deleteBtnText}>Delete</Text>
-      </TouchableOpacity>
-    </Animated.View>
-  );
-}
-
 export function LogCard({ log, onPress, onDelete }: Props) {
   const colors = useColors();
-  const swipeRef = useRef<SwipeableMethods>(null);
+  const swipeRef = useRef<Swipeable>(null);
   const isDirty = log.dirty && !log.synced;
   const isOffline = !log.server_id;
 
@@ -66,12 +39,31 @@ export function LogCard({ log, onPress, onDelete }: Props) {
     );
   };
 
-  const renderRightActions = (_prog: SharedValue<number>, dragX: SharedValue<number>) => (
-    <DeleteAction dragX={dragX} onDelete={handleDeletePress} />
-  );
+  const renderRightActions = (
+    _progress: Animated.AnimatedInterpolation<number>,
+    dragX: Animated.AnimatedInterpolation<number>
+  ) => {
+    const opacity = dragX.interpolate({
+      inputRange: [-80, -40],
+      outputRange: [1, 0],
+      extrapolate: "clamp",
+    });
+    return (
+      <Animated.View style={[styles.deleteAction, { opacity }]}>
+        <TouchableOpacity
+          style={[styles.deleteBtn, { backgroundColor: colors.destructive }]}
+          onPress={handleDeletePress}
+          activeOpacity={0.8}
+        >
+          <Feather name="trash-2" size={20} color="#fff" />
+          <Text style={styles.deleteBtnText}>Delete</Text>
+        </TouchableOpacity>
+      </Animated.View>
+    );
+  };
 
   return (
-    <ReanimatedSwipeable
+    <Swipeable
       ref={swipeRef}
       friction={2}
       rightThreshold={40}
@@ -120,7 +112,7 @@ export function LogCard({ log, onPress, onDelete }: Props) {
         </View>
         <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
       </TouchableOpacity>
-    </ReanimatedSwipeable>
+    </Swipeable>
   );
 }
 
