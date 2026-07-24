@@ -11,7 +11,7 @@ const DOMAIN = process.env.EXPO_PUBLIC_DOMAIN;
 export function beacon(tag: string): void {
   try {
     if (Platform.OS === "web") return;
-    fetch(`https://${DOMAIN}/__trace/${tag}`).catch(() => {});
+    fetch(`https://${DOMAIN}/api/__trace/${tag}`).catch(() => {});
   } catch {}
 }
 
