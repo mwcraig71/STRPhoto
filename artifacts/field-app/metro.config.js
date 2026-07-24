@@ -9,6 +9,9 @@ const config = getDefaultConfig(__dirname);
 config.resolver.blockList = [
   /\/artifacts\/photo-log\/node_modules\/.*/,
   /\/artifacts\/mockup-sandbox\/node_modules\/.*/,
+  // pnpm extracts packages to _tmp_NNN dirs then renames them; Metro crashes
+  // with ENOENT if it starts watching one before pnpm finishes the rename.
+  /\/node_modules\/\.pnpm\/.*_tmp_\d+\//,
 ];
 
 module.exports = config;
