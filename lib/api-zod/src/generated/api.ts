@@ -8,6 +8,28 @@
 import * as zod from "zod";
 
 /**
+ * @summary Email a short-lived temporary password
+ */
+export const ForgotPasswordBody = zod.object({
+  email: zod.string().email(),
+});
+
+export const ForgotPasswordResponse = zod.object({
+  message: zod.string(),
+});
+
+/**
+ * @summary Change the authenticated user's password
+ */
+
+export const changePasswordBodyNewPasswordMin = 8;
+
+export const ChangePasswordBody = zod.object({
+  currentPassword: zod.string().min(1),
+  newPassword: zod.string().min(changePasswordBodyNewPasswordMin),
+});
+
+/**
  * @summary List all feedback submissions
  */
 export const ListFeedbackResponseItem = zod.object({

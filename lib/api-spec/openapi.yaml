@@ -18,7 +18,45 @@ tags:
     description: Template operations
   - name: feedback
     description: In-app feedback and bug reports
+  - name: auth
+    description: Authentication and account recovery
 paths:
+  /auth/forgot-password:
+    post:
+      operationId: forgotPassword
+      tags: [auth]
+      summary: Email a short-lived temporary password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordRecoveryInput"
+      responses:
+        "200":
+          description: Generic recovery response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasswordRecoveryResponse"
+
+  /auth/change-password:
+    post:
+      operationId: changePassword
+      tags: [auth]
+      summary: Change the authenticated user's password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordChangeInput"
+      responses:
+        "200":
+          description: Password changed
+        "401":
+          description: Current password is incorrect
+
   /feedback:
     get:
       operationId: listFeedback
@@ -539,6 +577,32 @@ paths:
 
 components:
   schemas:
+    PasswordRecoveryInput:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+
+    PasswordRecoveryResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+
+    PasswordChangeInput:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+        newPassword:
+          type: string
+          minLength: 8
+
     HealthStatus:
       type: object
       properties:

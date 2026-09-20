@@ -8,6 +8,7 @@ export interface AuthUser {
   email: string;
   name: string;
   role: string;
+  mustChangePassword: boolean;
 }
 
 const BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}`;
@@ -91,6 +92,31 @@ export async function login(email: string, password: string): Promise<AuthUser> 
   await storeToken(data.token);
   await AsyncStorage.setItem(USER_KEY, JSON.stringify(data.user));
   return data.user;
+}
+
+export async function requestPasswordRecovery(email: string): Promise<string> {
+  const res = await fetch(`${BASE}/api/auth/forgot-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: email.trim() }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+  if (!res.ok) throw new Error(body.error || "Recovery email could not be sent");
+  return body.message || "Check your email for a temporary password.";
+}
+
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  const token = await getToken();
+  const res = await fetch(`${BASE}/api/auth/change-password`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(body.error || "Password could not be changed");
 }
 
 export async function logout(): Promise<void> {

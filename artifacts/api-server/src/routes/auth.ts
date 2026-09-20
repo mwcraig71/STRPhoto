@@ -2,6 +2,8 @@ import { Router, type IRouter } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod/v4";
 import { eq } from "drizzle-orm";
+import crypto from "node:crypto";
+import { ReplitConnectors } from "@replit/connectors-sdk";
 import { db, usersTable } from "@workspace/db";
 import {
   hashPassword,
@@ -14,6 +16,9 @@ import {
 } from "../lib/auth";
 
 const router: IRouter = Router();
+const connectors = new ReplitConnectors();
+const RECOVERY_MESSAGE =
+  "If an active account exists for that email, a temporary password has been sent.";
 
 // Brute-force protection: 10 login attempts per IP per 15 minutes.
 const loginLimiter = rateLimit({
@@ -52,6 +57,15 @@ router.post("/auth/login", loginLimiter, async (req, res): Promise<void> => {
     return;
   }
 
+  if (
+    user.mustChangePassword &&
+    user.temporaryPasswordExpiresAt &&
+    user.temporaryPasswordExpiresAt.getTime() < Date.now()
+  ) {
+    res.status(401).json({ error: "Temporary password expired. Request a new one." });
+    return;
+  }
+
   const token = signToken({ id: user.id, email: user.email, role: user.role });
   // httpOnly cookie for browser clients (lets <img> tags load protected
   // photos); mobile clients use the token from the JSON body instead.
@@ -63,9 +77,85 @@ router.post("/auth/login", loginLimiter, async (req, res): Promise<void> => {
   });
   res.json({
     token,
-    user: { id: user.id, email: user.email, name: user.name, role: user.role },
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      mustChangePassword: user.mustChangePassword,
+    },
   });
 });
+
+const ForgotPasswordBody = z.object({ email: z.string().email() });
+const recoveryLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Too many recovery requests. Try again later." },
+});
+
+router.post(
+  "/auth/forgot-password",
+  recoveryLimiter,
+  async (req, res): Promise<void> => {
+    const parsed = ForgotPasswordBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(200).json({ message: RECOVERY_MESSAGE });
+      return;
+    }
+
+    const email = parsed.data.email.trim().toLowerCase();
+    const [user] = await db.select().from(usersTable).where(eq(usersTable.email, email));
+    if (!user || !user.active) {
+      res.status(200).json({ message: RECOVERY_MESSAGE });
+      return;
+    }
+
+    const temporaryPassword = crypto.randomBytes(9).toString("base64url");
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+    const passwordHash = await hashPassword(temporaryPassword);
+
+    try {
+      const emailResponse = await connectors.proxy("resend", "/emails", {
+        method: "POST",
+        body: JSON.stringify({
+          from: "Bridge Monkey <onboarding@resend.dev>",
+          to: [user.email],
+          subject: "Your temporary Bridge Monkey password",
+          html: `<p>A password recovery request was made for your Bridge Monkey account.</p><p>Your temporary password is:</p><p style="font-size:20px;font-weight:bold;letter-spacing:1px">${temporaryPassword}</p><p>It expires in 30 minutes. Sign in with it and choose a new password immediately.</p><p>If you did not request this, contact your administrator.</p>`,
+        }),
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!emailResponse.ok) {
+        const providerMessage = await emailResponse.text();
+        req.log.error(
+          { status: emailResponse.status, providerMessage },
+          "Resend rejected recovery email",
+        );
+        res.status(503).json({ error: "Recovery email could not be sent. Try again shortly." });
+        return;
+      }
+    } catch (error) {
+      req.log.error({ err: error }, "Failed to send recovery email");
+      res.status(503).json({ error: "Recovery email could not be sent. Try again shortly." });
+      return;
+    }
+
+    await db
+      .update(usersTable)
+      .set({
+        passwordHash,
+        mustChangePassword: true,
+        temporaryPasswordExpiresAt: expiresAt,
+        updatedAt: new Date(),
+      })
+      .where(eq(usersTable.id, user.id));
+
+    res.status(200).json({ message: RECOVERY_MESSAGE });
+  },
+);
 
 router.get("/auth/me", requireAuth, async (req, res): Promise<void> => {
   res.json({ user: req.user });
@@ -103,7 +193,12 @@ router.post(
 
     await db
       .update(usersTable)
-      .set({ passwordHash: await hashPassword(parsed.data.newPassword), updatedAt: new Date() })
+      .set({
+        passwordHash: await hashPassword(parsed.data.newPassword),
+        mustChangePassword: false,
+        temporaryPasswordExpiresAt: null,
+        updatedAt: new Date(),
+      })
       .where(eq(usersTable.id, user.id));
 
     res.json({ ok: true });

@@ -5,6 +5,21 @@
  * Photo Log API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface PasswordRecoveryInput {
+  email: string;
+}
+
+export interface PasswordRecoveryResponse {
+  message: string;
+}
+
+export interface PasswordChangeInput {
+  /** @minLength 1 */
+  currentPassword: string;
+  /** @minLength 8 */
+  newPassword: string;
+}
+
 export interface HealthStatus {
   status: string;
 }

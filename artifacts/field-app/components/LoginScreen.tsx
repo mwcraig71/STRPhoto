@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
+import { changePassword, requestPasswordRecovery } from "@/lib/auth";
 
 export function LoginScreen() {
   const { signIn } = useAuth();
@@ -18,6 +19,10 @@ export function LoginScreen() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [mustChange, setMustChange] = useState(false);
+  const [temporaryPassword, setTemporaryPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
 
   const onSubmit = async () => {
     if (!email.trim() || !password) {
@@ -27,9 +32,44 @@ export function LoginScreen() {
     setBusy(true);
     setError(null);
     try {
-      await signIn(email, password);
+      const user = await signIn(email, password);
+      setTemporaryPassword(password);
+      setMustChange(user.mustChangePassword);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onRecover = async () => {
+    if (!email.trim()) {
+      setError("Enter your email address first.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      setMessage(await requestPasswordRecovery(email));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Recovery failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onChangePassword = async () => {
+    if (newPassword.length < 8) {
+      setError("New password must be at least 8 characters.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await changePassword(temporaryPassword, newPassword);
+      await signIn(email, newPassword);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Password change failed");
     } finally {
       setBusy(false);
     }
@@ -43,8 +83,12 @@ export function LoginScreen() {
       >
         <View style={styles.card}>
           <Text style={styles.title}>Bridge Monkey</Text>
-          <Text style={styles.subtitle}>Sign in to continue</Text>
+          <Text style={styles.subtitle}>{mustChange ? "Choose a new password" : "Sign in to continue"}</Text>
 
+          {mustChange ? (
+            <TextInput style={styles.input} placeholder="New password" placeholderTextColor="#8a8a8e" secureTextEntry value={newPassword} onChangeText={setNewPassword} editable={!busy} onSubmitEditing={onChangePassword} />
+          ) : (
+            <>
           <TextInput
             style={styles.input}
             placeholder="Email"
@@ -68,24 +112,30 @@ export function LoginScreen() {
             editable={!busy}
             onSubmitEditing={onSubmit}
           />
+            </>
+          )}
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
+          {message ? <Text style={styles.success}>{message}</Text> : null}
 
           <TouchableOpacity
             style={[styles.button, busy && styles.buttonDisabled]}
-            onPress={onSubmit}
+            onPress={mustChange ? onChangePassword : onSubmit}
             disabled={busy}
           >
             {busy ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.buttonText}>Sign In</Text>
+              <Text style={styles.buttonText}>{mustChange ? "Set New Password" : "Sign In"}</Text>
             )}
           </TouchableOpacity>
 
-          <Text style={styles.hint}>
-            Need an account? Ask your administrator to add you.
-          </Text>
+          {!mustChange && (
+            <>
+              <TouchableOpacity onPress={onRecover} disabled={busy}><Text style={styles.recovery}>Forgot password?</Text></TouchableOpacity>
+              <Text style={styles.hint}>Need an account? Ask your administrator to add you.</Text>
+            </>
+          )}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -129,6 +179,8 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     textAlign: "center",
   },
+  success: { color: "#66d19e", fontSize: 14, textAlign: "center", marginBottom: 12 },
+  recovery: { color: "#6ea0ff", fontSize: 14, textAlign: "center", marginTop: 16 },
   button: {
     backgroundColor: "#2f6fed",
     borderRadius: 10,

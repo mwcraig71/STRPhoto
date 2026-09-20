@@ -8,7 +8,7 @@ interface AuthContextValue {
    *  app must keep working with no service; the server re-checks on sync. */
   signedIn: boolean;
   user: AuthUser | null;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string) => Promise<AuthUser>;
   signOut: () => Promise<void>;
 }
 
@@ -16,7 +16,9 @@ const AuthContext = createContext<AuthContextValue>({
   ready: false,
   signedIn: false,
   user: null,
-  signIn: async () => {},
+  signIn: async () => {
+    throw new Error("Auth provider is not ready");
+  },
   signOut: async () => {},
 });
 
@@ -39,7 +41,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signIn = useCallback(async (email: string, password: string) => {
     const u = await apiLogin(email, password);
     setUser(u);
-    setSignedIn(true);
+    setSignedIn(!u.mustChangePassword);
+    return u;
   }, []);
 
   const signOut = useCallback(async () => {
