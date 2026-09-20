@@ -2,7 +2,7 @@
 # Bridge Photo Log
 
 **Version:** 1.0
-**Last Updated:** 2026-06-05
+**Last Updated:** 2026-09-19
 **Status:** Active Development
 
 ---
@@ -40,6 +40,15 @@ Bridge inspectors currently manage photo logs using spreadsheets, paper forms, o
 ---
 
 ## 3. Features
+
+### 3.0 Authentication and Password Recovery
+
+**Requirements:**
+- Users can request password recovery from both web and field-app sign-in screens.
+- Recovery responses do not reveal whether an email address belongs to an account.
+- Active accounts receive a random temporary password that expires after 30 minutes.
+- A temporary password must be replaced immediately after sign-in.
+- Recovery email delivery uses Resend. Delivery to company addresses remains inactive until a company sending domain is verified and `PASSWORD_RECOVERY_FROM` is configured with an address on that domain.
 
 ### 3.1 Photo Log Management (Dashboard)
 

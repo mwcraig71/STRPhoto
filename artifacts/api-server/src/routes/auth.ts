@@ -17,6 +17,8 @@ import {
 
 const router: IRouter = Router();
 const connectors = new ReplitConnectors();
+const RECOVERY_FROM =
+  process.env.PASSWORD_RECOVERY_FROM ?? "Bridge Monkey <onboarding@resend.dev>";
 const RECOVERY_MESSAGE =
   "If an active account exists for that email, a temporary password has been sent.";
 
@@ -121,7 +123,7 @@ router.post(
       const emailResponse = await connectors.proxy("resend", "/emails", {
         method: "POST",
         body: JSON.stringify({
-          from: "Bridge Monkey <onboarding@resend.dev>",
+          from: RECOVERY_FROM,
           to: [user.email],
           subject: "Your temporary Bridge Monkey password",
           html: `<p>A password recovery request was made for your Bridge Monkey account.</p><p>Your temporary password is:</p><p style="font-size:20px;font-weight:bold;letter-spacing:1px">${temporaryPassword}</p><p>It expires in 30 minutes. Sign in with it and choose a new password immediately.</p><p>If you did not request this, contact your administrator.</p>`,
@@ -129,11 +131,7 @@ router.post(
         headers: { "Content-Type": "application/json" },
       });
       if (!emailResponse.ok) {
-        const providerMessage = await emailResponse.text();
-        req.log.error(
-          { status: emailResponse.status, providerMessage },
-          "Resend rejected recovery email",
-        );
+        req.log.error({ status: emailResponse.status }, "Resend rejected recovery email");
         res.status(503).json({ error: "Recovery email could not be sent. Try again shortly." });
         return;
       }

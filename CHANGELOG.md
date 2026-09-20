@@ -1057,6 +1057,14 @@ Templates were previously stored in each device's localStorage, meaning differen
 
 ## [Unreleased]
 
+### Added
+- Added “Forgot password?” to web and field-app sign-in screens.
+- Added email-based account recovery with random 30-minute temporary passwords and a required password change after sign-in.
+- Added rate limiting and account-enumeration protection to recovery requests.
+
+### Pending setup
+- Resend is connected, but company-address delivery requires a verified sending domain and `PASSWORD_RECOVERY_FROM` configured to an address on that domain.
+
 ### Fixed
 - Settings template table now respects "Hide columns" toggles — hiding a column removes both the header and every row cell for that column immediately
 - Applies to all hideable columns on both Defect tab (FUA, Location, Repair Cat, Comment Status, Report Flag) and Inventory tab (Looking, Location, Repair Cat, Comment Status, Report Flag)
