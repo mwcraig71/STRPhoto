@@ -7,12 +7,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "field-app",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/images/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#000000"
-    },
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
@@ -39,6 +33,14 @@
         }
       ],
       "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#000000"
+        }
+      ],
       "expo-web-browser",
       [
         "expo-image-picker",
@@ -73,7 +75,9 @@
         {
           "motionPermission": "Used to show compass heading while taking inspection photos."
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,

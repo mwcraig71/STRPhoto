@@ -3,7 +3,6 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as Location from "expo-location";
-import * as MediaLibrary from "expo-media-library";
 import { router } from "expo-router";
 import { DeviceMotion } from "expo-sensors";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -107,6 +106,20 @@ async function applyImageSettings(
   return result.uri;
 }
 
+/** Save a captured image on native platforms without loading the native-only
+ * media library module in the web bundle. */
+async function saveToMediaLibraryAsync(uri: string): Promise<void> {
+  if (Platform.OS === "web") return;
+  const MediaLibrary = await import("expo-media-library");
+  let permission = await MediaLibrary.getPermissionsAsync();
+  if (!permission.granted) {
+    permission = await MediaLibrary.requestPermissionsAsync();
+  }
+  if (permission.granted) {
+    await MediaLibrary.saveToLibraryAsync(uri);
+  }
+}
+
 // ─── Composite data shape ─────────────────────────────────────────────────────
 type CompositeData = {
   rawUri: string;
@@ -154,7 +167,6 @@ export default function CameraScreen() {
   const isLandscape = screenW > screenH;
 
   const [permission, requestPermission] = useCameraPermissions();
-  const [mediaPermission, requestMediaPermission] = MediaLibrary.usePermissions();
   const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
   // Persists the most recent valid compass reading so the overlay never
@@ -272,9 +284,7 @@ export default function CameraScreen() {
           );
         } catch { /* keep composited as-is */ }
 
-        let granted = mediaPermission?.granted;
-        if (!granted) { const r = await requestMediaPermission(); granted = r.granted; }
-        if (granted) await MediaLibrary.saveToLibraryAsync(finalUri);
+        await saveToMediaLibraryAsync(finalUri);
 
         setCameraResult({
           uri: finalUri,
@@ -414,9 +424,7 @@ export default function CameraScreen() {
             );
           } catch { /* use raw */ }
 
-          let granted = mediaPermission?.granted;
-          if (!granted) { const r = await requestMediaPermission(); granted = r.granted; }
-          if (granted) await MediaLibrary.saveToLibraryAsync(finalUri);
+          await saveToMediaLibraryAsync(finalUri);
         }
 
         const adjustedH = heading !== null
@@ -439,8 +447,7 @@ export default function CameraScreen() {
       setCapturing(false);
     }
   }, [
-    capturing, fuaTxDot, heading, mediaPermission,
-    requestMediaPermission, selectedLocation, settings, screenW,
+    capturing, fuaTxDot, heading, selectedLocation, settings, screenW,
   ]);
 
   const handleCancel = useCallback(() => {
