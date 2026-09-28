@@ -110,7 +110,9 @@ async function applyImageSettings(
  * media library module in the web bundle. */
 async function saveToMediaLibraryAsync(uri: string): Promise<void> {
   if (Platform.OS === "web") return;
-  const MediaLibrary = await import("expo-media-library");
+  // SDK 57 keeps the function-based save API in /legacy; the root export
+  // throws instead of saving. Load only on native so web can render this route.
+  const MediaLibrary = await import("expo-media-library/legacy");
   let permission = await MediaLibrary.getPermissionsAsync();
   if (!permission.granted) {
     permission = await MediaLibrary.requestPermissionsAsync();
